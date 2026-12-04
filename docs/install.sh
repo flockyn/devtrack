@@ -19,9 +19,19 @@ main() {
 	bin_dir="${DEVTRACK_INSTALL_DIR:-/usr/local/bin}"
 
 	os=$(uname -s | tr '[:upper:]' '[:lower:]')
+	case "$os" in
+	linux | darwin) ;;
+	mingw* | msys* | cygwin*)
+		die "on Windows run in PowerShell: iwr https://flockyn.github.io/devtrack/install.ps1 | iex"
+		;;
+	*) die "unsupported OS: $os" ;;
+	esac
+
 	arch=$(uname -m)
 	case "$arch" in
-	x86_64) arch=amd64 ;;
+	x86_64 | amd64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	*) die "unsupported architecture: $arch" ;;
 	esac
 
 	if [ "$version" = latest ]; then
