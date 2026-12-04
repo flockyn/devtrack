@@ -66,6 +66,17 @@ func (in Installer) Install(ctx context.Context, roots []string, binary string) 
 
 // Uninstall removes what Install added: the block in the global config and Dir.
 func (in Installer) Uninstall() error {
+	if exists(in.GlobalConfig) {
+		if err := editFile(in.GlobalConfig, func(old []byte, _ bool) ([]byte, bool, error) {
+			return withoutBlock(old)
+		}); err != nil {
+			return err
+		}
+	}
+	if err := os.RemoveAll(in.Dir); err != nil {
+		return fmt.Errorf("remove hooks: %w", err)
+	}
+	_ = os.Remove(filepath.Dir(in.Dir)) // only succeeds when nothing else is there
 	return nil
 }
 
