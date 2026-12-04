@@ -56,3 +56,30 @@ func (s Schedule) Next(now time.Time) (time.Time, error) {
 	}
 	return time.Time{}, fmt.Errorf("schedule has no valid day in %v", s.Days)
 }
+
+// In returns the sorted weekdays and today's run time of s moved to loc, or to
+// time.Local when loc is nil; the days shift when midnight is crossed.
+func (s Schedule) In(loc *time.Location) ([]time.Weekday, time.Time, error) {
+	if loc == nil {
+		loc = time.Local
+	}
+	hour, minute, err := s.Clock()
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	today := time.Now().In(s.Location)
+	at := time.Date(today.Year(), today.Month(), today.Day(), hour, minute, 0, 0, s.Location)
+	moved := at.In(loc)
+	shift := int(dateOf(moved).Sub(dateOf(at)).Hours() / 24)
+	var days []time.Weekday
+	for _, d := range s.Weekdays() {
+		days = append(days, (d+time.Weekday(shift)+7)%7)
+	}
+	slices.Sort(days)
+	return days, moved, nil
+}
+
+// dateOf returns t's calendar date as midnight UTC.
+func dateOf(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}

@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/cron"
+	"github.com/flockyn/devtrack/internal/platform/scheduler/launchd"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/systemd"
 	mocks "github.com/flockyn/devtrack/test/mocks/scheduler"
 )
@@ -67,11 +69,33 @@ func TestSchedulerUnsupportedWithoutSystemdOrCron(t *testing.T) {
 	assert.ErrorIs(t, err, scheduler.ErrUnsupported)
 }
 
-func TestSchedulerUnsupportedOnMacOSAndWindows(t *testing.T) {
-	for _, goos := range []string{"darwin", "windows"} {
-		t.Run(goos, func(t *testing.T) {
-			_, err := NewScheduler(context.Background(), fakeEnv(goos, "/home/you", nil), mocks.NewMockRunner(t))
-			assert.ErrorIs(t, err, scheduler.ErrUnsupported)
-		})
-	}
+func TestSchedulerUsesALaunchAgentOnMacOS(t *testing.T) {
+	home := filepath.Join("Users", "you")
+	run := mocks.NewMockRunner(t)
+
+	s, err := NewScheduler(context.Background(), fakeEnv("darwin", home, nil), run)
+	require.NoError(t, err)
+	assert.Equal(t, launchd.Agent{
+		Dir:  filepath.Join(home, "Library", "LaunchAgents"),
+		Logs: filepath.Join(home, ".local", "state", AppName),
+		UID:  os.Getuid(),
+		Run:  run,
+	}, s)
+}
+
+func TestSchedulerLaunchAgentLogsFollowDevtrackHome(t *testing.T) {
+	home, dt := filepath.Join("Users", "you"), filepath.Join(t.TempDir(), "dt")
+	s, err := NewScheduler(context.Background(), fakeEnv("darwin", home, map[string]string{"DEVTRACK_HOME": dt}), mocks.NewMockRunner(t))
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(dt, "state"), s.(launchd.Agent).Logs)
+}
+
+func TestSchedulerLaunchAgentNeedsAHome(t *testing.T) {
+	_, err := NewScheduler(context.Background(), fakeEnv("darwin", "", nil), mocks.NewMockRunner(t))
+	assert.ErrorIs(t, err, ErrNoHome)
+}
+
+func TestSchedulerUnsupportedOnWindows(t *testing.T) {
+	_, err := NewScheduler(context.Background(), fakeEnv("windows", "/home/you", nil), mocks.NewMockRunner(t))
+	assert.ErrorIs(t, err, scheduler.ErrUnsupported)
 }
