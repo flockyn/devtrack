@@ -73,7 +73,19 @@ func (s *Store) Append(ctx context.Context, evs ...event.Event) error {
 // CheckWritable creates the events directory and the lock, and writes and
 // removes a file in the events directory.
 func (s *Store) CheckWritable(ctx context.Context) error {
-	return nil
+	if err := os.MkdirAll(s.dir, dirMode); err != nil {
+		return fmt.Errorf("create events dir: %w", err)
+	}
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	f, err := os.CreateTemp(s.dir, ".probe-*")
+	if err != nil {
+		return fmt.Errorf("write to events dir: %w", err)
+	}
+	return errors.Join(f.Close(), os.Remove(f.Name()))
 }
 
 // encode groups the JSON lines of evs by day file, keeping their order.

@@ -120,6 +120,7 @@ func TestDoctorChecksTheStoreIsWritable(t *testing.T) {
 	out, _ := run(t, "dev", "doctor")
 	assert.Contains(t, out, "[pass] store: "+filepath.Join(paths.Data, store.EventsDir)+" is writable\n")
 
+	require.NoError(t, os.RemoveAll(paths.Data))
 	require.NoError(t, os.WriteFile(paths.Data, nil, 0o600))
 	out, err = run(t, "dev", "doctor")
 	require.Error(t, err)

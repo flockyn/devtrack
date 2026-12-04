@@ -14,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/gitx"
 	"github.com/flockyn/devtrack/internal/hooks"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/store"
 )
 
 // Check outcomes. Only a failed check makes doctor exit non-zero.
@@ -63,6 +64,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	d.checkIncludeIf()
 	d.checkHooks()
 	d.checkManagers()
+	d.checkStore()
 	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
 		return err
 	}
@@ -209,6 +211,17 @@ func (d *doctor) checkManagers() {
 	if len(found) == 0 {
 		d.add("hook managers", checkPass, "none under the roots", "")
 	}
+}
+
+// checkStore checks that events can be written.
+func (d *doctor) checkStore() {
+	err := store.New(d.paths, nil).CheckWritable(d.cmd.Context())
+	if err != nil {
+		d.add("store", checkFail, err.Error(), "make sure "+d.paths.Data+" and "+d.paths.State+
+			" are directories you can write to")
+		return
+	}
+	d.add("store", checkPass, filepath.Join(d.paths.Data, store.EventsDir)+" is writable", "")
 }
 
 // writeChecks writes one line per check, then its fix on the next line.
