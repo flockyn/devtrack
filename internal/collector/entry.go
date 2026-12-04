@@ -2,6 +2,10 @@ package collector
 
 import (
 	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/event"
@@ -25,6 +29,14 @@ var (
 	ErrKind      = errors.New("unknown kind")
 )
 
+var (
+	clockRE = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	rangeRE = regexp.MustCompile(`^[0-9]+:[0-9]+-[0-9]+:[0-9]+$`)
+	issueRE = regexp.MustCompile(`^#[0-9]+$`)
+)
+
+var prefixKinds = map[byte]string{'@': KindMeeting, '!': KindBlocker, '>': KindNext}
+
 // Entry is a parsed manual entry.
 type Entry struct {
 	Kind     string
@@ -34,22 +46,67 @@ type Entry struct {
 	Project  string
 }
 
-// ParseEntry parses one quick-add line.
+// ParseEntry parses one quick-add line: an optional kind prefix, the text,
+// then an optional time range and #project in any order.
 func ParseEntry(line string) (Entry, error) {
-	return Entry{}, nil
+	s := strings.TrimSpace(line)
+	e := Entry{Kind: KindWork}
+	if s != "" {
+		if kind, ok := prefixKinds[s[0]]; ok {
+			e.Kind, s = kind, s[1:]
+		}
+	}
+	fields := strings.Fields(s)
+	for len(fields) > 0 {
+		last := fields[len(fields)-1]
+		switch {
+		case e.Project == "" && len(last) > 1 && last[0] == '#' && !issueRE.MatchString(last):
+			e.Project = last[1:]
+		case e.TimeFrom == "" && rangeRE.MatchString(last):
+			from, to, err := ParseTimeRange(last)
+			if err != nil {
+				return Entry{}, err
+			}
+			e.TimeFrom, e.TimeTo = from, to
+		default:
+			e.Text = strings.Join(fields, " ")
+			return e, nil
+		}
+		fields = fields[:len(fields)-1]
+	}
+	return Entry{}, ErrNoText
 }
 
-// ParseTimeRange parses "HH:MM-HH:MM".
+// ParseTimeRange parses "HH:MM-HH:MM" on a 24-hour clock, with the start
+// before the end.
 func ParseTimeRange(s string) (from, to string, err error) {
-	return "", "", nil
+	from, to, ok := strings.Cut(strings.TrimSpace(s), "-")
+	if !ok || !clockRE.MatchString(from) || !clockRE.MatchString(to) {
+		return "", "", fmt.Errorf("%w %q: use HH:MM-HH:MM, such as 09:00-10:30", ErrTimeRange, s)
+	}
+	if from >= to {
+		return "", "", fmt.Errorf("%w %q: the end must be after the start", ErrTimeRange, s)
+	}
+	return from, to, nil
 }
 
 // ParseKind returns s when it is one of Kinds, else an error.
 func ParseKind(s string) (string, error) {
-	return "", nil
+	if slices.Contains(Kinds, s) {
+		return s, nil
+	}
+	return "", fmt.Errorf("%w %q: use %s", ErrKind, s, strings.Join(Kinds, ", "))
 }
 
-// Note returns the sealed note event for e.
+// Note returns the sealed note event for e on the day of at, timed at the
+// start of its range when it has one, else at at.
 func (e Entry) Note(at time.Time) event.Event {
-	return event.Event{}
+	if e.TimeFrom != "" {
+		clock, _ := time.Parse("15:04", e.TimeFrom)
+		at = time.Date(at.Year(), at.Month(), at.Day(), clock.Hour(), clock.Minute(), 0, 0, at.Location())
+	}
+	return event.Event{
+		Type: event.Note, Time: at, Kind: e.Kind, Text: e.Text,
+		TimeFrom: e.TimeFrom, TimeTo: e.TimeTo, Project: e.Project,
+	}.Sealed()
 }
