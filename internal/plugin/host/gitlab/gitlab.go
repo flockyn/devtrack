@@ -62,7 +62,7 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 		if !ok {
 			continue
 		}
-		changes, err := h.branchChanges(ctx, project, b.Name)
+		changes, err := h.branchChanges(ctx, project, b.Name, day)
 		if err != nil {
 			return nil, err
 		}
@@ -81,11 +81,13 @@ type mergeRequest struct {
 	} `json:"head_pipeline"`
 }
 
-// branchChanges returns the merge requests from branch in project, each with
-// its latest pipeline status.
-func (h *Host) branchChanges(ctx context.Context, project, branch string) ([]host.Change, error) {
+// branchChanges returns the merge requests from branch in project updated
+// since day, each with its latest pipeline status.
+func (h *Host) branchChanges(ctx context.Context, project, branch string, day time.Time) ([]host.Change, error) {
 	path := "/projects/" + url.PathEscape(project) + "/merge_requests"
-	list, err := h.list(ctx, path, url.Values{"source_branch": {branch}, "per_page": {"100"}})
+	list, err := h.list(ctx, path, url.Values{
+		"source_branch": {branch}, "updated_after": {day.Format(time.RFC3339)}, "per_page": {"100"},
+	})
 	if err != nil {
 		return nil, err
 	}

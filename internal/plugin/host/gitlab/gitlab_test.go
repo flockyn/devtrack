@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -176,4 +177,17 @@ func TestChangesFailsOnAnErrorStatus(t *testing.T) {
 
 	_, err := h.Changes(context.Background(), day, branches)
 	assert.EqualError(t, err, "gitlab: GET /api/v4/projects/team/app/merge_requests: 404 Not Found")
+}
+
+func TestChangesAsksForRequestsUpdatedSinceTheDay(t *testing.T) {
+	queries := make(chan url.Values, 1)
+	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
+		queries <- r.URL.Query()
+		_, _ = w.Write([]byte("[]"))
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	_, err := h.Changes(context.Background(), day, branches)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-12-03T00:00:00Z", (<-queries).Get("updated_after"))
 }
