@@ -1,8 +1,12 @@
 package scheduler
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
 )
 
 // ErrUnsupported is returned when no scheduler backend works on this system.
@@ -30,4 +34,20 @@ type Command struct {
 // Runner runs system commands and returns their standard output.
 type Runner interface {
 	Run(ctx context.Context, c Command) (string, error)
+}
+
+// Exec runs commands on the system.
+type Exec struct{}
+
+// Run runs c; a failure's error includes the command's standard error.
+func (Exec) Run(ctx context.Context, c Command) (string, error) {
+	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
+	cmd.Stdin = strings.NewReader(c.Stdin)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("%s %s: %w: %s", c.Name, strings.Join(c.Args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return string(out), nil
 }
