@@ -3,6 +3,7 @@
 #   iwr https://flockyn.github.io/devtrack/install.ps1 | iex
 #
 # Options (environment variables):
+#   DEVTRACK_VERSION       version to install, such as v0.1.0 (default: latest)
 #   DEVTRACK_INSTALL_DIR   where to put devtrack.exe (default: $HOME\.devtrack\bin)
 #   DEVTRACK_REPO          GitHub repository to download from (default: flockyn/devtrack)
 #   DEVTRACK_DOWNLOAD_URL  base URL of the releases (default: https://github.com/$DEVTRACK_REPO/releases)
@@ -16,18 +17,19 @@ function Install-DevTrack {
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+    $version = if ($env:DEVTRACK_VERSION) { 'v' + $env:DEVTRACK_VERSION.TrimStart('v') } else { 'latest' }
     $repo = if ($env:DEVTRACK_REPO) { $env:DEVTRACK_REPO } else { 'flockyn/devtrack' }
     $releases = if ($env:DEVTRACK_DOWNLOAD_URL) { $env:DEVTRACK_DOWNLOAD_URL } else { "https://github.com/$repo/releases" }
     $binDir = if ($env:DEVTRACK_INSTALL_DIR) { $env:DEVTRACK_INSTALL_DIR } else { Join-Path $HOME '.devtrack\bin' }
 
-    $base = "$releases/latest/download"
+    $base = if ($version -eq 'latest') { "$releases/latest/download" } else { "$releases/download/$version" }
     $asset = 'devtrack_windows_amd64.zip'
 
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('devtrack-' + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
     try {
         Write-Host 'Installing DevTrack...' -ForegroundColor Cyan
-        Write-Host "Fetching $asset..."
+        Write-Host "Fetching $asset ($version)..."
         Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset" -OutFile (Join-Path $tmp $asset)
 
         Expand-Archive -Force -Path (Join-Path $tmp $asset) -DestinationPath $tmp
