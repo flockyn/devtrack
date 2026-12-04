@@ -2,7 +2,9 @@ package systemd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -44,4 +46,20 @@ func (t Timer) Install(ctx context.Context, s scheduler.Schedule) error {
 func (t Timer) systemctl(ctx context.Context, args ...string) error {
 	_, err := t.Run.Run(ctx, scheduler.Command{Name: "systemctl", Args: append([]string{"--user"}, args...)})
 	return err
+}
+
+// Remove disables the timer and deletes the units.
+func (t Timer) Remove(ctx context.Context) error {
+	if _, err := os.Stat(filepath.Join(t.Dir, TimerName)); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err := t.systemctl(ctx, "disable", "--now", TimerName); err != nil {
+		return err
+	}
+	for _, name := range []string{TimerName, ServiceName} {
+		if err := os.Remove(filepath.Join(t.Dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove %s: %w", name, err)
+		}
+	}
+	return t.systemctl(ctx, "daemon-reload")
 }

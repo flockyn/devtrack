@@ -54,3 +54,19 @@ func TestInstallStopsWhenSystemctlFails(t *testing.T) {
 	run.EXPECT().Run(mock.Anything, systemctl("daemon-reload")).Return("", assert.AnError).Once()
 	assert.ErrorIs(t, timer.Install(context.Background(), weekdays(t)), assert.AnError)
 }
+
+func TestRemoveDisablesTheTimerAndDeletesTheUnits(t *testing.T) {
+	timer, run := newTimer(t)
+	expect(run, systemctl("daemon-reload"), systemctl("enable", "--now", "devtrack-daily.timer"),
+		systemctl("disable", "--now", "devtrack-daily.timer"), systemctl("daemon-reload"))
+	require.NoError(t, timer.Install(context.Background(), weekdays(t)))
+
+	require.NoError(t, timer.Remove(context.Background()))
+	assert.NoFileExists(t, filepath.Join(timer.Dir, "devtrack-daily.service"))
+	assert.NoFileExists(t, filepath.Join(timer.Dir, "devtrack-daily.timer"))
+}
+
+func TestRemoveDoesNothingWhenNotInstalled(t *testing.T) {
+	timer, _ := newTimer(t)
+	assert.NoError(t, timer.Remove(context.Background()))
+}
