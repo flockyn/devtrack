@@ -44,7 +44,7 @@ type doctor struct {
 }
 
 func newDoctorCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "doctor",
 		Short: "Check the config, Git, the hooks and the event store",
 		Long: `Runs every check and lists each one as pass, warn or fail, with a fix for
@@ -52,7 +52,11 @@ each problem. Exits non-zero when any check fails.`,
 		Args: cobra.NoArgs,
 		RunE: runDoctor,
 	}
+	cmd.Flags().Bool(jsonFlag, false, "print the checks as JSON")
+	return cmd
 }
+
+const jsonFlag = "json"
 
 func runDoctor(cmd *cobra.Command, _ []string) error {
 	in, paths, err := newInstaller()

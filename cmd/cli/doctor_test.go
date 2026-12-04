@@ -1,10 +1,14 @@
 package cli
 
 import (
+	"encoding/json"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,6 +31,41 @@ func useDoctor(t *testing.T, content string) string {
 		writeConfig(t, path, content)
 	}
 	return path
+}
+
+func TestDoctorExitsZeroWhenEveryCheckPasses(t *testing.T) {
+	useRoot(t)
+	_, err := run(t, "dev", "install")
+	require.NoError(t, err)
+	out, err := run(t, "dev", "doctor")
+	require.NoError(t, err, out)
+	assert.NotContains(t, out, "[fail]")
+}
+
+func TestDoctorJSONListsEveryFailure(t *testing.T) {
+	path := useDoctor(t, "")
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(paths.Data, nil, 0o600))
+	t.Setenv("PATH", t.TempDir())
+
+	out, err := run(t, "dev", "doctor", "--json")
+	var got struct {
+		OK     bool    `json:"ok"`
+		Checks []check `json:"checks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &got), out)
+	assert.False(t, got.OK)
+	failed := map[string]check{}
+	for _, c := range got.Checks {
+		if c.Status == checkFail {
+			failed[c.Name] = c
+		}
+	}
+	assert.ElementsMatch(t, []string{"config", "git", "hooks", "store"}, slices.Collect(maps.Keys(failed)))
+	assert.Equal(t, check{Name: "config", Status: checkFail, Detail: "no config file at " + path,
+		Fix: "run \"devtrack init\" to create one"}, failed["config"])
+	assert.EqualError(t, err, fmt.Sprintf("4 of %d checks failed", len(got.Checks)))
 }
 
 func TestDoctorPassesValidConfig(t *testing.T) {
