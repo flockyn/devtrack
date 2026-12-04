@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -134,10 +136,14 @@ func (h Hook) Recorded() bool {
 	return false
 }
 
-// commit returns the commit HEAD points to when its author is tracked.
+// commit returns the commit HEAD points to when its author is tracked and no
+// rebase is in progress.
 func (c Capturer) commit(ctx context.Context, dir string) ([]event.Event, error) {
 	head, err := readHead(ctx, dir)
 	if err != nil || !c.Scope.Identity(head.author) {
+		return nil, err
+	}
+	if skip, err := rebasing(ctx, dir, head); skip || err != nil {
 		return nil, err
 	}
 	return []event.Event{{
@@ -147,7 +153,8 @@ func (c Capturer) commit(ctx context.Context, dir string) ([]event.Event, error)
 }
 
 // action returns e completed with HEAD and done now by the user, when the
-// user is tracked. A checkout leaves out the commit's subject.
+// user is tracked. A checkout leaves out the commit's subject and is skipped
+// while a rebase is in progress.
 func (c Capturer) action(ctx context.Context, dir string, e event.Event) ([]event.Event, error) {
 	user, err := c.user(ctx, dir)
 	if err != nil || user == "" {
@@ -156,6 +163,11 @@ func (c Capturer) action(ctx context.Context, dir string, e event.Event) ([]even
 	head, err := readHead(ctx, dir)
 	if err != nil {
 		return nil, err
+	}
+	if e.Type == event.Checkout {
+		if skip, err := rebasing(ctx, dir, head); skip || err != nil {
+			return nil, err
+		}
 	}
 	e.Time, e.Author, e.Branch, e.SHA = c.now(), user, head.branch, head.sha
 	if e.Type != event.Checkout {
@@ -210,6 +222,28 @@ func readHead(ctx context.Context, dir string) (commit, error) {
 		return commit{}, fmt.Errorf("read HEAD: %w", err)
 	}
 	return commit{sha: f[0], author: f[1], time: at, branch: headBranch(f[3]), subject: f[4]}, nil
+}
+
+// rebasing reports whether a rebase is in progress in dir at head: HEAD is
+// detached and Git keeps a rebase folder.
+func rebasing(ctx context.Context, dir string, head commit) (bool, error) {
+	if head.branch != "" {
+		return false, nil
+	}
+	out, err := gitx.Run(ctx, nil, "-C", dir, "rev-parse", "--git-path", "rebase-merge", "--git-path", "rebase-apply")
+	if err != nil {
+		return false, err
+	}
+	for p := range strings.Lines(out) {
+		p = strings.TrimRight(p, "\r\n")
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // headBranch returns the branch HEAD points to in a ref decoration, or "" when
