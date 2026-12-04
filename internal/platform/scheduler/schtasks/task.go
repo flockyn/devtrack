@@ -77,3 +77,6 @@ func (t Task) Remove(ctx context.Context) error {
 	}
 	return nil
 }
+
+// Name says where the run is registered.
+func (Task) Name() string { return "the scheduled task " + name }

@@ -116,3 +116,8 @@ func TestRemoveFailsWhenSchtasksFails(t *testing.T) {
 
 	assert.ErrorIs(t, task.Remove(context.Background()), assert.AnError)
 }
+
+func TestTaskIsAScheduler(t *testing.T) {
+	var s scheduler.Scheduler = Task{}
+	assert.Equal(t, "the scheduled task devtrack-daily", s.Name())
+}
