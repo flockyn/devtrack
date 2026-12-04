@@ -77,6 +77,24 @@ func TestComputeIDOfCheckoutDependsOnBranch(t *testing.T) {
 	assert.NotEqual(t, a.ComputeID(), b.ComputeID())
 }
 
+func TestComputeIDOfOtherTypesIsStable(t *testing.T) {
+	tests := map[Type]string{
+		Commit: "8f472421f9dc2615", Merge: "44dbf0fce38a7aad", Rewrite: "cc8ebdc14eb5f8cd",
+		Push: "aba3124ce41ade26", Note: "cebcb5223dcef775",
+		NoteRemoved: "be29d5352f8d7d28", NoteUpdated: "a3bef069d022c015",
+	}
+	for typ, want := range tests {
+		t.Run(string(typ), func(t *testing.T) {
+			e := commit()
+			e.Type, e.Kind, e.Text, e.Target = typ, "work", "Planning", "abc"
+			for _, branch := range []string{"main", "feat"} {
+				e.Branch = branch
+				assert.Equal(t, want, e.ComputeID(), branch)
+			}
+		})
+	}
+}
+
 func TestComputeIDSeparatesFields(t *testing.T) {
 	a := Event{Type: Commit, Repo: "ab", SHA: "c", Time: time.Unix(0, 0)}
 	b := Event{Type: Commit, Repo: "a", SHA: "bc", Time: time.Unix(0, 0)}
