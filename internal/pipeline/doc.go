@@ -11,7 +11,8 @@
 // A failed collect or push stops the run. A failed lookup adds a note and
 // the run goes on, so the events still reach the log repo; the error it
 // returns then wraps [ErrPartial]. In remote mode the run stops after the
-// push; calling the webhook is not supported yet.
+// push; calling the webhook is not supported yet. [Lock] keeps a second run
+// from starting while one holds the lock file in the state dir.
 //
 // # Lookup
 //

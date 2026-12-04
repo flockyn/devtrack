@@ -4,11 +4,13 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
 
+	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 )
 
@@ -58,4 +60,17 @@ func Execute(version string) int {
 		fmt.Fprintln(os.Stderr, "devtrack:", err)
 	}
 	return exitCode(err)
+}
+
+// exitCode returns the process exit code for err: 0 for none, 2 when a run
+// only partly failed, 1 for any other error.
+func exitCode(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, pipeline.ErrPartial):
+		return 2
+	default:
+		return 1
+	}
 }

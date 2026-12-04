@@ -77,9 +77,7 @@ func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
 func TestDailyPushesEvenWhenTheLookupFails(t *testing.T) {
 	d, log, pushed := newDaily(t)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
-	h := mocks.NewMockHost(t)
-	h.EXPECT().Changes(mock.Anything, d.Day, mock.Anything).Return(nil, errors.New("401 Unauthorized"))
-	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}}}
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
 
 	err := d.Run(t.Context())
 
@@ -130,4 +128,18 @@ func TestDailyInRemoteModeStopsAfterThePush(t *testing.T) {
 	assert.Len(t, *pushed, 1)
 	assert.Regexp(t, `push: done in \S+\n`+
 		`remote: calling the webhook is not supported yet; stopping after the push\n$`, log.String())
+}
+
+func TestLockFailsAtOnceWhileAnotherRunHoldsIt(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	held, err := pipeline.Lock(state)
+	require.NoError(t, err)
+
+	_, err = pipeline.Lock(state)
+	require.ErrorIs(t, err, pipeline.ErrRunning)
+
+	require.NoError(t, held.Close())
+	again, err := pipeline.Lock(state)
+	require.NoError(t, err)
+	require.NoError(t, again.Close())
 }

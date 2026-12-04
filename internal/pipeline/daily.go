@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
 
@@ -100,6 +103,25 @@ func (d *Daily) push(ctx context.Context) error {
 // logf writes one line for the stage called name.
 func (d *Daily) logf(name, format string, args ...any) {
 	_, _ = fmt.Fprintf(d.Log, name+": "+format+"\n", args...)
+}
+
+// LockFileName is the file in the state dir that a daily run holds.
+const LockFileName = "daily.lock"
+
+// ErrRunning is returned by Lock while another daily run holds the lock.
+var ErrRunning = errors.New("another daily run is in progress")
+
+// Lock takes the daily run lock in the state dir, failing at once with
+// ErrRunning while another run holds it.
+func Lock(state string) (*platform.FileLock, error) {
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return nil, fmt.Errorf("create state dir: %w", err)
+	}
+	l, err := platform.TryLock(filepath.Join(state, LockFileName))
+	if errors.Is(err, platform.ErrLocked) {
+		return nil, ErrRunning
+	}
+	return l, err
 }
 
 // ErrPartial marks a run where a stage failed but the run went on, such as a

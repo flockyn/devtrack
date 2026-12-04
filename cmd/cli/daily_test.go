@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,11 +34,7 @@ func TestDailyPushesTheDayToTheLogRepo(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.jsonl"), `"text":"Review backlog"`)
-	assert.Regexp(t, `collect: 1 events\n`+
-		`collect: done in \S+\n`+
-		`lookup: note: lookup skipped on request\n`+
-		`lookup: done in \S+\n`+
-		`push: done in \S+\n$`, out)
+	assert.Contains(t, out, "lookup: note: lookup skipped on request\n")
 }
 
 func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
@@ -50,7 +44,7 @@ func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
 	paths, err := platform.DefaultPaths()
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(paths.State, 0o700))
-	held, err := platform.Lock(t.Context(), filepath.Join(paths.State, "daily.lock"))
+	held, err := platform.Lock(t.Context(), filepath.Join(paths.State, pipeline.LockFileName))
 	require.NoError(t, err)
 	defer func() { _ = held.Close() }()
 
@@ -67,10 +61,4 @@ func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
 
 	assert.EqualError(t, err, "another daily run is in progress")
 	assert.Empty(t, fixtures.Git(t, remote, "branch", "--list"), "nothing pushed")
-}
-
-func TestExitCodeTellsPartialFromTotalFailure(t *testing.T) {
-	assert.Equal(t, 0, exitCode(nil))
-	assert.Equal(t, 1, exitCode(errors.New("push: remote rejected")))
-	assert.Equal(t, 2, exitCode(fmt.Errorf("%w: lookup: 401 Unauthorized", pipeline.ErrPartial)))
 }

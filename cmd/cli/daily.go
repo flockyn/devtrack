@@ -1,10 +1,6 @@
 package cli
 
 import (
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -39,11 +35,11 @@ func newDailyCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			unlock, err := lockDaily(paths.State)
+			l, err := pipeline.Lock(paths.State)
 			if err != nil {
 				return err
 			}
-			defer unlock()
+			defer func() { _ = l.Close() }()
 			lookup, err := pipeline.NewLookup(cfg, time.Now())
 			if err != nil {
 				return err
@@ -64,33 +60,4 @@ func newDailyCmd() *cobra.Command {
 	cmd.Flags().StringVar(&date, "date", "", "day to run, YYYY-MM-DD (default: today)")
 	cmd.Flags().BoolVar(&skipLookup, "skip-lookup", false, "push without looking up merge and pull requests")
 	return cmd
-}
-
-// lockDaily takes the lock that keeps a second daily run from starting, and
-// returns its release func.
-func lockDaily(state string) (func(), error) {
-	if err := os.MkdirAll(state, 0o700); err != nil {
-		return nil, fmt.Errorf("create state dir: %w", err)
-	}
-	l, err := platform.TryLock(filepath.Join(state, "daily.lock"))
-	if errors.Is(err, platform.ErrLocked) {
-		return nil, errors.New("another daily run is in progress")
-	}
-	if err != nil {
-		return nil, err
-	}
-	return func() { _ = l.Close() }, nil
-}
-
-// exitCode returns the process exit code for err: 0 for none, 2 when a run
-// only partly failed, 1 for any other error.
-func exitCode(err error) int {
-	switch {
-	case err == nil:
-		return 0
-	case errors.Is(err, pipeline.ErrPartial):
-		return 2
-	default:
-		return 1
-	}
 }

@@ -2,10 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/pipeline"
 )
 
 func run(t testing.TB, version string, args ...string) (string, error) {
@@ -41,4 +45,10 @@ func TestRootWithoutArgumentsPrintsHelp(t *testing.T) {
 func TestRootRejectsUnknownArguments(t *testing.T) {
 	_, err := run(t, "dev", "nope")
 	assert.Error(t, err)
+}
+
+func TestExitCodeTellsPartialFromTotalFailure(t *testing.T) {
+	assert.Equal(t, 0, exitCode(nil))
+	assert.Equal(t, 1, exitCode(errors.New("push: remote rejected")))
+	assert.Equal(t, 2, exitCode(fmt.Errorf("%w: lookup: 401 Unauthorized", pipeline.ErrPartial)))
 }
