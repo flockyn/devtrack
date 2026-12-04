@@ -1,6 +1,7 @@
 package collector
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"io"
@@ -48,19 +49,72 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 		evs, err = c.action(ctx, dir, event.Event{Type: event.Merge})
 	case "post-rewrite":
 		evs, err = c.action(ctx, dir, event.Event{Type: event.Rewrite, Text: h.Args[0]})
+	case "pre-push":
+		evs, err = c.push(ctx, dir, h)
 	}
 	if err != nil || len(evs) == 0 {
 		return nil, err
 	}
-	remote, err := readRemote(ctx, dir)
-	if err != nil {
-		return nil, err
+	remote := evs[0].Remote
+	if remote == "" {
+		if remote, err = readRemote(ctx, dir); err != nil {
+			return nil, err
+		}
 	}
 	for i, e := range evs {
 		e.Repo, e.Remote = repo, remote
 		evs[i] = e.Sealed()
 	}
 	return evs, nil
+}
+
+// push returns a push of each ref Git is about to send, deletions left out,
+// when the user is tracked.
+func (c Capturer) push(ctx context.Context, dir string, h Hook) ([]event.Event, error) {
+	refs, err := pushedRefs(h.Stdin)
+	if err != nil || len(refs) == 0 {
+		return nil, err
+	}
+	user, err := c.user(ctx, dir)
+	if err != nil || user == "" {
+		return nil, err
+	}
+	at, remote := c.now(), stripCredentials(h.Args[1])
+	evs := make([]event.Event, len(refs))
+	for i, r := range refs {
+		evs[i] = event.Event{
+			Type: event.Push, Time: at, Author: user, Remote: remote,
+			Branch: branchName(r.local), Ref: r.remote, SHA: r.sha,
+		}
+	}
+	return evs, nil
+}
+
+// branchName returns the branch ref names, or "" when it is not a branch.
+func branchName(ref string) string {
+	if b, ok := strings.CutPrefix(ref, "refs/heads/"); ok {
+		return b
+	}
+	return ""
+}
+
+// pushedRef is one line of pre-push input.
+type pushedRef struct{ local, sha, remote string }
+
+// pushedRefs reads the refs pre-push gets on standard input, skipping deletions.
+func pushedRefs(r io.Reader) ([]pushedRef, error) {
+	var refs []pushedRef
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) == 4 && strings.Trim(f[1], "0") != "" {
+			refs = append(refs, pushedRef{local: f[0], sha: f[1], remote: f[2]})
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("read pushed refs: %w", err)
+	}
+	return refs, nil
 }
 
 // recorded reports whether h is a hook run worth recording, judged by its
@@ -71,6 +125,8 @@ func recorded(h Hook) bool {
 		return true
 	case "post-rewrite":
 		return len(h.Args) > 0
+	case "pre-push":
+		return len(h.Args) == 2 && h.Stdin != nil
 	case "post-checkout":
 		return len(h.Args) == 3 && h.Args[2] == "1" && strings.Trim(h.Args[0], "0") != ""
 	}
