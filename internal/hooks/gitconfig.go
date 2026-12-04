@@ -35,10 +35,15 @@ func (b block) render() []byte {
 	s.WriteString(strings.Join(append([]string{beginMarker}, b.flags...), " ") + "\n")
 	s.WriteString("# Written by \"devtrack install\"; \"devtrack uninstall\" removes it.\n")
 	for _, c := range b.conditions {
-		fmt.Fprintf(&s, "[includeIf \"%s\"]\n\tpath = %s\n", escapeSubsection(c), quoteValue(b.include))
+		s.WriteString(b.section(c))
 	}
 	s.WriteString(endMarker + "\n")
 	return []byte(s.String())
+}
+
+// section returns the includeIf section for condition c.
+func (b block) section(c string) string {
+	return fmt.Sprintf("[includeIf \"%s\"]\n\tpath = %s\n", escapeSubsection(c), quoteValue(b.include))
 }
 
 // span locates a DevTrack block in content: its byte range, including the

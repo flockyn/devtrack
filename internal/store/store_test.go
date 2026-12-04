@@ -94,6 +94,20 @@ func TestPathUsesStoreZone(t *testing.T) {
 		New(p, time.UTC).Path(late))
 }
 
+func TestCheckWritable(t *testing.T) {
+	paths := testPaths(t)
+	s := New(paths, jakarta)
+	require.NoError(t, s.CheckWritable(context.Background()))
+	entries, err := os.ReadDir(filepath.Join(paths.Data, EventsDir))
+	require.NoError(t, err)
+	assert.Empty(t, entries, "the probe file is removed")
+
+	require.NoError(t, os.RemoveAll(paths.Data))
+	require.NoError(t, os.WriteFile(paths.Data, nil, 0o600))
+	err = s.CheckWritable(context.Background())
+	assert.ErrorContains(t, err, paths.Data)
+}
+
 func TestAppendWritesSealedLines(t *testing.T) {
 	s := New(testPaths(t), jakarta)
 	e := newCommit("abc", at(1, 9, 0))

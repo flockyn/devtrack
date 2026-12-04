@@ -96,8 +96,8 @@ type failingWriter struct{}
 
 func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
 
-func TestInstallPrinterKeepsFirstError(t *testing.T) {
-	p := &installPrinter{w: failingWriter{}}
+func TestPrinterKeepsFirstError(t *testing.T) {
+	p := &printer{w: failingWriter{}}
 	p.printf("a")
 	p.printf("b")
 	assert.EqualError(t, p.err, "closed")

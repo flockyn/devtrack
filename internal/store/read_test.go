@@ -172,6 +172,20 @@ func TestFindWaitsForLock(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 }
 
+func TestLastWrite(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	got, err := s.LastWrite(context.Background())
+	require.NoError(t, err)
+	assert.True(t, got.IsZero(), "no day files")
+
+	require.NoError(t, s.Append(context.Background(), newNote("a", at(1, 9, 0)), newNote("b", at(2, 9, 0))))
+	later := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
+	require.NoError(t, os.Chtimes(s.Path(at(1, 9, 0)), later, later))
+	got, err = s.LastWrite(context.Background())
+	require.NoError(t, err)
+	assert.True(t, later.Equal(got), "got %s", got)
+}
+
 func TestDecodeSkipsBadLines(t *testing.T) {
 	good := newNote("ok", at(1, 9, 0)).Sealed()
 	in := string(encodeLines(t, []event.Event{good})) +

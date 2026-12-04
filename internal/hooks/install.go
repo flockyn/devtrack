@@ -1,9 +1,11 @@
 package hooks
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,9 @@ import (
 
 // ErrNoRoots is returned by Install when no root is given.
 var ErrNoRoots = errors.New("no roots to install hooks for")
+
+// ErrNotInstalled is returned by ShimBinary when a recorded hook's shim is missing.
+var ErrNotInstalled = errors.New("hooks are not installed")
 
 // Installer adds DevTrack's hooks to the repositories under the roots, and removes them.
 type Installer struct {
@@ -61,7 +66,60 @@ func (in Installer) Install(ctx context.Context, roots []string, binary string) 
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Conditions: conds, Binary: binary, Previous: previous, Findings: Detect(in.dirs(roots))}, nil
+	return Result{Conditions: conds, Binary: binary, Previous: previous, Findings: in.FindManagers(roots)}, nil
+}
+
+// Missing returns the conditions for roots that the global config does not
+// include DevTrack's hooks for.
+func (in Installer) Missing(roots []string) ([]string, error) {
+	conds, err := Conditions(roots, in.Home, in.FoldCase)
+	if err != nil {
+		return nil, err
+	}
+	content, err := os.ReadFile(in.GlobalConfig)
+	if err != nil && exists(in.GlobalConfig) {
+		return nil, fmt.Errorf("read git config: %w", err)
+	}
+	s, found, err := findBlock(content)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", in.GlobalConfig, err)
+	}
+	b := block{include: filepath.ToSlash(in.IncludeFile())}
+	var missing []string
+	for _, c := range conds {
+		if !found || !bytes.Contains(content[s.start:s.end], []byte(b.section(c))) {
+			missing = append(missing, c)
+		}
+	}
+	return missing, nil
+}
+
+// ShimBinary returns the binary the installed shims call, with forward slashes.
+func (in Installer) ShimBinary() (string, error) {
+	var binary string
+	for _, name := range Recorded {
+		shim, err := os.ReadFile(filepath.Join(in.HooksDir(), name))
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("%w: no %s hook", ErrNotInstalled, name)
+		}
+		if err != nil {
+			return "", fmt.Errorf("read %s hook: %w", name, err)
+		}
+		b, ok := parseShim(shim)
+		if !ok {
+			return "", fmt.Errorf("the %s hook does not call devtrack", name)
+		}
+		if binary != "" && b != binary {
+			return "", fmt.Errorf("the hooks call different binaries: %s and %s", binary, b)
+		}
+		binary = b
+	}
+	return binary, nil
+}
+
+// FindManagers returns the hook managers used in the repositories under roots.
+func (in Installer) FindManagers(roots []string) []Finding {
+	return Detect(in.dirs(roots))
 }
 
 // Uninstall removes what Install added: the block in the global config and Dir.

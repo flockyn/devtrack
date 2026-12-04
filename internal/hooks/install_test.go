@@ -248,6 +248,17 @@ func TestInstallReportsHookManagers(t *testing.T) {
 	assert.Equal(t, "pre-commit", res.Findings[0].Manager.Name)
 }
 
+func TestFindManagersUnderRoots(t *testing.T) {
+	e := newEnv(t, fixtures.IsolateGit(t))
+	repo := newRepo(t, filepath.Join(e.root, "app"))
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".husky"), 0o755))
+
+	found := e.in.FindManagers([]string{e.root, "relative"})
+	require.Len(t, found, 1)
+	assert.Equal(t, repo, found[0].Repo)
+	assert.Equal(t, "husky", found[0].Manager.Name)
+}
+
 func TestInstallErrors(t *testing.T) {
 	e := newEnv(t, fixtures.IsolateGit(t))
 	_, err := e.in.Install(context.Background(), nil, e.binary)
@@ -260,6 +271,48 @@ func TestInstallErrors(t *testing.T) {
 	_, err = e.in.Install(context.Background(), []string{e.root}, e.binary)
 	require.ErrorContains(t, err, "# devtrack:end")
 	require.Error(t, e.in.Uninstall())
+}
+
+func TestMissingListsRootsWithoutIncludeIf(t *testing.T) {
+	e := newEnv(t, fixtures.IsolateGit(t))
+	roots := []string{e.root, filepath.Join(filepath.Dir(e.root), "other")}
+	want, err := Conditions(roots, e.in.Home, e.in.FoldCase)
+	require.NoError(t, err)
+
+	missing, err := e.in.Missing(roots)
+	require.NoError(t, err)
+	assert.Equal(t, want, missing, "nothing is installed yet")
+
+	e.install(t)
+	missing, err = e.in.Missing(roots)
+	require.NoError(t, err)
+	assert.Equal(t, want[1:], missing)
+
+	require.NoError(t, os.WriteFile(e.in.GlobalConfig, []byte("# devtrack:begin\n"), 0o644))
+	_, err = e.in.Missing(roots)
+	assert.ErrorContains(t, err, "without \"# devtrack:end\"")
+}
+
+func TestShimBinaryReturnsTheBinaryTheShimsCall(t *testing.T) {
+	e := newEnv(t, fixtures.IsolateGit(t))
+	_, err := e.in.ShimBinary()
+	require.ErrorIs(t, err, ErrNotInstalled)
+
+	e.install(t)
+	got, err := e.in.ShimBinary()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.ToSlash(e.binary), got)
+
+	quoted := filepath.Join(filepath.Dir(e.binary), "it's", "devtrack")
+	_, err = e.in.Install(context.Background(), []string{e.root}, quoted)
+	require.NoError(t, err)
+	got, err = e.in.ShimBinary()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.ToSlash(quoted), got)
+
+	require.NoError(t, os.WriteFile(filepath.Join(e.in.HooksDir(), "post-commit"), []byte("#!/bin/sh\n"), 0o755))
+	_, err = e.in.ShimBinary()
+	assert.ErrorContains(t, err, "post-commit")
 }
 
 func TestPreviousHooksPathExpandsHome(t *testing.T) {
