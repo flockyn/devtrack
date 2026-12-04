@@ -9,10 +9,6 @@ on:
       version:
         description: Version to release, such as 0.2.0 or v0.2.0
         required: true
-      draft:
-        description: Publish the release as a draft and leave CHANGELOG.md alone
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -106,14 +102,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MAKE_LATEST: ${{ steps.latest.outputs.make_latest }}
-          DRAFT: ${{ inputs.draft }}
         run: |
-          flags=()
-          if [[ $DRAFT == true ]]; then flags+=(--draft); fi
-          goreleaser release --clean --release-notes "$RUNNER_TEMP/notes.md" "${flags[@]}"
+          goreleaser release --clean --release-notes "$RUNNER_TEMP/notes.md"
 
       - name: Update CHANGELOG.md
-        if: ${{ !inputs.draft }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
