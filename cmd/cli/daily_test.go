@@ -1,12 +1,15 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -35,4 +38,30 @@ func TestDailyPushesTheDayToTheLogRepo(t *testing.T) {
 		`lookup: note: lookup skipped on request\n`+
 		`lookup: done in \S+\n`+
 		`push: done in \S+\n$`, out)
+}
+
+func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
+	remote := useLogRepo(t)
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(paths.State, 0o700))
+	held, err := platform.Lock(t.Context(), filepath.Join(paths.State, "daily.lock"))
+	require.NoError(t, err)
+	defer func() { _ = held.Close() }()
+
+	done := make(chan error, 1)
+	go func() {
+		_, err := run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+		done <- err
+	}()
+	select {
+	case err = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("daily waited for the run holding the lock")
+	}
+
+	assert.EqualError(t, err, "another daily run is in progress")
+	assert.Empty(t, fixtures.Git(t, remote, "branch", "--list"), "nothing pushed")
 }

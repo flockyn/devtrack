@@ -1,6 +1,10 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -35,6 +39,11 @@ func newDailyCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			unlock, err := lockDaily(paths.State)
+			if err != nil {
+				return err
+			}
+			defer unlock()
 			lookup, err := pipeline.NewLookup(cfg, time.Now())
 			if err != nil {
 				return err
@@ -55,4 +64,20 @@ func newDailyCmd() *cobra.Command {
 	cmd.Flags().StringVar(&date, "date", "", "day to run, YYYY-MM-DD (default: today)")
 	cmd.Flags().BoolVar(&skipLookup, "skip-lookup", false, "push without looking up merge and pull requests")
 	return cmd
+}
+
+// lockDaily takes the lock that keeps a second daily run from starting, and
+// returns its release func.
+func lockDaily(state string) (func(), error) {
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return nil, fmt.Errorf("create state dir: %w", err)
+	}
+	l, err := platform.TryLock(filepath.Join(state, "daily.lock"))
+	if errors.Is(err, platform.ErrLocked) {
+		return nil, errors.New("another daily run is in progress")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = l.Close() }, nil
 }
