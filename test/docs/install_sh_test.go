@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -87,6 +88,26 @@ func TestInstallShPicksArchiveForOSAndArch(t *testing.T) {
 			require.NoError(t, err, out)
 			assert.Contains(t, r.Requests(), "/latest/download/devtrack_"+tc.goos+"_"+tc.goarch+".tar.gz")
 			assert.FileExists(t, filepath.Join(dir, "devtrack"))
+		})
+	}
+}
+
+func TestInstallShAbortsOnBadChecksum(t *testing.T) {
+	asset := "devtrack_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
+	for name, tc := range map[string]struct{ checksums, want string }{
+		"wrong":    {strings.Repeat("0", 64) + "  " + asset + "\n", "checksum mismatch"},
+		"unlisted": {strings.Repeat("0", 64) + "  devtrack_other.tar.gz\n", "not listed in checksums.txt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "latest", runtime.GOOS, runtime.GOARCH, "#!/bin/sh\n")
+			r.SetChecksums("latest", tc.checksums)
+
+			dir, out, err := runSh(t, r)
+
+			require.Error(t, err)
+			assert.Contains(t, out, tc.want)
+			assert.NoFileExists(t, filepath.Join(dir, "devtrack"))
 		})
 	}
 }

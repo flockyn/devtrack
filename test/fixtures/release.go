@@ -77,6 +77,13 @@ func (r *Release) add(tag, asset string, archive []byte, sum string) {
 	r.files[path.Join(dir(tag), "checksums.txt")] = []byte(r.checksums[tag])
 }
 
+// SetChecksums replaces a tag's checksums.txt.
+func (r *Release) SetChecksums(tag, content string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.files[path.Join(dir(tag), "checksums.txt")] = []byte(content)
+}
+
 // Requests returns the URL paths asked for so far.
 func (r *Release) Requests() []string {
 	r.mu.Lock()
