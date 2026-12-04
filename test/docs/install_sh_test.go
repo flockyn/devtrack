@@ -64,3 +64,48 @@ func TestInstallShInstallsPinnedVersion(t *testing.T) {
 		})
 	}
 }
+
+// uname answers -s and -m like the given machine.
+func uname(system, machine string) string {
+	return `case "$1" in -s) echo ` + system + ` ;; -m) echo ` + machine + ` ;; esac` + "\n"
+}
+
+func TestInstallShPicksArchiveForOSAndArch(t *testing.T) {
+	for _, tc := range []struct{ system, machine, goos, goarch string }{
+		{"Linux", "x86_64", "linux", "amd64"},
+		{"Linux", "aarch64", "linux", "arm64"},
+		{"Linux", "arm64", "linux", "arm64"},
+		{"Darwin", "x86_64", "darwin", "amd64"},
+		{"Darwin", "arm64", "darwin", "arm64"},
+	} {
+		t.Run(tc.system+"_"+tc.machine, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "latest", tc.goos, tc.goarch, "#!/bin/sh\n")
+
+			dir, out, err := runSh(t, r, fixtures.FakeBin(t, map[string]string{"uname": uname(tc.system, tc.machine)}))
+
+			require.NoError(t, err, out)
+			assert.Contains(t, r.Requests(), "/latest/download/devtrack_"+tc.goos+"_"+tc.goarch+".tar.gz")
+			assert.FileExists(t, filepath.Join(dir, "devtrack"))
+		})
+	}
+}
+
+func TestInstallShRejectsUnsupportedSystems(t *testing.T) {
+	for _, tc := range []struct{ system, machine, want string }{
+		{"Linux", "i686", "unsupported architecture: i686"},
+		{"FreeBSD", "x86_64", "unsupported OS: freebsd"},
+		{"MINGW64_NT-10.0", "x86_64", "install.ps1"},
+	} {
+		t.Run(tc.system+"_"+tc.machine, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+
+			dir, out, err := runSh(t, r, fixtures.FakeBin(t, map[string]string{"uname": uname(tc.system, tc.machine)}))
+
+			require.Error(t, err)
+			assert.Contains(t, out, tc.want)
+			assert.Empty(t, r.Requests(), "nothing is downloaded")
+			assert.NoDirExists(t, dir)
+		})
+	}
+}

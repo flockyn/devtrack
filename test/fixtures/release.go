@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -126,4 +127,15 @@ func ReadFile(t *testing.T, name string) string {
 	}
 	require.NoError(t, err)
 	return string(b)
+}
+
+// FakeBin writes sh scripts into a new folder and returns a PATH setting
+// with that folder first.
+func FakeBin(t *testing.T, scripts map[string]string) string {
+	t.Helper()
+	bin := t.TempDir()
+	for name, body := range scripts {
+		require.NoError(t, os.WriteFile(filepath.Join(bin, name), []byte("#!/bin/sh\n"+body), 0o755))
+	}
+	return "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
 }
