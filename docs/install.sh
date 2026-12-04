@@ -1,0 +1,59 @@
+#!/bin/bash
+# DevTrack installer for Linux and macOS.
+#
+#   curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash
+#
+# Options (environment variables):
+#   DEVTRACK_INSTALL_DIR   where to put the binary (default: /usr/local/bin)
+#   DEVTRACK_REPO          GitHub repository to download from (default: flockyn/devtrack)
+#   DEVTRACK_DOWNLOAD_URL  base URL of the releases (default: https://github.com/$DEVTRACK_REPO/releases)
+
+set -eu
+
+# Everything runs inside main, so a download cut off halfway runs nothing.
+main() {
+	repo="${DEVTRACK_REPO:-flockyn/devtrack}"
+	releases="${DEVTRACK_DOWNLOAD_URL:-https://github.com/$repo/releases}"
+	bin_dir="${DEVTRACK_INSTALL_DIR:-/usr/local/bin}"
+
+	os=$(uname -s | tr '[:upper:]' '[:lower:]')
+	arch=$(uname -m)
+	case "$arch" in
+	x86_64) arch=amd64 ;;
+	esac
+
+	base="$releases/latest/download"
+	asset="devtrack_${os}_${arch}.tar.gz"
+
+	tmp=$(mktemp -d)
+	trap 'rm -rf "$tmp"' EXIT INT TERM
+
+	say "🚀 Starting DevTrack installation..."
+	say "📥 Fetching $asset..."
+	fetch "$base/$asset" "$tmp/$asset"
+
+	tar -xzf "$tmp/$asset" -C "$tmp" devtrack
+	mkdir -p "$bin_dir"
+	install -m 755 "$tmp/devtrack" "$bin_dir/devtrack"
+	say "✅ Installed $("$bin_dir/devtrack" --version 2>/dev/null || echo devtrack) to $bin_dir/devtrack"
+
+	cat <<EOF
+
+Next:
+  devtrack init      # write the config (readable only by you) and open it
+  devtrack install   # set up the Git hooks
+EOF
+}
+
+say() { printf '%s\n' "$*"; }
+
+die() {
+	printf '❌ %s\n' "$*" >&2
+	exit 1
+}
+
+fetch() {
+	curl -fsSL --retry 3 -o "$2" "$1" || die "download failed: $1"
+}
+
+main "$@"
