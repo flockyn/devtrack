@@ -2,9 +2,11 @@ package cron
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -52,4 +54,17 @@ func TestInstallReplacesItsOwnLine(t *testing.T) {
 	run.EXPECT().Run(mock.Anything, list).Return("# first\n"+old+"30 2 * * * backup", nil).Once()
 	run.EXPECT().Run(mock.Anything, write("# first\n30 2 * * * backup\n"+entry)).Return("", nil).Once()
 	require.NoError(t, c.Install(context.Background(), weekdays()))
+}
+
+func TestInstallStartsACrontab(t *testing.T) {
+	c, run := newCrontab(t)
+	run.EXPECT().Run(mock.Anything, list).Return("", errors.New("crontab -l: exit status 1: no crontab for you")).Once()
+	run.EXPECT().Run(mock.Anything, write(entry)).Return("", nil).Once()
+	require.NoError(t, c.Install(context.Background(), weekdays()))
+}
+
+func TestInstallLeavesAnUnreadableCrontabAlone(t *testing.T) {
+	c, run := newCrontab(t)
+	run.EXPECT().Run(mock.Anything, list).Return("", assert.AnError).Once()
+	assert.ErrorIs(t, c.Install(context.Background(), weekdays()), assert.AnError)
 }

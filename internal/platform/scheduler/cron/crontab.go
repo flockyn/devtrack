@@ -52,10 +52,17 @@ func (c Crontab) line(s scheduler.Schedule) (string, error) {
 		minute, hour, strings.Join(list, ","), shellQuote(s.Binary), marker), nil
 }
 
+// read returns the crontab's lines, none when the user has no crontab yet.
 func (c Crontab) read(ctx context.Context) ([]string, error) {
 	out, err := c.Run.Run(ctx, scheduler.Command{Name: "crontab", Args: []string{"-l"}})
+	if err != nil && strings.Contains(err.Error(), "no crontab for") {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
+	}
+	if strings.TrimSpace(out) == "" {
+		return nil, nil
 	}
 	return strings.Split(strings.TrimRight(out, "\n"), "\n"), nil
 }
