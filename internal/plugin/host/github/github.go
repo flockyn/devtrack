@@ -48,16 +48,13 @@ type Host struct {
 // New makes a Host from a valid [[hosts]] section, for github.com when it
 // has no url.
 func New(s config.Section) (*Host, error) {
-	raw, api := s.String("url"), ""
-	if raw == "" {
-		raw, api = "https://github.com", "https://api.github.com"
+	raw, api := "https://github.com", "https://api.github.com"
+	if u := s.String("url"); u != "" {
+		raw, api = u, strings.TrimSuffix(u, "/")+"/api/v3"
 	}
 	base, err := url.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("github url: %w", err)
-	}
-	if api == "" {
-		api = strings.TrimSuffix(base.String(), "/") + "/api/v3"
 	}
 	token, err := s.Secret("token").Resolve()
 	if err != nil {
@@ -141,25 +138,26 @@ func (h *Host) checks(ctx context.Context, repo, sha string) (string, error) {
 	if _, err := h.get(ctx, commit+"/check-runs?per_page=100", &runs); err != nil {
 		return "", err
 	}
-	seen := map[string]bool{}
-	if status.State == "error" {
-		status.State = "failure"
-	}
-	seen[status.State] = status.TotalCount > 0
+	failed := status.TotalCount > 0 && (status.State == "failure" || status.State == "error")
+	pending := status.TotalCount > 0 && status.State == "pending"
+	passed := status.TotalCount > 0 && status.State == "success"
 	for _, r := range runs.CheckRuns {
 		switch {
 		case r.Status != "completed":
-			seen["pending"] = true
+			pending = true
 		case failedRun[r.Conclusion]:
-			seen["failure"] = true
+			failed = true
 		default:
-			seen["success"] = true
+			passed = true
 		}
 	}
-	for _, state := range []string{"failure", "pending", "success"} {
-		if seen[state] {
-			return state, nil
-		}
+	switch {
+	case failed:
+		return "failure", nil
+	case pending:
+		return "pending", nil
+	case passed:
+		return "success", nil
 	}
 	return "", nil
 }
@@ -170,10 +168,11 @@ func (h *Host) pulls(ctx context.Context, rawURL string, since time.Time) ([]pul
 	var all []pullRequest
 	for next := rawURL; next != ""; {
 		var items []pullRequest
-		var err error
-		if next, err = h.get(ctx, next, &items); err != nil {
+		n, err := h.get(ctx, next, &items)
+		if err != nil {
 			return nil, err
 		}
+		next = n
 		for _, pr := range items {
 			if pr.UpdatedAt.Before(since) {
 				return all, nil
