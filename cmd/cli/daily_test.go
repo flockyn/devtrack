@@ -14,19 +14,19 @@ import (
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
-// useLogRepo sets up a config whose log repo clones a new bare remote, and
-// returns the remote's path.
-func useLogRepo(t *testing.T) string {
+// useLogRepo sets up a config, with extra appended, whose log repo clones a
+// new bare remote, and returns the remote's path.
+func useLogRepo(t *testing.T, extra string) string {
 	t.Helper()
 	fixtures.IsolateGit(t)
 	remote := filepath.Join(t.TempDir(), "log.git")
 	fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
-	useNotes(t, "[log_repo]\npath = '"+filepath.Join(t.TempDir(), "log")+"'\nremote = '"+remote+"'\n")
+	useNotes(t, "[log_repo]\npath = '"+filepath.Join(t.TempDir(), "log")+"'\nremote = '"+remote+"'\n"+extra)
 	return remote
 }
 
 func TestDailyPushesTheDayToTheLogRepo(t *testing.T) {
-	remote := useLogRepo(t)
+	remote := useLogRepo(t, "")
 	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
 	require.NoError(t, err)
 
@@ -37,8 +37,23 @@ func TestDailyPushesTheDayToTheLogRepo(t *testing.T) {
 	assert.Contains(t, out, "lookup: note: lookup skipped on request\n")
 }
 
+func TestDailySkipLookupIgnoresHostsThatCannotBeBuilt(t *testing.T) {
+	t.Setenv("DEVTRACK_TEST_UNSET_TOKEN", "")
+	remote := useLogRepo(t, "[[hosts]]\ntype = 'github'\ntoken = 'env:DEVTRACK_TEST_UNSET_TOKEN'\n")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01")
+	require.ErrorContains(t, err, "DEVTRACK_TEST_UNSET_TOKEN is not set")
+
+	out, err := run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+	require.NoError(t, err)
+	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.jsonl"), `"text":"Review backlog"`)
+	assert.Contains(t, out, "lookup: note: lookup skipped on request\n")
+}
+
 func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
-	remote := useLogRepo(t)
+	remote := useLogRepo(t, "")
 	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
 	require.NoError(t, err)
 	paths, err := platform.DefaultPaths()

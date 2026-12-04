@@ -40,11 +40,12 @@ func newDailyCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = l.Close() }()
-			lookup, err := pipeline.NewLookup(cfg, time.Now())
-			if err != nil {
-				return err
+			lookup := pipeline.Lookup{Skip: true}
+			if !skipLookup {
+				if lookup, err = pipeline.NewLookup(cfg, time.Now()); err != nil {
+					return err
+				}
 			}
-			lookup.Skip = skipLookup
 			s := store.New(paths, loc)
 			d := &pipeline.Daily{
 				Day:    day,
