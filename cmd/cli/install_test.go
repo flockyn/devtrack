@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/hooks"
+	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -48,6 +50,31 @@ func TestInstallAndUninstall(t *testing.T) {
 	got, err = os.ReadFile(global)
 	require.NoError(t, err)
 	assert.Equal(t, string(before), string(got))
+}
+
+func TestInstallSchedulesTheDailyRun(t *testing.T) {
+	root, _ := useRoot(t)
+	writeConfig(t, filepath.Join(os.Getenv("DEVTRACK_HOME"), "config", "config"), "version = 1\n"+
+		"timezone = \"Asia/Jakarta\"\n[collect]\nroots = ["+strconv.Quote(root)+"]\n"+
+		"[schedule]\ndays = [\"sat\"]\ntime = \"07:30\"\n")
+	s := useScheduler(t)
+	binary, err := binaryPath()
+	require.NoError(t, err)
+	s.EXPECT().Install(mock.Anything, mock.MatchedBy(func(got scheduler.Schedule) bool {
+		return assert.ObjectsAreEqual([]string{"sat"}, got.Days) && got.Time == "07:30" &&
+			got.Location.String() == "Asia/Jakarta" && got.Binary == binary
+	})).Return(nil).Once()
+
+	out, err := run(t, "dev", "install")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Scheduled devtrack daily with the test scheduler: sat at 07:30 (Asia/Jakarta)\n")
+}
+
+func TestInstallWorksWhereSchedulingIsNotSupported(t *testing.T) {
+	useRoot(t)
+	out, err := run(t, "dev", "install")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Not scheduled: scheduling is not supported on this system yet; run devtrack daily yourself\n")
 }
 
 func TestUninstallCanDeleteData(t *testing.T) {
