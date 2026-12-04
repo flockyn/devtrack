@@ -185,6 +185,42 @@ devtrack update
 `update` stays within your installed major version; pass `--major` to move to the next one. Installs made with
 Homebrew, Scoop or a system package are updated with that package manager instead.
 
+## Development
+
+DevTrack needs Go 1.27.4 or later (the version in `go.mod`). Install the tools once; they go into `./bin`:
+
+```bash
+make tools   # goreleaser, goimports, mockery and golangci-lint (built with your Go, version pinned in the Makefile)
+```
+
+Then, for each change:
+
+```bash
+make fmt     # goimports and gofmt -s, rewriting files in place
+make lint    # golangci-lint run ./...
+make test    # go test -race ./...
+make build   # build ./bin/devtrack for the current OS
+```
+
+Other targets:
+
+- `make all` runs `fmt`, `lint`, `test` and `build` in that order.
+- `make test-coverage` runs the tests with coverage into `coverage.txt` and prints a per-function summary.
+- `make mocks` regenerates the mocks with mockery from `.mockery.yml`.
+- `make check` validates `.goreleaser.yaml` with `goreleaser check`.
+- `make dist` builds snapshot release archives for every platform into `dist/`.
+- `make clean` removes `./bin/devtrack`, `dist/` and the coverage files.
+
+CI runs `go vet ./...` and `go test -race ./...` on Linux, macOS and Windows, golangci-lint, ShellCheck on
+`docs/install.sh` and PSScriptAnalyzer on `docs/install.ps1`, and checks that the pull request title starts with the
+target branch. To run the same checks locally:
+
+```bash
+go vet ./... && make lint test
+shellcheck docs/install.sh
+pwsh -Command 'Invoke-ScriptAnalyzer -Path docs/install.ps1'
+```
+
 ## Contributing
 
 Bug reports and pull requests are welcome on the [issue tracker](https://github.com/flockyn/devtrack/issues).
