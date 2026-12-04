@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -64,4 +67,10 @@ func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
 
 	assert.EqualError(t, err, "another daily run is in progress")
 	assert.Empty(t, fixtures.Git(t, remote, "branch", "--list"), "nothing pushed")
+}
+
+func TestExitCodeTellsPartialFromTotalFailure(t *testing.T) {
+	assert.Equal(t, 0, exitCode(nil))
+	assert.Equal(t, 1, exitCode(errors.New("push: remote rejected")))
+	assert.Equal(t, 2, exitCode(fmt.Errorf("%w: lookup: 401 Unauthorized", pipeline.ErrPartial)))
 }
