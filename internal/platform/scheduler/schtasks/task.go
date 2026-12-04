@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 	"unicode/utf16"
 
@@ -36,8 +37,7 @@ func (t Task) Install(ctx context.Context, s scheduler.Schedule) error {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	defer func() { _ = os.Remove(path) }()
-	_, err = t.Run.Run(ctx, scheduler.Command{Name: "schtasks", Args: []string{"/Create", "/XML", path, "/TN", name, "/F"}})
-	return err
+	return t.schtasks(ctx, "/Create", "/XML", path, "/TN", name, "/F")
 }
 
 // utf16LE encodes b as UTF-16LE with a byte order mark, as schtasks writes it.
@@ -49,4 +49,23 @@ func utf16LE(b []byte) []byte {
 		out = binary.LittleEndian.AppendUint16(out, u)
 	}
 	return out
+}
+
+// Installed reports whether the task exists.
+func (t Task) Installed(ctx context.Context) (bool, error) {
+	err := t.schtasks(ctx, "/Query", "/TN", name)
+	if notFound(err) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (t Task) schtasks(ctx context.Context, args ...string) error {
+	_, err := t.Run.Run(ctx, scheduler.Command{Name: "schtasks", Args: args})
+	return err
+}
+
+// notFound reports whether err says the task does not exist.
+func notFound(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "cannot find")
 }

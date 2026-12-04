@@ -3,6 +3,7 @@ package schtasks
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,11 @@ import (
 
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	mocks "github.com/flockyn/devtrack/test/mocks/scheduler"
+)
+
+var (
+	query       = schtasks("/Query", "/TN", "devtrack-daily")
+	errNotFound = errors.New("schtasks /Query /TN devtrack-daily: exit status 1: ERROR: The system cannot find the file specified.")
 )
 
 func schtasks(args ...string) scheduler.Command {
@@ -66,4 +72,28 @@ func TestInstallFailsWhenSchtasksFails(t *testing.T) {
 
 	assert.ErrorIs(t, task.Install(context.Background(), weekdays()), assert.AnError)
 	assert.NoFileExists(t, filepath.Join(task.Dir, "devtrack-daily.xml"))
+}
+
+func TestInstalledQueriesTheTask(t *testing.T) {
+	for name, tt := range map[string]struct {
+		err  error
+		want bool
+	}{"found": {nil, true}, "not found": {errNotFound, false}} {
+		t.Run(name, func(t *testing.T) {
+			task, run := newTask(t)
+			run.EXPECT().Run(mock.Anything, query).Return("", tt.err).Once()
+
+			installed, err := task.Installed(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, installed)
+		})
+	}
+}
+
+func TestInstalledFailsWhenSchtasksFails(t *testing.T) {
+	task, run := newTask(t)
+	run.EXPECT().Run(mock.Anything, query).Return("", assert.AnError).Once()
+
+	_, err := task.Installed(context.Background())
+	assert.ErrorIs(t, err, assert.AnError)
 }
