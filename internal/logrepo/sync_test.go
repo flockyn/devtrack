@@ -1,6 +1,7 @@
 package logrepo
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -150,4 +151,27 @@ func TestSyncStartsAtTheCheckpointDay(t *testing.T) {
 	assert.Equal(t, []string{a.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")), "days before the checkpoint are not read again")
 	assert.Equal(t, []string{c.ID, d.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/03.jsonl")), "the checkpoint day is read again")
 	assert.NotContains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), "events/2026/12/04.jsonl")
+}
+
+func TestSyncCatchesUpDaysMissedWhileOffline(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	offline := remote + ".offline"
+	require.NoError(t, os.Rename(remote, offline))
+	b, c, d := note("b", at(2, 9)), note("c", at(3, 9)), note("d", at(4, 9))
+	require.NoError(t, m.store.Append(t.Context(), b))
+	require.Error(t, m.repo.Sync(t.Context(), at(2, 18)))
+	require.NoError(t, m.store.Append(t.Context(), c))
+	require.Error(t, m.repo.Sync(t.Context(), at(3, 18)))
+	backdated := note("backdated", at(2, 15))
+	require.NoError(t, os.Rename(offline, remote))
+	require.NoError(t, m.store.Append(t.Context(), d, backdated))
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(4, 18)))
+
+	assert.Equal(t, []string{b.ID, backdated.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/02.jsonl")))
+	assert.Equal(t, []string{c.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/03.jsonl")))
+	assert.Equal(t, []string{d.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/04.jsonl")))
 }
