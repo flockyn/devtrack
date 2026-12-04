@@ -23,8 +23,10 @@ import (
 	"embed"
 	"flag"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -141,6 +143,16 @@ func IsolateGit(t *testing.T) string {
 		require.NoError(t, os.Unsetenv(key))
 	}
 	return global
+}
+
+// Git runs git with args in dir and returns its output without surrounding space.
+func Git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "git %s: %s", strings.Join(args, " "), out)
+	return strings.TrimSpace(string(out))
 }
 
 // writeSource writes b to the fixture's file in the source tree, found
