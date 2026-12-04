@@ -1,0 +1,17 @@
+# Keeps the actions the workflows use and the Go modules up to date, with pull requests titled as ours are.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: 0.x
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "[0.x]"
+  - package-ecosystem: gomod
+    directory: /
+    target-branch: 0.x
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "[0.x]"
