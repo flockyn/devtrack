@@ -5,5 +5,16 @@
 // and for GitHub Enterprise Server its base URL; the API is then under
 // /api/v3. Without a url the host is github.com and its API api.github.com.
 //
-// Requests time out after 30 seconds.
+// A branch's repository is the owner/repo path of the remote it was pushed
+// to, SSH or HTTPS; remotes on other hosts are skipped. For each branch the
+// plugin lists the pull requests whose head is owner:branch, most recently
+// updated first, following the Link header until one was last updated before
+// the day. A pull request is open, closed, or merged when it has merged_at.
+// Its check status combines the commit statuses and check runs of its head
+// commit: failure if any failed, else pending if any is unfinished, else
+// success; empty when there are none.
+//
+// Requests time out after 30 seconds. A 429, or a 403 with Retry-After or no
+// requests remaining, is retried once after its Retry-After wait, when that
+// is at most a minute; otherwise it is an error.
 package github
