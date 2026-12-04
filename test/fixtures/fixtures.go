@@ -21,6 +21,9 @@
 // GitHub API responses live under github/: anonymised pull request lists by
 // head branch, and the commit statuses and check runs of their head commits.
 //
+// Scheduler unit goldens live under scheduler/<backend>/; rewrite them with
+// "go test ./internal/platform/scheduler/... -update".
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -39,7 +42,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github
+//go:embed report config events hooks gitlab github scheduler
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -122,6 +125,26 @@ func AssertHooks(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Hooks(t, path)), string(got))
+}
+
+// Scheduler returns the scheduler fixture at path, relative to scheduler/,
+// such as "systemd/devtrack-daily.golden.timer".
+func Scheduler(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("scheduler/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// AssertScheduler compares got with the scheduler golden at path, relative to
+// scheduler/. With -update it writes got to the golden's source file instead.
+func AssertScheduler(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if *update {
+		writeSource(t, "scheduler/"+path, got)
+		return
+	}
+	assert.Equal(t, string(Scheduler(t, path)), string(got))
 }
 
 // GitLab returns the GitLab API response at path, relative to gitlab/, such
