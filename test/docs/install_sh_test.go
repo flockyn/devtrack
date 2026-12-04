@@ -112,6 +112,40 @@ func TestInstallShAbortsOnBadChecksum(t *testing.T) {
 	}
 }
 
+func TestInstallShUsesSudoOnlyWhenNeeded(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write anywhere")
+	}
+	// The fake sudo logs its call, makes the locked folder writable and runs the command.
+	locked, log := t.TempDir(), filepath.Join(t.TempDir(), "sudo.log")
+	sudo := fixtures.FakeBin(t, map[string]string{"sudo": `echo "$*" >> "` + log + `"; chmod u+w "` + locked + `"; exec "$@"` + "\n"})
+
+	t.Run("writable", func(t *testing.T) {
+		r := fixtures.NewRelease(t)
+		r.Publish(t, "latest", runtime.GOOS, runtime.GOARCH, "#!/bin/sh\n")
+
+		dir, out, err := runSh(t, r, sudo)
+
+		require.NoError(t, err, out)
+		assert.FileExists(t, filepath.Join(dir, "devtrack"))
+		assert.Empty(t, fixtures.ReadFile(t, log), "sudo is not used")
+	})
+
+	t.Run("not writable", func(t *testing.T) {
+		r := fixtures.NewRelease(t)
+		r.Publish(t, "latest", runtime.GOOS, runtime.GOARCH, "#!/bin/sh\n")
+		require.NoError(t, os.Chmod(locked, 0o555))
+		t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+		dir := filepath.Join(locked, "bin")
+
+		_, out, err := runSh(t, r, sudo, "DEVTRACK_INSTALL_DIR="+dir)
+
+		require.NoError(t, err, out)
+		assert.FileExists(t, filepath.Join(dir, "devtrack"))
+		assert.Contains(t, fixtures.ReadFile(t, log), "install -m 755")
+	})
+}
+
 func TestInstallShRejectsUnsupportedSystems(t *testing.T) {
 	for _, tc := range []struct{ system, machine, want string }{
 		{"Linux", "i686", "unsupported architecture: i686"},
