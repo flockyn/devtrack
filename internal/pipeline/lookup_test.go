@@ -47,75 +47,70 @@ func TestLookupReturnsTheChangesOfEveryHost(t *testing.T) {
 
 const vpnURL = "https://gitlab.example.com"
 
-// clock is a fake clock whose sleep moves it forward at once.
-type clock struct {
-	now    time.Time
-	sleeps int
+var start = time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
+
+// fake is the network and clock of a lookup: hosts answer after the given
+// number of failed checks, and sleeping moves the clock forward at once.
+type fake struct {
+	now      time.Time
+	failures int
+	checked  []string
 }
 
-func (c *clock) Now() time.Time { return c.now }
-
-func (c *clock) Sleep(_ context.Context, d time.Duration) error {
-	c.now = c.now.Add(d)
-	c.sleeps++
+func (f *fake) reach(_ context.Context, rawURL string) error {
+	f.checked = append(f.checked, rawURL)
+	if len(f.checked) <= f.failures {
+		return errors.New("dial tcp: i/o timeout")
+	}
 	return nil
 }
 
-// reachAfter returns a reachability check that fails n times, then succeeds.
-func reachAfter(n int, checked *[]string) func(context.Context, string) error {
-	return func(_ context.Context, rawURL string) error {
-		*checked = append(*checked, rawURL)
-		if len(*checked) <= n {
-			return errors.New("dial tcp: i/o timeout")
-		}
-		return nil
-	}
+func (f *fake) sleep(_ context.Context, d time.Duration) error {
+	f.now = f.now.Add(d)
+	return nil
+}
+
+// vpnLookup returns a lookup of hosts on a fake network that answers after
+// failures checks, with the wait deadline two hours from start.
+func vpnLookup(failures int, hosts ...pipeline.Target) (pipeline.Lookup, *fake) {
+	f := &fake{now: start, failures: failures}
+	return pipeline.Lookup{
+		Hosts:    hosts,
+		Deadline: start.Add(2 * time.Hour),
+		Reach:    f.reach,
+		Now:      func() time.Time { return f.now },
+		Sleep:    f.sleep,
+	}, f
+}
+
+// vpnHost returns h as a host that needs the VPN.
+func vpnHost(h host.Host) pipeline.Target {
+	return pipeline.Target{Name: "gitlab", URL: vpnURL, VPN: true, Host: h}
 }
 
 func TestLookupWaitsForAHostBehindAVPNUntilItIsReachable(t *testing.T) {
-	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
-	c := &clock{now: start}
-	var checked []string
 	h := mocks.NewMockHost(t)
+	l, f := vpnLookup(3, vpnHost(h))
 	h.EXPECT().Changes(mock.Anything, day, mock.Anything).
 		Run(func(context.Context, time.Time, []host.Branch) {
-			assert.Len(t, checked, 4, "looked up only once reachable")
+			assert.Len(t, f.checked, 4, "looked up only once reachable")
 		}).
 		Return([]host.Change{{Number: 1}}, nil)
-	l := pipeline.Lookup{
-		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: h}},
-		Deadline: start.Add(2 * time.Hour),
-		Reach:    reachAfter(3, &checked),
-		Now:      c.Now,
-		Sleep:    c.Sleep,
-	}
 
 	got, err := l.Run(context.Background(), day, dayEvents())
 
 	require.NoError(t, err)
 	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
 	assert.Empty(t, got.Notes)
-	assert.Equal(t, []string{vpnURL, vpnURL, vpnURL, vpnURL}, checked)
-	assert.Equal(t, 3, c.sleeps, "stopped waiting as soon as it was reachable")
-	assert.True(t, c.now.Before(l.Deadline))
+	assert.Equal(t, []string{vpnURL, vpnURL, vpnURL, vpnURL}, f.checked)
+	assert.Equal(t, start.Add(3*time.Minute), f.now, "stopped waiting as soon as it was reachable")
 }
 
 func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
-	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
-	c := &clock{now: start}
-	var checked []string
 	open := mocks.NewMockHost(t)
 	open.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 2}}, nil)
-	l := pipeline.Lookup{
-		Hosts: []pipeline.Target{
-			{Name: "gitlab", URL: vpnURL, VPN: true, Host: mocks.NewMockHost(t)},
-			{Name: "github", Host: open},
-		},
-		Deadline: start.Add(90 * time.Second),
-		Reach:    reachAfter(100, &checked),
-		Now:      c.Now,
-		Sleep:    c.Sleep,
-	}
+	l, f := vpnLookup(100, vpnHost(mocks.NewMockHost(t)), pipeline.Target{Name: "github", Host: open})
+	l.Deadline = start.Add(90 * time.Second)
 
 	got, err := l.Run(context.Background(), day, dayEvents())
 
@@ -124,7 +119,7 @@ func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
 	assert.Equal(t, []string{
 		"gitlab: lookup skipped, not reachable by the wait deadline 17:01: dial tcp: i/o timeout",
 	}, got.Notes)
-	assert.Equal(t, l.Deadline, c.now, "waited no longer than the deadline")
+	assert.Equal(t, l.Deadline, f.now, "waited no longer than the deadline")
 }
 
 func TestLookupSkippedLooksUpNothing(t *testing.T) {
@@ -138,88 +133,64 @@ func TestLookupSkippedLooksUpNothing(t *testing.T) {
 }
 
 func TestLookupStopsWaitingWhenTheUserSaysSkip(t *testing.T) {
-	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
-	c := &clock{now: start}
-	var checked []string
 	asker := outputmocks.NewMockAsker(t)
 	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
-	l := pipeline.Lookup{
-		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: mocks.NewMockHost(t)}},
-		Deadline: start.Add(2 * time.Hour),
-		Asker:    asker,
-		Reach:    reachAfter(100, &checked),
-		Now:      c.Now,
-		Sleep:    c.Sleep,
-	}
+	l, f := vpnLookup(100, vpnHost(mocks.NewMockHost(t)))
+	l.Asker = asker
 
 	got, err := l.Run(context.Background(), day, dayEvents())
 
 	require.NoError(t, err)
 	assert.Empty(t, got.Changes)
 	assert.Equal(t, []string{"gitlab: lookup skipped by the user, not reachable: dial tcp: i/o timeout"}, got.Notes)
-	assert.Zero(t, c.sleeps)
+	assert.Equal(t, start, f.now, "did not wait")
 }
 
-func TestLookupKeepsWaitingWhenTheUserSaysWait(t *testing.T) {
-	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
-	c := &clock{now: start}
-	var checked []string
-	asker := outputmocks.NewMockAsker(t)
-	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(true, nil).Once()
-	h := mocks.NewMockHost(t)
-	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
-	l := pipeline.Lookup{
-		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: h}},
-		Deadline: start.Add(2 * time.Hour),
-		Asker:    asker,
-		Reach:    reachAfter(3, &checked),
-		Now:      c.Now,
-		Sleep:    c.Sleep,
+func TestLookupKeepsWaitingUnlessTheUserSaysSkip(t *testing.T) {
+	for name, answer := range map[string]struct {
+		keep bool
+		err  error
+	}{
+		"wait":      {keep: true},
+		"no answer": {err: context.DeadlineExceeded},
+	} {
+		t.Run(name, func(t *testing.T) {
+			asker := outputmocks.NewMockAsker(t)
+			asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(answer.keep, answer.err).Once()
+			h := mocks.NewMockHost(t)
+			h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
+			l, f := vpnLookup(3, vpnHost(h))
+			l.Asker = asker
+
+			got, err := l.Run(context.Background(), day, dayEvents())
+
+			require.NoError(t, err)
+			assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
+			assert.Equal(t, start.Add(3*time.Minute), f.now)
+		})
 	}
-
-	got, err := l.Run(context.Background(), day, dayEvents())
-
-	require.NoError(t, err)
-	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
-	assert.Equal(t, 3, c.sleeps)
 }
 
-func TestLookupKeepsWaitingWhenTheUserGivesNoAnswer(t *testing.T) {
-	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
-	c := &clock{now: start}
-	var checked []string
-	asker := outputmocks.NewMockAsker(t)
-	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, context.DeadlineExceeded).Once()
-	h := mocks.NewMockHost(t)
-	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
-	l := pipeline.Lookup{
-		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: h}},
-		Deadline: start.Add(2 * time.Hour),
-		Asker:    asker,
-		Reach:    reachAfter(3, &checked),
-		Now:      c.Now,
-		Sleep:    c.Sleep,
-	}
-
-	got, err := l.Run(context.Background(), day, dayEvents())
-
-	require.NoError(t, err)
-	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
-}
-
-// listen returns the URL of a local TCP listener, and a func that closes it.
-func listen(t *testing.T) (string, func()) {
+// listen returns the URL of a local TCP listener, open for the test.
+func listen(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = ln.Close() })
-	return "http://" + ln.Addr().String(), func() { _ = ln.Close() }
+	return "http://" + ln.Addr().String()
+}
+
+// closedURL returns the URL of a local port nothing listens on.
+func closedURL(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	require.NoError(t, ln.Close())
+	return "http://" + ln.Addr().String()
 }
 
 func TestLookupDialsTheHostToCheckItIsReachable(t *testing.T) {
-	up, _ := listen(t)
-	down, closeDown := listen(t)
-	closeDown()
+	up, down := listen(t), closedURL(t)
 	h := mocks.NewMockHost(t)
 	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
 	l := pipeline.Lookup{
@@ -239,8 +210,7 @@ func TestLookupDialsTheHostToCheckItIsReachable(t *testing.T) {
 }
 
 func TestLookupStopsWaitingWhenCancelled(t *testing.T) {
-	down, closeDown := listen(t)
-	closeDown()
+	down := closedURL(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	l := pipeline.Lookup{

@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -29,11 +30,8 @@ func NewLookup(cfg *config.Config, now time.Time) (Lookup, error) {
 		if err != nil {
 			return Lookup{}, err
 		}
-		name := s.String("url")
-		if name == "" {
-			name = s.String("type")
-		}
-		l.Hosts = append(l.Hosts, Target{Name: name, URL: s.String("url"), VPN: s.Bool("requires_vpn"), Host: h})
+		u := s.String("url")
+		l.Hosts = append(l.Hosts, Target{Name: cmp.Or(u, s.String("type")), URL: u, VPN: s.Bool("requires_vpn"), Host: h})
 	}
 	return l, nil
 }

@@ -127,21 +127,24 @@ func sleep(ctx context.Context, d time.Duration) error {
 
 // wait returns once t is reachable, or with a note saying why it was skipped.
 func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
-	for asked := false; ; asked = true {
-		err := l.Reach(ctx, t.URL)
-		if err == nil {
-			return "", nil
-		}
+	err := l.Reach(ctx, t.URL)
+	if err == nil {
+		return "", nil
+	}
+	if l.Asker != nil && l.Now().Before(l.Deadline) && !l.keepWaiting(ctx, t) {
+		return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
+	}
+	for {
 		left := l.Deadline.Sub(l.Now())
 		if left <= 0 {
 			return fmt.Sprintf("%s: lookup skipped, not reachable by the wait deadline %s: %v",
 				t.Name, l.Deadline.Format("15:04"), err), nil
 		}
-		if !asked && l.Asker != nil && !l.keepWaiting(ctx, t) {
-			return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
-		}
 		if err := l.Sleep(ctx, min(retryEvery, left)); err != nil {
 			return "", err
+		}
+		if err = l.Reach(ctx, t.URL); err == nil {
+			return "", nil
 		}
 	}
 }
