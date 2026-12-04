@@ -68,3 +68,27 @@ func TestInstallLeavesAnUnreadableCrontabAlone(t *testing.T) {
 	run.EXPECT().Run(mock.Anything, list).Return("", assert.AnError).Once()
 	assert.ErrorIs(t, c.Install(context.Background(), weekdays()), assert.AnError)
 }
+
+func TestInstallMovesTheTimeToTheSystemZone(t *testing.T) {
+	tests := []struct {
+		name, time string
+		days       []string
+		want       string
+	}{
+		{"same day", "17:00", []string{"mon", "fri"}, "0 10 * * 1,5 "},
+		{"previous day", "05:30", []string{"mon", "fri"}, "30 22 * * 0,4 "},
+		{"wraps the week", "05:30", []string{"sun"}, "30 22 * * 6 "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			run := mocks.NewMockRunner(t)
+			c := Crontab{Run: run, Local: time.UTC}
+			s := weekdays()
+			s.Days, s.Time, s.Binary = tt.days, tt.time, "/opt/100%/devtrack"
+			run.EXPECT().Run(mock.Anything, list).Return("", nil).Once()
+			run.EXPECT().Run(mock.Anything, write(tt.want+`'/opt/100\%/devtrack' daily # devtrack:daily`+"\n")).
+				Return("", nil).Once()
+			require.NoError(t, c.Install(context.Background(), s))
+		})
+	}
+}
