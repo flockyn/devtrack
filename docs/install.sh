@@ -57,8 +57,14 @@ main() {
 	say "🔒 Checksum verified"
 
 	tar -xzf "$tmp/$asset" -C "$tmp" devtrack
-	mkdir -p "$bin_dir"
-	install -m 755 "$tmp/devtrack" "$bin_dir/devtrack"
+	sudo=""
+	if ! mkdir -p "$bin_dir" 2>/dev/null || [ ! -w "$bin_dir" ]; then
+		command -v sudo >/dev/null 2>&1 || die "$bin_dir is not writable; set DEVTRACK_INSTALL_DIR=\$HOME/.local/bin"
+		sudo="sudo"
+		say "🔑 $bin_dir needs sudo"
+		$sudo mkdir -p "$bin_dir"
+	fi
+	$sudo install -m 755 "$tmp/devtrack" "$bin_dir/devtrack"
 	say "✅ Installed $("$bin_dir/devtrack" --version 2>/dev/null || echo devtrack) to $bin_dir/devtrack"
 
 	cat <<EOF
