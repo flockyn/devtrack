@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -87,4 +88,35 @@ func TestDailyPushesEvenWhenTheLookupFails(t *testing.T) {
 	assert.Equal(t, []time.Time{d.Day}, *pushed)
 	assert.Equal(t, []string{"lookup failed: 401 Unauthorized"}, d.Found.Notes)
 	assert.Regexp(t, `lookup: failed after \S+: 401 Unauthorized\npush: done in`, log.String())
+}
+
+func TestDailyFailsWholeWhenThePushFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+	d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
+
+	err := d.Run(t.Context())
+
+	require.EqualError(t, err, "push: remote rejected")
+	assert.NotErrorIs(t, err, pipeline.ErrPartial)
+}
+
+func TestDailyStopsWhenItCannotCollect(t *testing.T) {
+	d, _, pushed := newDaily(t)
+	path := d.Store.Path(d.Day)
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Mkdir(path, 0o700))
+
+	err := d.Run(t.Context())
+
+	require.ErrorContains(t, err, "collect: ")
+	assert.NotErrorIs(t, err, pipeline.ErrPartial)
+	assert.Empty(t, *pushed)
+}
+
+// failingHost returns a host whose lookup fails.
+func failingHost(t *testing.T) host.Host {
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, mock.Anything, mock.Anything).Return(nil, errors.New("401 Unauthorized"))
+	return h
 }
