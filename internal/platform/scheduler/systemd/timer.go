@@ -50,8 +50,8 @@ func (t Timer) systemctl(ctx context.Context, args ...string) error {
 
 // Remove disables the timer and deletes the units.
 func (t Timer) Remove(ctx context.Context) error {
-	if _, err := os.Stat(filepath.Join(t.Dir, TimerName)); errors.Is(err, fs.ErrNotExist) {
-		return nil
+	if installed, err := t.Installed(ctx); err != nil || !installed {
+		return err
 	}
 	if err := t.systemctl(ctx, "disable", "--now", TimerName); err != nil {
 		return err
@@ -63,3 +63,18 @@ func (t Timer) Remove(ctx context.Context) error {
 	}
 	return t.systemctl(ctx, "daemon-reload")
 }
+
+// Installed reports whether the timer unit exists.
+func (t Timer) Installed(context.Context) (bool, error) {
+	_, err := os.Stat(filepath.Join(t.Dir, TimerName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look for %s: %w", TimerName, err)
+	}
+	return true, nil
+}
+
+// Name says where the run is registered.
+func (Timer) Name() string { return "the systemd user timer " + TimerName }

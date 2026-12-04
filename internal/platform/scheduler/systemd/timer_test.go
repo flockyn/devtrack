@@ -70,3 +70,21 @@ func TestRemoveDoesNothingWhenNotInstalled(t *testing.T) {
 	timer, _ := newTimer(t)
 	assert.NoError(t, timer.Remove(context.Background()))
 }
+
+func TestInstalledReportsTheTimerUnit(t *testing.T) {
+	timer, run := newTimer(t)
+	installed, err := timer.Installed(context.Background())
+	require.NoError(t, err)
+	assert.False(t, installed)
+
+	expect(run, systemctl("daemon-reload"), systemctl("enable", "--now", "devtrack-daily.timer"))
+	require.NoError(t, timer.Install(context.Background(), weekdays(t)))
+	installed, err = timer.Installed(context.Background())
+	require.NoError(t, err)
+	assert.True(t, installed)
+}
+
+func TestTimerIsAScheduler(t *testing.T) {
+	var s scheduler.Scheduler = Timer{}
+	assert.Equal(t, "the systemd user timer devtrack-daily.timer", s.Name())
+}
