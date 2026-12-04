@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"reflect"
 	"sync"
 
 	"github.com/flockyn/devtrack/internal/config"
@@ -42,5 +43,9 @@ func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	if err != nil {
 		return zero, err
 	}
-	return p.(T), nil
+	t, ok := p.(T)
+	if !ok {
+		return zero, fmt.Errorf("%s %q does not build a %s", sel, name, reflect.TypeFor[T]())
+	}
+	return t, nil
 }

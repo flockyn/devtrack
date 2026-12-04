@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,4 +36,12 @@ func TestRegisterSetsTheConfigSpec(t *testing.T) {
 func TestBuildRejectsUnknownName(t *testing.T) {
 	_, err := Build[greeter]("unknown", config.Section{"type": "nope"})
 	assert.EqualError(t, err, `unknown type "nope"`)
+}
+
+func TestBuildRejectsWrongType(t *testing.T) {
+	const kind config.Kind = "typed"
+	Register(kind, "hello", config.Spec{}, func(config.Section) (any, error) { return greeter{}, nil })
+
+	_, err := Build[fmt.Stringer](kind, config.Section{"type": "hello"})
+	assert.EqualError(t, err, `type "hello" does not build a fmt.Stringer`)
 }
