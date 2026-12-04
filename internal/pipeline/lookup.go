@@ -8,6 +8,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/plugin/host"
+	"github.com/flockyn/devtrack/internal/plugin/output"
 )
 
 // retryEvery is how often an unreachable host is checked again.
@@ -24,8 +25,9 @@ type Target struct {
 // Lookup looks up the day's merge and pull requests on the code hosts.
 type Lookup struct {
 	Hosts    []Target
-	Skip     bool      // look up nothing
-	Deadline time.Time // when to stop waiting for an unreachable host
+	Skip     bool         // look up nothing
+	Deadline time.Time    // when to stop waiting for an unreachable host
+	Asker    output.Asker // asks whether to keep waiting; nil waits unasked
 
 	Reach func(ctx context.Context, rawURL string) error
 	Now   func() time.Time
@@ -68,10 +70,13 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 
 // wait returns once t is reachable, or with a note saying why it was skipped.
 func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
-	for {
+	for asked := false; ; asked = true {
 		err := l.Reach(ctx, t.URL)
 		if err == nil {
 			return "", nil
+		}
+		if !asked && l.Asker != nil && !l.keepWaiting(ctx, t) {
+			return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
 		}
 		left := l.Deadline.Sub(l.Now())
 		if left <= 0 {
@@ -82,6 +87,15 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 			return "", err
 		}
 	}
+}
+
+// keepWaiting asks the user once whether to keep waiting for t, until the
+// deadline at most. With no answer it keeps waiting.
+func (l Lookup) keepWaiting(ctx context.Context, t Target) bool {
+	ctx, cancel := context.WithDeadline(ctx, l.Deadline)
+	defer cancel()
+	keep, err := l.Asker.KeepWaiting(ctx, t.Name)
+	return keep || err != nil
 }
 
 // pushedBranches returns the distinct branches in evs that have a remote, in order.

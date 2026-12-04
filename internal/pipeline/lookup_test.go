@@ -14,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	mocks "github.com/flockyn/devtrack/test/mocks/host"
+	outputmocks "github.com/flockyn/devtrack/test/mocks/output"
 )
 
 var day = time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
@@ -133,4 +134,74 @@ func TestLookupSkippedLooksUpNothing(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got.Changes)
 	assert.Equal(t, []string{"lookup skipped on request"}, got.Notes)
+}
+
+func TestLookupStopsWaitingWhenTheUserSaysSkip(t *testing.T) {
+	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
+	c := &clock{now: start}
+	var checked []string
+	asker := outputmocks.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
+	l := pipeline.Lookup{
+		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: mocks.NewMockHost(t)}},
+		Deadline: start.Add(2 * time.Hour),
+		Asker:    asker,
+		Reach:    reachAfter(100, &checked),
+		Now:      c.Now,
+		Sleep:    c.Sleep,
+	}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Changes)
+	assert.Equal(t, []string{"gitlab: lookup skipped by the user, not reachable: dial tcp: i/o timeout"}, got.Notes)
+	assert.Zero(t, c.sleeps)
+}
+
+func TestLookupKeepsWaitingWhenTheUserSaysWait(t *testing.T) {
+	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
+	c := &clock{now: start}
+	var checked []string
+	asker := outputmocks.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(true, nil).Once()
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
+	l := pipeline.Lookup{
+		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: h}},
+		Deadline: start.Add(2 * time.Hour),
+		Asker:    asker,
+		Reach:    reachAfter(3, &checked),
+		Now:      c.Now,
+		Sleep:    c.Sleep,
+	}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
+	assert.Equal(t, 3, c.sleeps)
+}
+
+func TestLookupKeepsWaitingWhenTheUserGivesNoAnswer(t *testing.T) {
+	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
+	c := &clock{now: start}
+	var checked []string
+	asker := outputmocks.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, context.DeadlineExceeded).Once()
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
+	l := pipeline.Lookup{
+		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: h}},
+		Deadline: start.Add(2 * time.Hour),
+		Asker:    asker,
+		Reach:    reachAfter(3, &checked),
+		Now:      c.Now,
+		Sleep:    c.Sleep,
+	}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
 }
