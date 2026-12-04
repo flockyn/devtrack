@@ -97,3 +97,16 @@ func others(lines []string) []string {
 func shellQuote(s string) string {
 	return "'" + strings.NewReplacer("'", `'\''`, "%", `\%`).Replace(s) + "'"
 }
+
+// Remove deletes the line; it leaves a crontab without it untouched.
+func (c Crontab) Remove(ctx context.Context) error {
+	lines, err := c.read(ctx)
+	if err != nil {
+		return err
+	}
+	kept := others(lines)
+	if len(kept) == len(lines) {
+		return nil
+	}
+	return c.write(ctx, kept)
+}

@@ -92,3 +92,16 @@ func TestInstallMovesTheTimeToTheSystemZone(t *testing.T) {
 		})
 	}
 }
+
+func TestRemoveDeletesOnlyItsOwnLine(t *testing.T) {
+	c, run := newCrontab(t)
+	run.EXPECT().Run(mock.Anything, list).Return(other+entry, nil).Once()
+	run.EXPECT().Run(mock.Anything, write(other)).Return("", nil).Once()
+	require.NoError(t, c.Remove(context.Background()))
+}
+
+func TestRemoveLeavesACrontabWithoutItsLineAlone(t *testing.T) {
+	c, run := newCrontab(t)
+	run.EXPECT().Run(mock.Anything, list).Return(other, nil).Once()
+	require.NoError(t, c.Remove(context.Background()))
+}
