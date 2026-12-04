@@ -253,10 +253,15 @@ func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
 }
 
 func TestCaptureRecordsOnlyTheRewriteOfARebase(t *testing.T) {
-	for backend, rebase := range map[string][]string{
-		"merge": {"rebase", "-q", "main"},
-		"apply": {"rebase", "-q", "--apply", "main"},
-	} {
+	tests := map[string]struct {
+		args   []string
+		branch string
+	}{
+		"merge": {args: []string{"rebase", "-q", "main"}, branch: "feat"},
+		// The apply backend runs post-rewrite before it returns to the branch.
+		"apply": {args: []string{"rebase", "-q", "--apply", "main"}},
+	}
+	for backend, tt := range tests {
 		t.Run(backend, func(t *testing.T) {
 			_, repo := newRepo(t)
 			recorded := installHooks(t, repo)
@@ -268,11 +273,12 @@ func TestCaptureRecordsOnlyTheRewriteOfARebase(t *testing.T) {
 			fixtures.Git(t, repo, "switch", "-q", "feat")
 			assert.Equal(t, []string{"checkout feat", "commit feat", "commit feat", "checkout main", "commit main", "checkout feat"}, kinds(recorded()))
 
-			fixtures.Git(t, repo, rebase...)
+			fixtures.Git(t, repo, tt.args...)
 			evs := recorded()
 			require.Len(t, evs, 1, kinds(evs))
 			assert.Equal(t, event.Rewrite, evs[0].Type)
 			assert.Equal(t, "rebase", evs[0].Text)
+			assert.Equal(t, tt.branch, evs[0].Branch)
 
 			fixtures.Git(t, repo, "switch", "-q", "--detach")
 			fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Detached")
