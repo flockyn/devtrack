@@ -113,12 +113,8 @@ func newCapturer(cfg *config.Config) (collector.Capturer, error) {
 		},
 		Loc: loc,
 	}
-	if r := cfg.Collect.Redaction; r.Enabled {
-		if c.Redact, err = collector.NewRedactor(r.Patterns); err != nil {
-			return collector.Capturer{}, err
-		}
-	}
-	return c, nil
+	c.Redact, err = configRedactor(cfg)
+	return c, err
 }
 
 // logHookError appends err to the hook log under state, starting the log over

@@ -238,10 +238,8 @@ func openNotes(cmd *cobra.Command) (*notes, error) {
 		return nil, err
 	}
 	n := &notes{loc: loc}
-	if r := cfg.Collect.Redaction; r.Enabled {
-		if n.redact, err = collector.NewRedactor(r.Patterns); err != nil {
-			return nil, err
-		}
+	if n.redact, err = configRedactor(&cfg); err != nil {
+		return nil, err
 	}
 	paths, err := platform.DefaultPaths()
 	if err != nil {
@@ -249,6 +247,14 @@ func openNotes(cmd *cobra.Command) (*notes, error) {
 	}
 	n.store = store.New(paths, loc)
 	return n, nil
+}
+
+// configRedactor returns the redactor cfg enables, or nil.
+func configRedactor(cfg *config.Config) (*collector.Redactor, error) {
+	if r := cfg.Collect.Redaction; r.Enabled {
+		return collector.NewRedactor(r.Patterns)
+	}
+	return nil, nil
 }
 
 // dayTime returns the current time in loc, moved to date (YYYY-MM-DD) when
