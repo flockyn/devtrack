@@ -132,13 +132,13 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 		if err == nil {
 			return "", nil
 		}
-		if !asked && l.Asker != nil && !l.keepWaiting(ctx, t) {
-			return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
-		}
 		left := l.Deadline.Sub(l.Now())
 		if left <= 0 {
 			return fmt.Sprintf("%s: lookup skipped, not reachable by the wait deadline %s: %v",
 				t.Name, l.Deadline.Format("15:04"), err), nil
+		}
+		if !asked && l.Asker != nil && !l.keepWaiting(ctx, t) {
+			return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
 		}
 		if err := l.Sleep(ctx, min(retryEvery, left)); err != nil {
 			return "", err
