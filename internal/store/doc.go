@@ -1,2 +1,14 @@
 // Package store appends events to the local JSONL store and reads them back.
+//
+// Events live under the data dir in one file per day, events/YYYY/MM/DD.jsonl,
+// where the day is the calendar day in the store's time zone. A note
+// correction is filed on its note's day. Files are only ever appended to,
+// with LF line endings, while holding the cross-process lock
+// events.lock in the state dir; each append is a single write of whole lines,
+// and a torn last line left by a crash is ended first, so it cannot swallow
+// the next event.
+//
+// Reading a day takes the same lock, skips lines that are not valid v1
+// events, keeps the first copy of each id, applies note_updated and
+// note_removed in file order, and sorts the result by time, then id.
 package store

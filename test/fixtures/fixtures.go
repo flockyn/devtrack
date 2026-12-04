@@ -8,6 +8,9 @@
 //
 //	go test ./internal/report -update
 //
+// Event store samples live under events/: hand-written day files and the
+// folded result expected from reading them.
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -24,7 +27,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report
+//go:embed report events
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -47,6 +50,26 @@ func AssertReport(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Report(t, path)), string(got))
+}
+
+// Events returns the event fixture at path, relative to events/, such as
+// "day.input.jsonl".
+func Events(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("events/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// AssertEvents compares got with the event golden at path, relative to
+// events/. With -update it writes got to the golden's source file instead.
+func AssertEvents(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if *update {
+		writeSource(t, "events/"+path, got)
+		return
+	}
+	assert.Equal(t, string(Events(t, path)), string(got))
 }
 
 // writeSource writes b to the fixture's file in the source tree, found
