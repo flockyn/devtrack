@@ -2,7 +2,6 @@ package collector
 
 import (
 	"context"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,16 +29,6 @@ func mustLoad(name string) *time.Location {
 	return loc
 }
 
-// git runs git in dir and returns its trimmed output.
-func git(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, "git %s: %s", strings.Join(args, " "), out)
-	return strings.TrimSpace(string(out))
-}
-
 // newRepo isolates Git and creates the repository "app" on branch main with
 // one commit under a new root. It returns the root and the repository.
 func newRepo(t *testing.T) (root, repo string) {
@@ -48,8 +37,8 @@ func newRepo(t *testing.T) (root, repo string) {
 	t.Setenv("GIT_COMMITTER_DATE", "2026-12-01T09:30:00+07:00")
 	root = t.TempDir()
 	repo = filepath.Join(root, "app")
-	git(t, root, "init", "-q", "-b", "main", repo)
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Initial commit")
+	fixtures.Git(t, root, "init", "-q", "-b", "main", repo)
+	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Initial commit")
 	return root, repo
 }
 
@@ -71,8 +60,8 @@ func capture(t *testing.T, c Capturer, dir string, h Hook) []event.Event {
 
 func TestCapturePostCommit(t *testing.T) {
 	root, repo := newRepo(t)
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Fix login redirect\n\nThe body is not recorded.")
-	sha := git(t, repo, "rev-parse", "HEAD")
+	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Fix login redirect\n\nThe body is not recorded.")
+	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
 
 	evs := capture(t, newCapturer(root), repo, Hook{Name: "post-commit"})
 	require.Len(t, evs, 1)
@@ -91,7 +80,7 @@ func TestCapturePostCommit(t *testing.T) {
 func TestCaptureSkipsCommitsByOtherAuthors(t *testing.T) {
 	root, repo := newRepo(t)
 	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Not mine")
+	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Not mine")
 	assert.Empty(t, capture(t, newCapturer(root), repo, Hook{Name: "post-commit"}))
 }
 
@@ -115,7 +104,7 @@ func TestCaptureNamesRepoByAlias(t *testing.T) {
 
 func TestCaptureRecordsRemoteWithoutCredentials(t *testing.T) {
 	root, repo := newRepo(t)
-	git(t, repo, "remote", "add", "origin", "https://user:token@example.com/team/app.git")
+	fixtures.Git(t, repo, "remote", "add", "origin", "https://user:token@example.com/team/app.git")
 	evs := capture(t, newCapturer(root), repo, Hook{Name: "post-commit"})
 	require.Len(t, evs, 1)
 	assert.Equal(t, "https://example.com/team/app.git", evs[0].Remote)
@@ -125,10 +114,10 @@ const nullSHA = "0000000000000000000000000000000000000000"
 
 func TestCapturePostCheckoutRecordsBranchSwitches(t *testing.T) {
 	root, repo := newRepo(t)
-	prev := git(t, repo, "rev-parse", "HEAD")
-	git(t, repo, "switch", "-q", "-c", "feature/login")
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Work")
-	next := git(t, repo, "rev-parse", "HEAD")
+	prev := fixtures.Git(t, repo, "rev-parse", "HEAD")
+	fixtures.Git(t, repo, "switch", "-q", "-c", "feature/login")
+	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Work")
+	next := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	c := newCapturer(root)
 
 	evs := capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{prev, next, "1"}})
@@ -142,7 +131,7 @@ func TestCapturePostCheckoutRecordsBranchSwitches(t *testing.T) {
 	assert.Equal(t, "2026-12-01T10:00:00+07:00", e.Time.Format(time.RFC3339))
 	assert.Empty(t, e.Subject)
 
-	git(t, repo, "switch", "-q", "--detach")
+	fixtures.Git(t, repo, "switch", "-q", "--detach")
 	evs = capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{next, next, "1"}})
 	require.Len(t, evs, 1)
 	assert.Empty(t, evs[0].Branch, "detached HEAD")
@@ -150,7 +139,7 @@ func TestCapturePostCheckoutRecordsBranchSwitches(t *testing.T) {
 
 func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
 	root, repo := newRepo(t)
-	sha := git(t, repo, "rev-parse", "HEAD")
+	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	c := newCapturer(root)
 	tests := map[string][]string{
 		"file checkout": {sha, sha, "0"},
@@ -167,11 +156,11 @@ func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
 
 func TestCapturePostMerge(t *testing.T) {
 	root, repo := newRepo(t)
-	git(t, repo, "switch", "-q", "-c", "feature")
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Feature work")
-	git(t, repo, "switch", "-q", "main")
-	git(t, repo, "merge", "-q", "--no-ff", "-m", "Merge branch 'feature'", "feature")
-	sha := git(t, repo, "rev-parse", "HEAD")
+	fixtures.Git(t, repo, "switch", "-q", "-c", "feature")
+	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Feature work")
+	fixtures.Git(t, repo, "switch", "-q", "main")
+	fixtures.Git(t, repo, "merge", "-q", "--no-ff", "-m", "Merge branch 'feature'", "feature")
+	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
 
 	evs := capture(t, newCapturer(root), repo, Hook{Name: "post-merge", Args: []string{"0"}})
 	require.Len(t, evs, 1)
@@ -186,9 +175,9 @@ func TestCapturePostMerge(t *testing.T) {
 
 func TestCapturePostRewrite(t *testing.T) {
 	root, repo := newRepo(t)
-	old := git(t, repo, "rev-parse", "HEAD")
-	git(t, repo, "commit", "-q", "--amend", "--allow-empty", "-m", "Amended")
-	sha := git(t, repo, "rev-parse", "HEAD")
+	old := fixtures.Git(t, repo, "rev-parse", "HEAD")
+	fixtures.Git(t, repo, "commit", "-q", "--amend", "--allow-empty", "-m", "Amended")
+	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	c := newCapturer(root)
 
 	evs := capture(t, c, repo, Hook{Name: "post-rewrite", Args: []string{"amend"}, Stdin: strings.NewReader(old + " " + sha + "\n")})
@@ -208,7 +197,7 @@ func TestCapturePostRewrite(t *testing.T) {
 
 func TestCapturePrePush(t *testing.T) {
 	root, repo := newRepo(t)
-	sha := git(t, repo, "rev-parse", "HEAD")
+	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	stdin := "refs/heads/feature/login " + sha + " refs/heads/feature/login " + nullSHA + "\n" +
 		"refs/tags/v1.0.0 " + sha + " refs/tags/v1.0.0 " + nullSHA + "\n" +
 		"(delete) " + nullSHA + " refs/heads/old " + sha + "\n"
@@ -242,7 +231,7 @@ func TestCapturePrePushSkipsOthers(t *testing.T) {
 	assert.Empty(t, capture(t, c, repo, Hook{Name: "pre-push", Args: args, Stdin: strings.NewReader("")}), "nothing pushed")
 	assert.Empty(t, capture(t, c, repo, Hook{Name: "pre-push", Args: args}), "no stdin")
 
-	sha := git(t, repo, "rev-parse", "HEAD")
+	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
 	line := "refs/heads/main " + sha + " refs/heads/main " + nullSHA + "\n"
 	assert.Empty(t, capture(t, c, repo, Hook{Name: "pre-push", Args: args, Stdin: strings.NewReader(line)}), "other identity")
@@ -250,9 +239,9 @@ func TestCapturePrePushSkipsOthers(t *testing.T) {
 
 func TestCaptureRedactsSubjectsAndBranches(t *testing.T) {
 	root, repo := newRepo(t)
-	git(t, repo, "switch", "-q", "-c", "fix/customer-42")
-	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Fix Customer-42 invoice")
-	sha := git(t, repo, "rev-parse", "HEAD")
+	fixtures.Git(t, repo, "switch", "-q", "-c", "fix/customer-42")
+	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Fix Customer-42 invoice")
+	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	c := newCapturer(root)
 	r, err := NewRedactor([]string{`(?i)customer-\d+`})
 	require.NoError(t, err)
