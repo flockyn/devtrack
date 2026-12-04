@@ -2,6 +2,7 @@ package pipeline_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -40,4 +41,59 @@ func TestLookupReturnsTheChangesOfEveryHost(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []host.Change{{Number: 1}, {Number: 2}}, got.Changes)
 	assert.Empty(t, got.Notes)
+}
+
+const vpnURL = "https://gitlab.example.com"
+
+// clock is a fake clock whose sleep moves it forward at once.
+type clock struct {
+	now    time.Time
+	sleeps int
+}
+
+func (c *clock) Now() time.Time { return c.now }
+
+func (c *clock) Sleep(_ context.Context, d time.Duration) error {
+	c.now = c.now.Add(d)
+	c.sleeps++
+	return nil
+}
+
+// reachAfter returns a reachability check that fails n times, then succeeds.
+func reachAfter(n int, checked *[]string) func(context.Context, string) error {
+	return func(_ context.Context, rawURL string) error {
+		*checked = append(*checked, rawURL)
+		if len(*checked) <= n {
+			return errors.New("dial tcp: i/o timeout")
+		}
+		return nil
+	}
+}
+
+func TestLookupWaitsForAHostBehindAVPNUntilItIsReachable(t *testing.T) {
+	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
+	c := &clock{now: start}
+	var checked []string
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).
+		Run(func(context.Context, time.Time, []host.Branch) {
+			assert.Len(t, checked, 4, "looked up only once reachable")
+		}).
+		Return([]host.Change{{Number: 1}}, nil)
+	l := pipeline.Lookup{
+		Hosts:    []pipeline.Target{{Name: "gitlab", URL: vpnURL, VPN: true, Host: h}},
+		Deadline: start.Add(2 * time.Hour),
+		Reach:    reachAfter(3, &checked),
+		Now:      c.Now,
+		Sleep:    c.Sleep,
+	}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
+	assert.Empty(t, got.Notes)
+	assert.Equal(t, []string{vpnURL, vpnURL, vpnURL, vpnURL}, checked)
+	assert.Equal(t, 3, c.sleeps, "stopped waiting as soon as it was reachable")
+	assert.True(t, c.now.Before(l.Deadline))
 }
