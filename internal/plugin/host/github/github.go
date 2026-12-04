@@ -3,9 +3,11 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,8 +16,13 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/host"
 )
 
-// timeout bounds each request.
-const timeout = 30 * time.Second
+// timeout bounds each request; maxWait is the longest Retry-After waited out.
+const (
+	timeout = 30 * time.Second
+	maxWait = time.Minute
+)
+
+var errRateLimited = errors.New("rate limited; try again later")
 
 // init registers the plugin under the built-in github spec, so config
 // validation stays the same.
@@ -177,7 +184,7 @@ func (h *Host) get(ctx context.Context, rawURL string, v any) (string, error) {
 	}
 	req.Header.Set("Authorization", "Bearer "+h.token)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	resp, err := h.client.Do(req)
+	resp, err := h.do(req)
 	if err != nil {
 		return "", fmt.Errorf("github: %w", err)
 	}
@@ -197,4 +204,41 @@ func nextLink(header string) string {
 		}
 	}
 	return ""
+}
+
+// do sends req, and once more after the Retry-After wait of a rate limited
+// response when that wait is at most maxWait.
+func (h *Host) do(req *http.Request) (*http.Response, error) {
+	for retried := false; ; retried = true {
+		resp, err := h.client.Do(req)
+		if err != nil || !rateLimited(resp) {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+		if retried {
+			return nil, errRateLimited
+		}
+		secs, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+		wait := time.Duration(secs) * time.Second
+		if err != nil || wait > maxWait {
+			return nil, errRateLimited
+		}
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+// rateLimited reports whether resp is a 429, or a 403 that has a Retry-After
+// or no requests remaining.
+func rateLimited(resp *http.Response) bool {
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests:
+		return true
+	case http.StatusForbidden:
+		return resp.Header.Get("Retry-After") != "" || resp.Header.Get("X-RateLimit-Remaining") == "0"
+	}
+	return false
 }

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -194,4 +195,53 @@ func TestChangesFollowsPages(t *testing.T) {
 		numbers = append(numbers, c.Number)
 	}
 	assert.Equal(t, []int{12, 11}, numbers)
+}
+
+func TestChangesRetriesOnceWhenRateLimited(t *testing.T) {
+	for _, code := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		var calls atomic.Int32
+		h := hostFor(t, func(w http.ResponseWriter, _ *http.Request) {
+			if calls.Add(1) == 1 {
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(code)
+				return
+			}
+			_, _ = w.Write([]byte("[]"))
+		})
+		branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+		got, err := h.Changes(context.Background(), day, branches)
+		require.NoError(t, err, code)
+		assert.Empty(t, got, code)
+		assert.Equal(t, int32(2), calls.Load(), code)
+	}
+}
+
+func TestChangesFailsWhenStillRateLimited(t *testing.T) {
+	for name, header := range map[string]http.Header{
+		"again":        {"Retry-After": {"0"}},
+		"long wait":    {"Retry-After": {"3600"}},
+		"quota is out": {"X-Ratelimit-Remaining": {"0"}, "X-Ratelimit-Reset": {"1796342400"}},
+	} {
+		h := hostFor(t, func(w http.ResponseWriter, _ *http.Request) {
+			for k, v := range header {
+				w.Header()[k] = v
+			}
+			w.WriteHeader(http.StatusForbidden)
+		})
+		branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+		_, err := h.Changes(context.Background(), day, branches)
+		assert.EqualError(t, err, "github: rate limited; try again later", name)
+	}
+}
+
+func TestChangesFailsOnAForbiddenStatus(t *testing.T) {
+	h := hostFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	_, err := h.Changes(context.Background(), day, branches)
+	assert.EqualError(t, err, "github: GET /api/v3/repos/team/app/pulls: 403 Forbidden")
 }
