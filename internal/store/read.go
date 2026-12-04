@@ -186,12 +186,12 @@ func readFile(path string) ([]event.Event, error) {
 		return nil, fmt.Errorf("open day file: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	return Decode(f)
+	return decode(f)
 }
 
-// Decode parses JSONL from r, skipping blank, malformed and invalid lines.
+// decode parses JSONL from r, skipping blank, malformed and invalid lines.
 // It accepts LF and CRLF line endings.
-func Decode(r io.Reader) ([]event.Event, error) {
+func decode(r io.Reader) ([]event.Event, error) {
 	br := bufio.NewReader(r)
 	var evs []event.Event
 	for {
@@ -223,14 +223,9 @@ func parse(line []byte) (event.Event, bool) {
 // fold drops repeated ids, applies corrections to their notes in file order
 // and sorts the rest by time, then id.
 func fold(evs []event.Event) []event.Event {
-	seen := make(map[string]bool, len(evs))
 	notes := map[string]int{}
 	var out, corrections []event.Event
-	for _, e := range evs {
-		if seen[e.ID] {
-			continue
-		}
-		seen[e.ID] = true
+	for _, e := range unique(evs) {
 		switch {
 		case e.Type.IsCorrection():
 			corrections = append(corrections, e)

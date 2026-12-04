@@ -62,11 +62,11 @@ func remoteFile(t *testing.T, remote, path string) string {
 
 func lineIDs(t *testing.T, content string) []string {
 	t.Helper()
-	evs, err := store.Decode(strings.NewReader(content))
-	require.NoError(t, err)
-	out := make([]string, len(evs))
-	for i, e := range evs {
-		out[i] = e.ID
+	var out []string
+	for _, line := range strings.Fields(content) {
+		var e event.Event
+		require.NoError(t, json.Unmarshal([]byte(line), &e))
+		out = append(out, e.ID)
 	}
 	return out
 }

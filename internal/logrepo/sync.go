@@ -3,7 +3,6 @@ package logrepo
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/gitx"
 	"github.com/flockyn/devtrack/internal/store"
 )
@@ -136,7 +136,7 @@ func (r *Repo) clone(ctx context.Context) error {
 
 // unionAttr makes Git merge day files by keeping the lines of both sides, so
 // a rebase over another machine's lines never conflicts.
-const unionAttr = "*.jsonl merge=union\n"
+const unionAttr = "events/**/*.jsonl merge=union\n"
 
 // unionMerge adds unionAttr to the repo's local attributes unless it is there.
 func (r *Repo) unionMerge(ctx context.Context) error {
@@ -166,19 +166,15 @@ func (r *Repo) unionMerge(ctx context.Context) error {
 	return nil
 }
 
-// writeDay appends the store's events of day that its file in the repo lacks,
-// matched by id, keeping the lines already there.
+// writeDay appends the store's events of day that the repo's day file lacks,
+// matched by id.
 func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 	evs, err := r.store.Raw(ctx, day)
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(r.cfg.Path, "events", filepath.FromSlash(day.Format("2006/01/02"))+".jsonl")
-	old, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("read day file: %w", err)
-	}
-	have, err := store.Decode(bytes.NewReader(old))
+	repo := r.store.Under(r.cfg.Path)
+	have, err := repo.Raw(ctx, day)
 	if err != nil {
 		return err
 	}
@@ -186,28 +182,13 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 	for _, e := range have {
 		seen[e.ID] = true
 	}
-	buf := bytes.NewBuffer(old)
-	if len(old) > 0 && old[len(old)-1] != '\n' {
-		buf.WriteByte('\n')
-	}
+	var missing []event.Event
 	for _, e := range evs {
-		if seen[e.ID] {
-			continue
+		if !seen[e.ID] {
+			missing = append(missing, e)
 		}
-		line, err := json.Marshal(e)
-		if err != nil {
-			return fmt.Errorf("encode event: %w", err)
-		}
-		buf.Write(line)
-		buf.WriteByte('\n')
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return fmt.Errorf("create day dir: %w", err)
-	}
-	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
-		return fmt.Errorf("write day file: %w", err)
-	}
-	return nil
+	return repo.Append(ctx, missing...)
 }
 
 // git runs git with args in the repo.
