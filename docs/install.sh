@@ -48,6 +48,13 @@ main() {
 	say "🚀 Starting DevTrack installation..."
 	say "📥 Fetching $asset ($version)..."
 	fetch "$base/$asset" "$tmp/$asset"
+	fetch "$base/checksums.txt" "$tmp/checksums.txt"
+
+	expected=$(awk -v f="$asset" '$2 == f { print $1 }' "$tmp/checksums.txt")
+	[ -n "$expected" ] || die "$asset is not listed in checksums.txt"
+	actual=$(sha256 "$tmp/$asset")
+	[ "$expected" = "$actual" ] || die "checksum mismatch for $asset (expected $expected, got $actual)"
+	say "🔒 Checksum verified"
 
 	tar -xzf "$tmp/$asset" -C "$tmp" devtrack
 	mkdir -p "$bin_dir"
@@ -71,6 +78,16 @@ die() {
 
 fetch() {
 	curl -fsSL --retry 3 -o "$2" "$1" || die "download failed: $1"
+}
+
+sha256() {
+	if command -v sha256sum >/dev/null 2>&1; then
+		sha256sum "$1" | awk '{ print $1 }'
+	elif command -v shasum >/dev/null 2>&1; then
+		shasum -a 256 "$1" | awk '{ print $1 }'
+	else
+		die "sha256sum or shasum is required"
+	fi
 }
 
 main "$@"
