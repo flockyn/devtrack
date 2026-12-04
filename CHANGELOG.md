@@ -1,3 +1,20 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/commits/0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.1.0-rc.1...0.x)
+
+## [v0.1.0-rc.1](https://github.com/flockyn/devtrack/releases/tag/v0.1.0-rc.1) - 2026-12-04
+
+* [0.x] Initiate skeleton project by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/43
+* [0.x] Add CI check workflow, Dependabot and templates by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/44
+* [0.x] Add platform layer: paths, file lock and permissions by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/48
+* [0.x] Add report formats and ISO week naming by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/49
+* [0.x] Add event model and append-only day store by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/50
+* [0.x] Add TOML config, init and config commands by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/51
+* [0.x] Add release workflow and GoReleaser config by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/52
+* [0.x] Fix empty release notes and drop the draft input by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/53
+* [0.x] Add manual entries with add, list and rm by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/54
+* [0.x] Add hook install and uninstall with includeIf by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/55
+* [0.x] Record the five Git hooks with scope filters and redaction by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/57
+* [0.x] Add install scripts and landing page on GitHub Pages by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/56
+* [0.x] Add doctor and status commands by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/59
+* [0.x] Document make targets in the README by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/58
