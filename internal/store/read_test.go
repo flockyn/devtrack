@@ -105,6 +105,73 @@ func TestDayOpenError(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestFindSearchesEveryDay(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	n1, n2 := newNote("first", at(1, 9, 0)).Sealed(), newNote("second", at(3, 9, 0)).Sealed()
+	gone := newNote("gone", at(2, 9, 0)).Sealed()
+	c := newCommit("abc", at(2, 10, 0)).Sealed()
+	require.NoError(t, s.Append(t.Context(), n2, gone, c, n1, event.Remove(gone, at(4, 8, 0))))
+
+	got, err := s.Find(t.Context(), "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{n1.ID, c.ID, n2.ID}, ids(got))
+
+	got, err = s.Find(t.Context(), n2.ID[:6])
+	require.NoError(t, err)
+	assert.Equal(t, []string{n2.ID}, ids(got))
+	assert.Equal(t, "second", got[0].Text)
+
+	got, err = s.Find(t.Context(), gone.ID)
+	require.NoError(t, err)
+	assert.Empty(t, got, "removed notes are not found")
+}
+
+func TestFindAppliesUpdates(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	n := newNote("draft", at(1, 9, 0)).Sealed()
+	changed := n
+	changed.Text = "final"
+	require.NoError(t, s.Append(t.Context(), n, event.Update(n, changed, at(1, 10, 0))))
+
+	got, err := s.Find(t.Context(), n.ID)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "final", got[0].Text)
+}
+
+func TestFindSkipsOtherFiles(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	n := newNote("kept", at(1, 9, 0)).Sealed()
+	require.NoError(t, s.Append(t.Context(), n))
+	day := filepath.Dir(s.Path(n.Time))
+	other := encodeLines(t, []event.Event{newNote("other", at(1, 10, 0)).Sealed()})
+	require.NoError(t, os.WriteFile(filepath.Join(day, "01.remote.jsonl"), other, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(day, "notes.jsonl"), other, 0o600))
+	require.NoError(t, os.MkdirAll(filepath.Join(day, "02.jsonl"), 0o700))
+
+	got, err := s.Find(t.Context(), "")
+	require.NoError(t, err)
+	assert.Equal(t, []string{n.ID}, ids(got))
+}
+
+func TestFindEmptyStore(t *testing.T) {
+	got, err := New(testPaths(t), jakarta).Find(t.Context(), "")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestFindWaitsForLock(t *testing.T) {
+	p := testPaths(t)
+	require.NoError(t, os.MkdirAll(p.State, 0o700))
+	held, err := platform.Lock(t.Context(), filepath.Join(p.State, LockFileName))
+	require.NoError(t, err)
+	defer func() { _ = held.Close() }()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err = New(p, jakarta).Find(ctx, "")
+	require.ErrorIs(t, err, context.Canceled)
+}
+
 func TestDecodeSkipsBadLines(t *testing.T) {
 	good := newNote("ok", at(1, 9, 0)).Sealed()
 	in := string(encodeLines(t, []event.Event{good})) +

@@ -43,11 +43,19 @@ func newInitCmd() *cobra.Command {
 }
 
 func openEditor(cmd *cobra.Command, path string) error {
+	if err := runEditor(cmd, path); err != nil {
+		return fmt.Errorf("%w; edit it by hand, then run \"devtrack config validate\"", err)
+	}
+	return nil
+}
+
+// runEditor opens path in the user's editor and waits for it to exit.
+func runEditor(cmd *cobra.Command, path string) error {
 	args := editorCommand(os.LookupEnv, runtime.GOOS, path)
 	editor := exec.CommandContext(cmd.Context(), args[0], args[1:]...)
 	editor.Stdin, editor.Stdout, editor.Stderr = cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr()
 	if err := editor.Run(); err != nil {
-		return fmt.Errorf("open %s in %s: %w; edit it by hand, then run \"devtrack config validate\"", path, args[0], err)
+		return fmt.Errorf("open %s in %s: %w", path, args[0], err)
 	}
 	return nil
 }

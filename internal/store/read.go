@@ -10,6 +10,8 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -31,6 +33,57 @@ func (s *Store) Day(ctx context.Context, t time.Time) ([]event.Event, error) {
 		return nil, err
 	}
 	return fold(evs), nil
+}
+
+// Find returns the events of every day whose id starts with prefix, read as
+// Day reads them, oldest day first.
+func (s *Store) Find(ctx context.Context, prefix string) ([]event.Event, error) {
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	paths, err := s.dayFiles()
+	if err != nil {
+		return nil, err
+	}
+	var found []event.Event
+	for _, path := range paths {
+		evs, err := readFile(path)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range fold(evs) {
+			if strings.HasPrefix(e.ID, prefix) {
+				found = append(found, e)
+			}
+		}
+	}
+	return found, nil
+}
+
+var dayFileRE = regexp.MustCompile(`^[0-9]{4}/[0-9]{2}/[0-9]{2}\.jsonl$`)
+
+// dayFiles returns the paths of the store's day files in date order.
+func (s *Store) dayFiles() ([]string, error) {
+	var paths []string
+	err := filepath.WalkDir(s.dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(s.dir, path)
+		if err == nil && !d.IsDir() && dayFileRE.MatchString(filepath.ToSlash(rel)) {
+			paths = append(paths, path)
+		}
+		return err
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list day files: %w", err)
+	}
+	return paths, nil
 }
 
 // readFile returns the valid events in path in file order, or none when the
