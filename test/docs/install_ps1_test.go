@@ -114,6 +114,34 @@ func TestInstallPs1AbortsOnBadChecksum(t *testing.T) {
 	}
 }
 
+func TestInstallPs1WarnsWhenGitIsMissing(t *testing.T) {
+	git, err := exec.LookPath("git")
+	require.NoError(t, err)
+	for name, tc := range map[string]struct {
+		path string
+		warn bool
+	}{
+		"missing": {"", true},
+		"present": {filepath.Dir(git), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "latest", "windows", "amd64", "latest")
+			dir := filepath.Join(t.TempDir(), "bin")
+
+			_, out, err := runPs1(t, r, "DEVTRACK_INSTALL_DIR="+dir, "PATH="+dir+string(os.PathListSeparator)+tc.path)
+
+			require.NoError(t, err, out)
+			assert.Equal(t, "latest", fixtures.ReadFile(t, filepath.Join(dir, "devtrack.exe")))
+			if tc.warn {
+				assert.Contains(t, out, "Git for Windows not found")
+			} else {
+				assert.NotContains(t, out, "Git for Windows not found")
+			}
+		})
+	}
+}
+
 func TestInstallPs1RejectsUnsupportedCPU(t *testing.T) {
 	r := fixtures.NewRelease(t)
 
