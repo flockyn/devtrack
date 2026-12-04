@@ -290,3 +290,17 @@ func TestSyncPushesTheRemovalOfAnOlderNote(t *testing.T) {
 
 	assert.Equal(t, []string{a.ID, removed.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
 }
+
+func TestSyncAfterABackdatedPushPushesNothingNew(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9)), note("c", at(3, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(3, 18)))
+	require.NoError(t, m.store.Append(t.Context(), note("backdated", at(1, 15))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(4, 18)))
+	head := fixtures.Git(t, remote, "rev-parse", "HEAD")
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(4, 18)))
+
+	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
+}
