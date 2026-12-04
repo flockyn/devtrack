@@ -152,6 +152,7 @@ func TestDoctorFailsWithoutRoots(t *testing.T) {
 	assert.Contains(t, out, "[fail] includeIf: collect.roots is empty\n"+
 		"       fix: add the folders that hold your repositories to collect.roots in "+path+
 		", then run \"devtrack install\"\n")
+	assert.Contains(t, out, "[pass] hook managers: none under the roots\n", "empty roots fail only once")
 }
 
 func TestDoctorSkipsRootChecksWithoutConfig(t *testing.T) {
