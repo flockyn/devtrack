@@ -91,3 +91,6 @@ func (a Agent) Remove(ctx context.Context) error {
 	}
 	return nil
 }
+
+// Name says where the run is registered.
+func (Agent) Name() string { return "the launchd agent " + label }

@@ -146,3 +146,8 @@ func TestRemoveDoesNothingWhenNotInstalled(t *testing.T) {
 	a, _ := newAgent(t)
 	assert.NoError(t, a.Remove(context.Background()))
 }
+
+func TestAgentIsAScheduler(t *testing.T) {
+	var s scheduler.Scheduler = Agent{}
+	assert.Equal(t, "the launchd agent com.github.flockyn.devtrack.daily", s.Name())
+}
