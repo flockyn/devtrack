@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"time"
@@ -37,8 +38,12 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 	if err != nil {
 		return nil, err
 	}
+	remote, err := readRemote(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
 	return []event.Event{event.Event{
-		Type: event.Commit, Time: head.time.In(c.Loc), Repo: filepath.Base(dir),
+		Type: event.Commit, Time: head.time.In(c.Loc), Repo: filepath.Base(dir), Remote: remote,
 		Branch: head.branch, SHA: head.sha, Subject: head.subject, Author: head.author,
 	}.Sealed()}, nil
 }
@@ -81,5 +86,28 @@ func headBranch(decoration string) string {
 // stripCredentials returns remote without a password, and without any user
 // for HTTP, where tokens are passed as the user.
 func stripCredentials(remote string) string {
-	return remote
+	if !strings.Contains(remote, "://") {
+		return remote
+	}
+	u, err := url.Parse(remote)
+	if err != nil {
+		return ""
+	}
+	switch {
+	case u.User == nil:
+	case u.Scheme == "http" || u.Scheme == "https":
+		u.User = nil
+	default:
+		u.User = url.User(u.User.Username())
+	}
+	return u.String()
+}
+
+// readRemote returns the URL of the remote origin in dir, or "" when it has none.
+func readRemote(ctx context.Context, dir string) (string, error) {
+	out, err := gitx.Run(ctx, nil, "-C", dir, "config", "--default", "", "--get", "remote.origin.url")
+	if err != nil {
+		return "", err
+	}
+	return stripCredentials(out), nil
 }
