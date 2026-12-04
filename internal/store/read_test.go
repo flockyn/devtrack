@@ -261,3 +261,26 @@ func sortedPair(n, c event.Event, last string) []string {
 	}
 	return []string{c.ID, n.Text, last}
 }
+
+func TestDaysListsDaysWithFilesInRange(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	require.NoError(t, s.Append(t.Context(),
+		newNote("a", at(1, 9, 0)), newNote("b", at(3, 9, 0)), newNote("c", at(4, 23, 0)), newNote("d", at(6, 9, 0))))
+	day := filepath.Dir(s.Path(at(5, 0, 0)))
+	require.NoError(t, os.MkdirAll(day, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(day, "05.remote.jsonl"), nil, 0o600))
+
+	got, err := s.Days(t.Context(), at(3, 12, 0), at(5, 12, 0))
+	require.NoError(t, err)
+	assert.Equal(t, []time.Time{at(3, 0, 0), at(4, 0, 0)}, got)
+
+	got, err = s.Days(t.Context(), time.Time{}, at(6, 0, 0))
+	require.NoError(t, err)
+	assert.Equal(t, []time.Time{at(1, 0, 0), at(3, 0, 0), at(4, 0, 0), at(6, 0, 0)}, got)
+}
+
+func TestDaysEmptyStore(t *testing.T) {
+	got, err := New(testPaths(t), jakarta).Days(t.Context(), time.Time{}, at(6, 0, 0))
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}

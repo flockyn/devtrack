@@ -87,6 +87,42 @@ func (s *Store) LastWrite(ctx context.Context) (time.Time, error) {
 	return last, nil
 }
 
+// Days returns the start of each day from the day of from through the day of
+// through, in the store's zone, that has a day file, oldest first.
+func (s *Store) Days(ctx context.Context, from, through time.Time) ([]time.Time, error) {
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	paths, err := s.dayFiles()
+	if err != nil {
+		return nil, err
+	}
+	first, last := s.dayStart(from), s.dayStart(through)
+	var days []time.Time
+	for _, path := range paths {
+		rel, err := filepath.Rel(s.dir, path)
+		if err != nil {
+			return nil, fmt.Errorf("locate day file: %w", err)
+		}
+		day, err := time.ParseInLocation("2006/01/02.jsonl", filepath.ToSlash(rel), s.loc)
+		if err != nil {
+			continue
+		}
+		if !day.Before(first) && !day.After(last) {
+			days = append(days, day)
+		}
+	}
+	return days, nil
+}
+
+// dayStart returns midnight of the day that contains t in the store's zone.
+func (s *Store) dayStart(t time.Time) time.Time {
+	t = t.In(s.loc)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, s.loc)
+}
+
 var dayFileRE = regexp.MustCompile(`^[0-9]{4}/[0-9]{2}/[0-9]{2}\.jsonl$`)
 
 // dayFiles returns the paths of the store's day files in date order.

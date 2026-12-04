@@ -12,4 +12,5 @@
 // events, keeps the first copy of each id, applies note_updated and
 // note_removed in file order, and sorts the result by time, then id. Find
 // reads every day file that way and keeps the events whose id has a prefix.
+// Days lists the days in a range that have a day file.
 package store
