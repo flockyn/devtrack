@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -95,7 +96,36 @@ func (in Installer) Missing(roots []string) ([]string, error) {
 
 // ShimBinary returns the binary the installed shims call, with forward slashes.
 func (in Installer) ShimBinary() (string, error) {
-	return "", nil
+	var binary string
+	for _, name := range Recorded {
+		shim, err := os.ReadFile(filepath.Join(in.HooksDir(), name))
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("%w: no %s hook", ErrNotInstalled, name)
+		}
+		if err != nil {
+			return "", fmt.Errorf("read %s hook: %w", name, err)
+		}
+		b, ok := shimBinary(shim)
+		if !ok {
+			return "", fmt.Errorf("the %s hook does not call devtrack", name)
+		}
+		if binary != "" && b != binary {
+			return "", fmt.Errorf("the hooks call different binaries: %s and %s", binary, b)
+		}
+		binary = b
+	}
+	return binary, nil
+}
+
+// shimBinary returns the binary set in a shim's devtrack= line.
+func shimBinary(shim []byte) (string, bool) {
+	for line := range strings.Lines(string(shim)) {
+		if quoted, ok := strings.CutPrefix(strings.TrimRight(line, "\r\n"), "devtrack="); ok {
+			quoted = strings.TrimSuffix(strings.TrimPrefix(quoted, "'"), "'")
+			return strings.ReplaceAll(quoted, `'\''`, "'"), true
+		}
+	}
+	return "", false
 }
 
 // Uninstall removes what Install added: the block in the global config and Dir.

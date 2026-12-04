@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -60,6 +61,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	d.checkConfig()
 	d.checkGit()
 	d.checkIncludeIf()
+	d.checkHooks()
 	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
 		return err
 	}
@@ -166,6 +168,30 @@ func (d *doctor) checkIncludeIf() {
 			strings.Join(missing, `", "`)), "run \"devtrack install\"")
 	default:
 		d.add("includeIf", checkPass, "every root is included in "+d.in.GlobalConfig, "")
+	}
+}
+
+// checkHooks checks that the hook shims call the running binary.
+func (d *doctor) checkHooks() {
+	const fix = "run \"devtrack install\""
+	called, err := d.in.ShimBinary()
+	if errors.Is(err, hooks.ErrNotInstalled) {
+		d.add("hooks", checkFail, "none in "+d.in.HooksDir(), fix)
+		return
+	}
+	if err != nil {
+		d.add("hooks", checkFail, err.Error(), fix)
+		return
+	}
+	binary, err := binaryPath()
+	switch {
+	case err != nil:
+		d.add("hooks", checkFail, err.Error(), "")
+	case called != filepath.ToSlash(binary):
+		d.add("hooks", checkFail, "they call "+called+", not "+filepath.ToSlash(binary),
+			fix+" to point them at this binary")
+	default:
+		d.add("hooks", checkPass, "they call "+called, "")
 	}
 }
 
