@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -89,6 +90,26 @@ func TestInstallPs1PicksArchiveForCPU(t *testing.T) {
 			require.NoError(t, err, out)
 			assert.Contains(t, r.Requests(), "/latest/download/devtrack_windows_"+tc.goarch+".zip")
 			assert.Equal(t, tc.goarch, fixtures.ReadFile(t, filepath.Join(dir, "devtrack.exe")))
+		})
+	}
+}
+
+func TestInstallPs1AbortsOnBadChecksum(t *testing.T) {
+	asset := "devtrack_windows_amd64.zip"
+	for name, tc := range map[string]struct{ checksums, want string }{
+		"wrong":    {strings.Repeat("0", 64) + "  " + asset + "\n", "checksum mismatch"},
+		"unlisted": {strings.Repeat("0", 64) + "  devtrack_other.zip\n", "not listed in checksums.txt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "latest", "windows", "amd64", "tampered")
+			r.SetChecksums("latest", tc.checksums)
+
+			dir, out, err := runPs1(t, r)
+
+			require.Error(t, err)
+			assert.Contains(t, out, tc.want)
+			assert.NoFileExists(t, filepath.Join(dir, "devtrack.exe"))
 		})
 	}
 }
