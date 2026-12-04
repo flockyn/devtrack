@@ -1,0 +1,60 @@
+package cli
+
+import (
+	"os"
+	"runtime"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+// useDoctor isolates Git and DevTrack's dirs and writes content as the
+// config, unless it is empty. It returns the config path.
+func useDoctor(t *testing.T, content string) string {
+	t.Helper()
+	fixtures.IsolateGit(t)
+	path := useHome(t)
+	if content != "" {
+		writeConfig(t, path, content)
+	}
+	return path
+}
+
+func TestDoctorPassesValidConfig(t *testing.T) {
+	path := useDoctor(t, "version = 1\n")
+	out, _ := run(t, "dev", "doctor")
+	assert.Contains(t, out, "[pass] config: "+path+" is valid\n")
+}
+
+func TestDoctorFailsMissingConfig(t *testing.T) {
+	path := useDoctor(t, "")
+	out, err := run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Contains(t, out, "[fail] config: no config file at "+path+"\n"+
+		"       fix: run \"devtrack init\" to create one\n")
+}
+
+func TestDoctorFailsInvalidConfig(t *testing.T) {
+	path := useDoctor(t, "version = 2\n")
+	out, err := run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Contains(t, out, "[fail] config: "+path+":1: version: unsupported version 2; this build reads version 1\n"+
+		"       fix: edit "+path+", then run \"devtrack config validate\"\n")
+}
+
+func TestDoctorFailsConfigReadableByOthers(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes do not apply on Windows")
+	}
+	path := useDoctor(t, "version = 1\n")
+	require.NoError(t, os.Chmod(path, 0o644))
+	out, err := run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Contains(t, out, "[pass] config: "+path+" is valid\n")
+	assert.Contains(t, out, "[fail] config permissions: "+path+
+		" is accessible by group or others (mode 0644, want 0600)\n"+
+		"       fix: chmod 600 "+path+"\n")
+}
