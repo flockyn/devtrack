@@ -35,6 +35,34 @@ func (s *Store) Day(ctx context.Context, t time.Time) ([]event.Event, error) {
 	return fold(evs), nil
 }
 
+// Raw returns the valid events of the day that contains t in the store's
+// zone, in file order and without repeated ids. Corrections are kept as events.
+func (s *Store) Raw(ctx context.Context, t time.Time) ([]event.Event, error) {
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	evs, err := readFile(s.Path(t))
+	if err != nil {
+		return nil, err
+	}
+	return unique(evs), nil
+}
+
+// unique returns evs without repeated ids, keeping the first copy of each.
+func unique(evs []event.Event) []event.Event {
+	seen := make(map[string]bool, len(evs))
+	out := evs[:0:0]
+	for _, e := range evs {
+		if !seen[e.ID] {
+			seen[e.ID] = true
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // Find returns the events of every day whose id starts with prefix, read as
 // Day reads them, oldest day first.
 func (s *Store) Find(ctx context.Context, prefix string) ([]event.Event, error) {

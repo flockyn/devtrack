@@ -284,3 +284,20 @@ func TestDaysEmptyStore(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+func TestRawKeepsFileOrderAndCorrections(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	n := newNote("draft", at(1, 9, 0)).Sealed()
+	c := newCommit("abc", at(1, 8, 0)).Sealed()
+	rm := event.Remove(n, at(1, 10, 0)).Sealed()
+	require.NoError(t, s.Append(t.Context(), n, c, n, rm))
+	day := s.Path(n.Time)
+	f, err := os.OpenFile(day, os.O_APPEND|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	_, err = f.WriteString("not json\n")
+	require.NoError(t, errors.Join(err, f.Close()))
+
+	got, err := s.Raw(t.Context(), n.Time)
+	require.NoError(t, err)
+	assert.Equal(t, []string{n.ID, c.ID, rm.ID}, ids(got))
+}
