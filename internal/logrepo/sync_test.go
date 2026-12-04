@@ -30,6 +30,8 @@ func note(text string, t time.Time) event.Event {
 type machine struct {
 	store *store.Store
 	repo  *Repo
+	cfg   config.LogRepo
+	state string
 }
 
 // newRemote returns the path of a new bare repository.
@@ -47,7 +49,7 @@ func newMachine(t *testing.T, remote string) machine {
 	paths := platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}
 	s := store.New(paths, jakarta)
 	cfg := config.LogRepo{Path: filepath.Join(dir, "log"), Remote: remote}
-	return machine{store: s, repo: New(cfg, s, paths.State)}
+	return machine{store: s, repo: New(cfg, s, paths.State), cfg: cfg, state: paths.State}
 }
 
 // remoteFile returns the content of path on the remote's default branch.
@@ -132,4 +134,20 @@ func TestSyncTwicePushesNothingTheSecondTime(t *testing.T) {
 	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
 
 	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
+}
+
+func TestSyncStartsAtTheCheckpointDay(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	a, c := note("a", at(1, 9)), note("c", at(3, 9))
+	require.NoError(t, m.store.Append(t.Context(), a, c))
+	require.NoError(t, m.repo.Sync(t.Context(), at(3, 18)))
+	late, d, next := note("late", at(1, 10)), note("d", at(3, 20)), note("next", at(4, 9))
+	require.NoError(t, m.store.Append(t.Context(), late, d, next))
+
+	require.NoError(t, New(m.cfg, m.store, m.state).Sync(t.Context(), at(3, 23)))
+
+	assert.Equal(t, []string{a.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")), "days before the checkpoint are not read again")
+	assert.Equal(t, []string{c.ID, d.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/03.jsonl")), "the checkpoint day is read again")
+	assert.NotContains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), "events/2026/12/04.jsonl")
 }

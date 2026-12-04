@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
@@ -31,7 +32,11 @@ func New(cfg config.LogRepo, s *store.Store, state string) *Repo {
 
 // Sync pushes the store's unpushed days through the day of through.
 func (r *Repo) Sync(ctx context.Context, through time.Time) error {
-	days, err := r.store.Days(ctx, time.Time{}, through)
+	from, err := r.checkpoint()
+	if err != nil {
+		return err
+	}
+	days, err := r.store.Days(ctx, from, through)
 	if err != nil {
 		return err
 	}
@@ -49,7 +54,41 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 	if err := r.commit(ctx, "Add events through "+through.Format(time.DateOnly)); err != nil {
 		return err
 	}
-	return r.push(ctx)
+	if err := r.push(ctx); err != nil {
+		return err
+	}
+	return r.setCheckpoint(through)
+}
+
+// checkpointFile is the file in the state dir that holds the last pushed day.
+const checkpointFile = "logrepo.checkpoint"
+
+// checkpoint returns the last pushed day, or the zero time before any push.
+func (r *Repo) checkpoint() (time.Time, error) {
+	b, err := os.ReadFile(filepath.Join(r.state, checkpointFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read checkpoint: %w", err)
+	}
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
+	if err != nil {
+		return time.Time{}, fmt.Errorf("read checkpoint: %w", err)
+	}
+	return t, nil
+}
+
+// setCheckpoint records t as the last pushed day.
+func (r *Repo) setCheckpoint(t time.Time) error {
+	if err := os.MkdirAll(r.state, 0o700); err != nil {
+		return fmt.Errorf("create state dir: %w", err)
+	}
+	line := t.Format(time.RFC3339) + "\n"
+	if err := os.WriteFile(filepath.Join(r.state, checkpointFile), []byte(line), 0o600); err != nil {
+		return fmt.Errorf("write checkpoint: %w", err)
+	}
+	return nil
 }
 
 // commit commits the changed day files with message, if any changed.
