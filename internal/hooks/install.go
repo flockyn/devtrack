@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -67,7 +68,26 @@ func (in Installer) Install(ctx context.Context, roots []string, binary string) 
 // Missing returns the conditions for roots that the global config does not
 // include DevTrack's hooks for.
 func (in Installer) Missing(roots []string) ([]string, error) {
-	return nil, nil
+	conds, err := Conditions(roots, in.Home, in.FoldCase)
+	if err != nil {
+		return nil, err
+	}
+	content, err := os.ReadFile(in.GlobalConfig)
+	if err != nil && exists(in.GlobalConfig) {
+		return nil, fmt.Errorf("read git config: %w", err)
+	}
+	s, found, err := findBlock(content)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", in.GlobalConfig, err)
+	}
+	b := block{include: filepath.ToSlash(in.IncludeFile())}
+	var missing []string
+	for _, c := range conds {
+		if !found || !bytes.Contains(content[s.start:s.end], []byte(b.section(c))) {
+			missing = append(missing, c)
+		}
+	}
+	return missing, nil
 }
 
 // Uninstall removes what Install added: the block in the global config and Dir.

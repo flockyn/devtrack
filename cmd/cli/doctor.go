@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/gitx"
+	"github.com/flockyn/devtrack/internal/hooks"
 	"github.com/flockyn/devtrack/internal/platform"
 )
 
@@ -31,6 +33,9 @@ type check struct {
 // doctor runs the checks and keeps what later checks need.
 type doctor struct {
 	cmd    *cobra.Command
+	in     hooks.Installer
+	paths  platform.Paths
+	path   string         // the config file
 	cfg    *config.Config // nil when the config did not load
 	checks []check
 }
@@ -47,9 +52,14 @@ each problem. Exits non-zero when any check fails.`,
 }
 
 func runDoctor(cmd *cobra.Command, _ []string) error {
-	d := &doctor{cmd: cmd}
+	in, paths, err := newInstaller()
+	if err != nil {
+		return err
+	}
+	d := &doctor{cmd: cmd, in: in, paths: paths}
 	d.checkConfig()
 	d.checkGit()
+	d.checkIncludeIf()
 	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
 		return err
 	}
@@ -81,6 +91,7 @@ func (d *doctor) checkConfig() {
 		d.add("config", checkFail, err.Error(), "")
 		return
 	}
+	d.path = path
 	if !found {
 		d.add("config", checkFail, "no config file at "+path, "run \"devtrack init\" to create one")
 		return
@@ -122,6 +133,39 @@ func (d *doctor) checkGit() {
 		d.add("git", checkFail, "version "+v+" is too old for includeIf", fix)
 	default:
 		d.add("git", checkPass, "version "+v+"; 2.13 or later is needed", "")
+	}
+}
+
+// roots returns the configured roots, or adds a check named name and returns
+// false when there are none to check.
+func (d *doctor) roots(name string) ([]string, bool) {
+	switch {
+	case d.cfg == nil:
+		d.add(name, checkWarn, "skipped; the config did not load", "")
+	case len(d.cfg.Collect.Roots) == 0:
+		d.add(name, checkFail, "collect.roots is empty", "add the folders that hold your repositories to "+
+			"collect.roots in "+d.path+", then run \"devtrack install\"")
+	default:
+		return d.cfg.Collect.Roots, true
+	}
+	return nil, false
+}
+
+// checkIncludeIf checks that the global Git config includes the hooks for every root.
+func (d *doctor) checkIncludeIf() {
+	roots, ok := d.roots("includeIf")
+	if !ok {
+		return
+	}
+	missing, err := d.in.Missing(roots)
+	switch {
+	case err != nil:
+		d.add("includeIf", checkFail, err.Error(), "")
+	case len(missing) > 0:
+		d.add("includeIf", checkFail, fmt.Sprintf(`missing in %s for "%s"`, d.in.GlobalConfig,
+			strings.Join(missing, `", "`)), "run \"devtrack install\"")
+	default:
+		d.add("includeIf", checkPass, "every root is included in "+d.in.GlobalConfig, "")
 	}
 }
 
