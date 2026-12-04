@@ -15,9 +15,9 @@ type greeter struct{ name string }
 
 func TestBuildMakesTheSelectedPlugin(t *testing.T) {
 	const kind config.Kind = "build"
-	Register(kind, "hello", config.Spec{}, func(s config.Section) (any, error) {
+	Register(kind, "hello", Def{New: func(s config.Section) (any, error) {
 		return greeter{name: s.String("who")}, nil
-	})
+	}})
 
 	got, err := Build[greeter](kind, config.Section{"type": "hello", "who": "world"})
 	require.NoError(t, err)
@@ -27,7 +27,7 @@ func TestBuildMakesTheSelectedPlugin(t *testing.T) {
 func TestRegisterSetsTheConfigSpec(t *testing.T) {
 	const kind config.Kind = "spec"
 	spec := config.Spec{Required: []string{"who"}}
-	Register(kind, "hello", spec, func(config.Section) (any, error) { return greeter{}, nil })
+	Register(kind, "hello", Def{Spec: spec, New: func(config.Section) (any, error) { return greeter{}, nil }})
 
 	got, ok := config.Lookup(kind, "hello")
 	require.True(t, ok, "config validation knows the plugin")
@@ -41,7 +41,7 @@ func TestBuildRejectsUnknownName(t *testing.T) {
 
 func TestBuildRejectsWrongType(t *testing.T) {
 	const kind config.Kind = "typed"
-	Register(kind, "hello", config.Spec{}, func(config.Section) (any, error) { return greeter{}, nil })
+	Register(kind, "hello", Def{New: func(config.Section) (any, error) { return greeter{}, nil }})
 
 	_, err := Build[fmt.Stringer](kind, config.Section{"type": "hello"})
 	assert.EqualError(t, err, `type "hello" does not build a fmt.Stringer`)
@@ -49,7 +49,7 @@ func TestBuildRejectsWrongType(t *testing.T) {
 
 func TestBuildReturnsFactoryError(t *testing.T) {
 	const kind config.Kind = "failing"
-	Register(kind, "broken", config.Spec{}, func(config.Section) (any, error) { return nil, errors.New("no token") })
+	Register(kind, "broken", Def{New: func(config.Section) (any, error) { return nil, errors.New("no token") }})
 
 	_, err := Build[greeter](kind, config.Section{"type": "broken"})
 	assert.EqualError(t, err, "no token")

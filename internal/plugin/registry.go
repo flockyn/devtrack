@@ -8,24 +8,27 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 )
 
-// Factory builds a plugin from its config section.
-type Factory func(config.Section) (any, error)
+// Def is a plugin's config spec and the func that builds it from its section.
+type Def struct {
+	Spec config.Spec
+	New  func(config.Section) (any, error)
+}
 
 var registry = struct {
 	sync.RWMutex
-	factories map[config.Kind]map[string]Factory
-}{factories: map[config.Kind]map[string]Factory{}}
+	defs map[config.Kind]map[string]Def
+}{defs: map[config.Kind]map[string]Def{}}
 
-// Register sets the spec and factory for the plugin called name in sections
-// of kind, replacing any earlier one.
-func Register(kind config.Kind, name string, spec config.Spec, build Factory) {
-	config.Register(kind, name, spec)
+// Register sets the definition of the plugin called name in sections of kind,
+// replacing any earlier one.
+func Register(kind config.Kind, name string, def Def) {
+	config.Register(kind, name, def.Spec)
 	registry.Lock()
 	defer registry.Unlock()
-	if registry.factories[kind] == nil {
-		registry.factories[kind] = map[string]Factory{}
+	if registry.defs[kind] == nil {
+		registry.defs[kind] = map[string]Def{}
 	}
-	registry.factories[kind][name] = build
+	registry.defs[kind][name] = def
 }
 
 // Build makes the plugin that section s of kind selects.
@@ -34,12 +37,12 @@ func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	sel := kind.Selector()
 	name := s.String(sel)
 	registry.RLock()
-	build, ok := registry.factories[kind][name]
+	def, ok := registry.defs[kind][name]
 	registry.RUnlock()
 	if !ok {
 		return zero, fmt.Errorf("unknown %s %q", sel, name)
 	}
-	p, err := build(s)
+	p, err := def.New(s)
 	if err != nil {
 		return zero, err
 	}
