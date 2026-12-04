@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -49,12 +50,29 @@ func SystemConfig(ctx context.Context, key string) (string, bool, error) {
 
 // Version returns the version of the git on PATH, such as "2.47.1".
 func Version(ctx context.Context) (string, error) {
-	return "", nil
+	out, err := Run(ctx, nil, "version")
+	if err != nil {
+		return "", err
+	}
+	fields := strings.Fields(strings.TrimPrefix(out, "git version "))
+	if len(fields) == 0 {
+		return "", fmt.Errorf("unrecognised git version output %q", out)
+	}
+	return fields[0], nil
 }
 
 // VersionAtLeast reports whether version v is major.minor or later.
 func VersionAtLeast(v string, major, minor int) (bool, error) {
-	return false, nil
+	parts := strings.SplitN(v, ".", 3)
+	if len(parts) < 2 {
+		return false, fmt.Errorf("unrecognised Git version %q", v)
+	}
+	gotMajor, errMajor := strconv.Atoi(parts[0])
+	gotMinor, errMinor := strconv.Atoi(parts[1])
+	if errMajor != nil || errMinor != nil {
+		return false, fmt.Errorf("unrecognised Git version %q", v)
+	}
+	return gotMajor > major || gotMajor == major && gotMinor >= minor, nil
 }
 
 // configGet runs "git config --get" and treats exit code 1 as unset.

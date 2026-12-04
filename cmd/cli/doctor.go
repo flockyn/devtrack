@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/gitx"
 	"github.com/flockyn/devtrack/internal/platform"
 )
 
@@ -48,6 +49,7 @@ each problem. Exits non-zero when any check fails.`,
 func runDoctor(cmd *cobra.Command, _ []string) error {
 	d := &doctor{cmd: cmd}
 	d.checkConfig()
+	d.checkGit()
 	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
 		return err
 	}
@@ -101,6 +103,25 @@ func (d *doctor) checkConfig() {
 		d.add("config permissions", checkFail, err.Error(), "")
 	default:
 		d.add("config permissions", checkPass, "only you can read "+path, "")
+	}
+}
+
+// checkGit checks that git runs and is recent enough for includeIf.
+func (d *doctor) checkGit() {
+	const fix = "install Git 2.13 or later"
+	v, err := gitx.Version(d.cmd.Context())
+	if err != nil {
+		d.add("git", checkFail, err.Error(), fix)
+		return
+	}
+	ok, err := gitx.VersionAtLeast(v, 2, 13)
+	switch {
+	case err != nil:
+		d.add("git", checkFail, err.Error(), fix)
+	case !ok:
+		d.add("git", checkFail, "version "+v+" is too old for includeIf", fix)
+	default:
+		d.add("git", checkPass, "version "+v+"; 2.13 or later is needed", "")
 	}
 }
 
