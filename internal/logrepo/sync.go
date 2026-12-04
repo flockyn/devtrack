@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -60,14 +62,34 @@ func (r *Repo) clone(ctx context.Context) error {
 	return err
 }
 
-// writeDay writes the store's events of day to its file in the repo.
+// writeDay appends the store's events of day that its file in the repo lacks,
+// matched by id, keeping the lines already there.
 func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 	evs, err := r.store.Raw(ctx, day)
 	if err != nil {
 		return err
 	}
-	var buf bytes.Buffer
+	path := filepath.Join(r.cfg.Path, "events", filepath.FromSlash(day.Format("2006/01/02"))+".jsonl")
+	old, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read day file: %w", err)
+	}
+	have, err := store.Decode(bytes.NewReader(old))
+	if err != nil {
+		return err
+	}
+	seen := make(map[string]bool, len(have))
+	for _, e := range have {
+		seen[e.ID] = true
+	}
+	buf := bytes.NewBuffer(old)
+	if len(old) > 0 && old[len(old)-1] != '\n' {
+		buf.WriteByte('\n')
+	}
 	for _, e := range evs {
+		if seen[e.ID] {
+			continue
+		}
 		line, err := json.Marshal(e)
 		if err != nil {
 			return fmt.Errorf("encode event: %w", err)
@@ -75,7 +97,6 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 		buf.Write(line)
 		buf.WriteByte('\n')
 	}
-	path := filepath.Join(r.cfg.Path, "events", filepath.FromSlash(day.Format("2006/01/02"))+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create day dir: %w", err)
 	}
