@@ -35,11 +35,7 @@ func (c Crontab) Install(ctx context.Context, s scheduler.Schedule) error {
 
 // line returns the crontab line that runs s, moved to the zone cron runs in.
 func (c Crontab) line(s scheduler.Schedule) (string, error) {
-	local := c.Local
-	if local == nil {
-		local = time.Local
-	}
-	days, at, err := s.In(local)
+	days, at, err := s.In(c.Local)
 	if err != nil {
 		return "", err
 	}

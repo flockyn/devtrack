@@ -76,3 +76,9 @@ func TestInRejectsABadTime(t *testing.T) {
 	_, _, err := Schedule{Days: []string{"mon"}, Time: "5pm", Location: jakarta}.In(time.UTC)
 	assert.EqualError(t, err, `schedule time "5pm" is not HH:MM`)
 }
+
+func TestInWithoutAZoneUsesTheSystemZone(t *testing.T) {
+	_, at, err := Schedule{Days: []string{"mon"}, Time: "17:00", Location: time.UTC}.In(nil)
+	require.NoError(t, err)
+	assert.Equal(t, time.Local, at.Location())
+}

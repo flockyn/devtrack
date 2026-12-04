@@ -57,9 +57,12 @@ func (s Schedule) Next(now time.Time) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("schedule has no valid day in %v", s.Days)
 }
 
-// In returns the sorted weekdays and today's run time of s moved to loc, for
-// schedulers without per-entry time zones; the days shift when midnight is crossed.
+// In returns the sorted weekdays and today's run time of s moved to loc, or to
+// time.Local when loc is nil; the days shift when midnight is crossed.
 func (s Schedule) In(loc *time.Location) ([]time.Weekday, time.Time, error) {
+	if loc == nil {
+		loc = time.Local
+	}
 	hour, minute, err := s.Clock()
 	if err != nil {
 		return nil, time.Time{}, err

@@ -20,11 +20,7 @@ var plist = template.Must(template.New("daily.plist").Funcs(template.FuncMap{"xm
 // Plist returns the agent's property list for s, its days and time moved to
 // the zone launchd runs in.
 func (a Agent) Plist(s scheduler.Schedule) ([]byte, error) {
-	local := a.Local
-	if local == nil {
-		local = time.Local
-	}
-	days, at, err := s.In(local)
+	days, at, err := s.In(a.Local)
 	if err != nil {
 		return nil, err
 	}
