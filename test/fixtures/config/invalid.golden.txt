@@ -1,0 +1,20 @@
+config:1: version: unsupported version 2; this build reads version 1
+config:2: timezone: unknown time zone "Mars/Olympus"; use an IANA name such as "Europe/Berlin"
+config:3: identities[0]: "not-an-email" is not an email address
+config:4: colour: unknown key
+config:8: collect.root: unknown key
+config:11: collect.redaction.patterns[0]: invalid regular expression: error parsing regexp: missing closing ): `(`
+config:14: schedule.days[1]: "funday" is not a day; use mon, tue, wed, thu, fri, sat, sun
+config:15: schedule.time: "5pm" is not a time; use HH:MM, such as "17:00"
+config:18: hosts[0].url: missing; this key is required
+config:20: hosts[0].token: "1BAD" is not a valid environment variable name
+config:21: hosts[0].extra: unknown key
+config:24: hosts[1].type: unknown type "bitbucket"; one of: github, gitlab
+config:26: llm: missing provider; one of: anthropic, ollama, openai
+config:29: report.filename: missing; a custom format needs a file name pattern
+config:32: pipeline.remote.webhook: missing; remote mode needs a webhook
+config:38: outputs[0].chat_id: want an integer, got "not a number"
+config:44: outputs[1].format: "pdf" is not a format; use docx or md
+config:47: archive.grace: "soon" is not a duration; use days such as "7d" or hours such as "36h"
+config:48: archive.include[1]: "photos" is not archivable; use logs, events
+config:49: archive.local_retention: must be 0 or more days

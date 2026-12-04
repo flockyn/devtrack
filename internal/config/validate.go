@@ -1,0 +1,168 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/flockyn/devtrack/internal/report"
+)
+
+var (
+	weekdays        = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
+	archiveIncludes = []string{"logs", "events"}
+	// sampleDate renders file name patterns to check them.
+	sampleDate = time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
+)
+
+func validate(ps *problems, c *Config) {
+	validateTop(ps, c)
+	validateCollect(ps, c.Collect)
+	validateSchedule(ps, c.Schedule)
+	validateReport(ps, c.Report)
+	validatePipeline(ps, c.Pipeline)
+	validateArchive(ps, c.Archive)
+	for i, s := range c.Hosts {
+		sectionCheck{ps: ps, kind: KindHost, path: fmt.Sprintf("hosts[%d]", i)}.run(s)
+	}
+	if c.LLM != nil {
+		sectionCheck{ps: ps, kind: KindLLM, path: "llm"}.run(c.LLM)
+	}
+	for i, s := range c.Outputs {
+		sectionCheck{ps: ps, kind: KindOutput, path: fmt.Sprintf("outputs[%d]", i)}.run(s)
+	}
+}
+
+func validateTop(ps *problems, c *Config) {
+	switch c.Version {
+	case Version:
+	case 0:
+		ps.add("version", "missing; add version = %d", Version)
+	default:
+		ps.add("version", "unsupported version %d; this build reads version %d", c.Version, Version)
+	}
+	if _, err := c.Location(); err != nil {
+		ps.add("timezone", "unknown time zone %q; use an IANA name such as \"Europe/Berlin\"", c.Timezone)
+	}
+	for i, id := range c.Identities {
+		if !strings.Contains(id, "@") {
+			ps.add(fmt.Sprintf("identities[%d]", i), "%q is not an email address", id)
+		}
+	}
+}
+
+func validateCollect(ps *problems, c Collect) {
+	for i, p := range c.Redaction.Patterns {
+		if _, err := regexp.Compile(p); err != nil {
+			ps.add(fmt.Sprintf("collect.redaction.patterns[%d]", i), "invalid regular expression: %v", err)
+		}
+	}
+	for i, r := range c.Roots {
+		if r == "" {
+			ps.add(fmt.Sprintf("collect.roots[%d]", i), "empty path")
+		}
+	}
+}
+
+func validateSchedule(ps *problems, s Schedule) {
+	for i, d := range s.Days {
+		if !slices.Contains(weekdays, d) {
+			ps.add(fmt.Sprintf("schedule.days[%d]", i), "%q is not a day; use %s", d, strings.Join(weekdays, ", "))
+		}
+	}
+	start, err := time.Parse("15:04", s.Time)
+	if err != nil {
+		ps.add("schedule.time", "%q is not a time; use HH:MM, such as \"17:00\"", s.Time)
+	}
+	if s.WaitDeadline == "" {
+		return
+	}
+	deadline, err2 := time.Parse("15:04", s.WaitDeadline)
+	switch {
+	case err2 != nil:
+		ps.add("schedule.wait_deadline", "%q is not a time; use HH:MM, such as \"19:00\"", s.WaitDeadline)
+	case err == nil && !deadline.After(start):
+		ps.add("schedule.wait_deadline", "must be later than schedule.time (%s)", s.Time)
+	}
+}
+
+func validateReport(ps *problems, r Report) {
+	if r.Prompt == "" {
+		ps.add("report.prompt", "empty; use \"default\" or a prompt file")
+	}
+	switch {
+	case r.Format == "":
+		ps.add("report.format", "empty; use %s, %s or a template directory", report.FormatWeeklyDays, report.FormatDaily)
+	case r.Filename == "":
+		ps.add("report.filename", "missing; a custom format needs a file name pattern")
+	default:
+		if _, err := report.RenderFilename(r.Filename, sampleDate); err != nil {
+			ps.add("report.filename", "%v", err)
+		}
+	}
+}
+
+func validatePipeline(ps *problems, p Pipeline) {
+	switch p.Mode {
+	case ModeLocal:
+	case ModeRemote:
+		if p.Remote.Webhook == "" {
+			ps.add("pipeline.remote.webhook", "missing; remote mode needs a webhook")
+		}
+	default:
+		ps.add("pipeline.mode", "%q is not a mode; use %s or %s", p.Mode, ModeLocal, ModeRemote)
+	}
+	if p.Remote.Webhook != "" {
+		if err := checkURL(p.Remote.Webhook); err != nil {
+			ps.add("pipeline.remote.webhook", "%v", err)
+		}
+	}
+	if err := p.Remote.Secret.check(); err != nil {
+		ps.add("pipeline.remote.secret", "%v", err)
+	}
+}
+
+func validateArchive(ps *problems, a Archive) {
+	if _, err := a.GraceDuration(); err != nil {
+		ps.add("archive.grace", "%v", err)
+	}
+	if _, err := report.RenderFilename(a.Name, sampleDate); err != nil {
+		ps.add("archive.name", "%v", err)
+	}
+	for i, inc := range a.Include {
+		if !slices.Contains(archiveIncludes, inc) {
+			ps.add(fmt.Sprintf("archive.include[%d]", i), "%q is not archivable; use %s", inc, strings.Join(archiveIncludes, ", "))
+		}
+	}
+	if a.LocalRetention < 0 {
+		ps.add("archive.local_retention", "must be 0 or more days")
+	}
+}
+
+func checkURL(s string) error {
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("%q is not an http or https URL", redactURL(s))
+	}
+	return nil
+}
+
+// parseDuration accepts whole days ("7d") as well as Go durations ("36h").
+func parseDuration(s string) (time.Duration, error) {
+	if days, ok := strings.CutSuffix(s, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err == nil && n >= 0 {
+			return time.Duration(n) * 24 * time.Hour, nil
+		}
+	}
+	d, err := time.ParseDuration(s)
+	if err != nil || d < 0 {
+		return 0, errors.New(strconv.Quote(s) + " is not a duration; use days such as \"7d\" or hours such as \"36h\"")
+	}
+	return d, nil
+}

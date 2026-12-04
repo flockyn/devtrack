@@ -2,11 +2,12 @@
 // project packages, so any test, white-box included, can use it without an
 // import cycle.
 //
-// Report goldens live under report/<format>/ and are embedded, so tests read
-// them without depending on the working directory. To rewrite the goldens
-// after an intended output change, run the tests with -update:
+// Report goldens live under report/<format>/, config files and goldens under
+// config/. Both are embedded, so tests read them without depending on the
+// working directory. To rewrite the goldens after an intended output change,
+// run the tests with -update:
 //
-//	go test ./internal/report -update
+//	go test ./internal/report ./internal/config -update
 //
 // Event store samples live under events/: hand-written day files and the
 // folded result expected from reading them.
@@ -27,7 +28,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report events
+//go:embed report config events
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -70,6 +71,26 @@ func AssertEvents(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Events(t, path)), string(got))
+}
+
+// Config returns the config fixture at path, relative to config/, such as
+// "secrets.input.toml".
+func Config(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("config/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// AssertConfig compares got with the config golden at path, relative to
+// config/. With -update it writes got to the golden's source file instead.
+func AssertConfig(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if *update {
+		writeSource(t, "config/"+path, got)
+		return
+	}
+	assert.Equal(t, string(Config(t, path)), string(got))
 }
 
 // writeSource writes b to the fixture's file in the source tree, found

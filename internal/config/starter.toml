@@ -1,0 +1,43 @@
+# DevTrack configuration (TOML). Keep this file readable only by you: it may
+# hold secrets. Any secret can instead name an environment variable with
+# "env:NAME". Every option is described in examples/config in the DevTrack
+# repository. Check this file with: devtrack config validate
+# vim: ft=toml
+
+version = 1
+
+# IANA time zone for day and week boundaries; empty uses the system's.
+timezone = ""
+
+# Only Git activity by these email addresses is recorded.
+identities = ["you@example.com"]
+
+[collect]
+# Repositories under these folders are tracked; others are left alone.
+roots   = ["~/code"]
+exclude = []
+
+[schedule]
+days = ["mon", "tue", "wed", "thu", "fri"]
+time = "17:00"
+
+[log_repo]
+# The Git repository your work log is written to.
+path   = "~/worklog"
+remote = "git@example.com:you/worklog.git"
+
+# One [[hosts]] table per code host to look up merge and pull requests.
+# [[hosts]]
+# type  = "github"                # github | gitlab
+# token = "env:GITHUB_TOKEN"
+
+# The model that writes the daily summary.
+# [llm]
+# provider = "anthropic"          # anthropic | openai | ollama
+# api_key  = "env:ANTHROPIC_API_KEY"
+
+# Where the report goes besides the log repo.
+# [[outputs]]
+# type    = "telegram"
+# token   = "env:TELEGRAM_BOT_TOKEN"
+# chat_id = 123456789
