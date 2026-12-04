@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/hooks"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -109,6 +111,21 @@ func TestDoctorWarnsAboutHookManagers(t *testing.T) {
 	out, _ = run(t, "dev", "doctor")
 	assert.Contains(t, out, "[warn] hook managers: husky in "+repo+": "+hooks.Managers[0].Note+"\n")
 	assert.Contains(t, out, "[warn] hook managers: lefthook in "+repo+": "+hooks.Managers[1].Note+"\n")
+}
+
+func TestDoctorChecksTheStoreIsWritable(t *testing.T) {
+	useDoctor(t, "version = 1\n")
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	out, _ := run(t, "dev", "doctor")
+	assert.Contains(t, out, "[pass] store: "+filepath.Join(paths.Data, store.EventsDir)+" is writable\n")
+
+	require.NoError(t, os.WriteFile(paths.Data, nil, 0o600))
+	out, err = run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `\[fail\] store: [^\n]*`+regexp.QuoteMeta(paths.Data)+`[^\n]*\n`+
+		`       fix: make sure `+regexp.QuoteMeta(paths.Data)+` and `+regexp.QuoteMeta(paths.State)+
+		` are directories you can write to\n`, out)
 }
 
 func TestDoctorFailsWithoutRoots(t *testing.T) {

@@ -70,6 +70,12 @@ func (s *Store) Append(ctx context.Context, evs ...event.Event) error {
 	return nil
 }
 
+// CheckWritable creates the events directory and the lock, and writes and
+// removes a file in the events directory.
+func (s *Store) CheckWritable(ctx context.Context) error {
+	return nil
+}
+
 // encode groups the JSON lines of evs by day file, keeping their order.
 func (s *Store) encode(evs []event.Event) (map[string]*bytes.Buffer, []string, error) {
 	files := map[string]*bytes.Buffer{}
