@@ -3,6 +3,7 @@ package gitlab
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -15,7 +16,13 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/host"
 )
 
-const timeout = 30 * time.Second
+// timeout bounds each request; maxWait is the longest Retry-After waited out.
+const (
+	timeout = 30 * time.Second
+	maxWait = time.Minute
+)
+
+var errRateLimited = errors.New("rate limited; try again later")
 
 // init registers the plugin under the built-in gitlab spec, so config
 // validation stays the same.
@@ -121,7 +128,7 @@ func (h *Host) get(ctx context.Context, path string, v any) (string, error) {
 		return "", err
 	}
 	req.Header.Set("PRIVATE-TOKEN", h.token)
-	resp, err := h.client.Do(req)
+	resp, err := h.do(req)
 	if err != nil {
 		return "", fmt.Errorf("gitlab: %w", err)
 	}
@@ -130,4 +137,26 @@ func (h *Host) get(ctx context.Context, path string, v any) (string, error) {
 		return "", fmt.Errorf("gitlab: GET %s: %s", req.URL.Path, resp.Status)
 	}
 	return resp.Header.Get("X-Next-Page"), json.NewDecoder(resp.Body).Decode(v)
+}
+
+// do sends req, and once more after the Retry-After wait of a 429 response
+// when that wait is at most maxWait.
+func (h *Host) do(req *http.Request) (*http.Response, error) {
+	for retried := false; ; retried = true {
+		resp, err := h.client.Do(req)
+		if err != nil || resp.StatusCode != http.StatusTooManyRequests {
+			return resp, err
+		}
+		_ = resp.Body.Close()
+		secs, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+		wait := time.Duration(secs) * time.Second
+		if retried || err != nil || wait > maxWait {
+			return nil, errRateLimited
+		}
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After(wait):
+		}
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -56,7 +57,7 @@ const project = "/api/v4/projects/group%2Fsub%2Fapp/merge_requests"
 // any other with 404. It sets X-Next-Page when routes holds the next page.
 func serve(t *testing.T, routes map[string]string) *Host {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return hostFor(t, func(w http.ResponseWriter, r *http.Request) {
 		key := r.URL.EscapedPath()
 		if b := r.URL.Query().Get("source_branch"); b != "" {
 			key += "?source_branch=" + b
@@ -77,7 +78,13 @@ func serve(t *testing.T, routes map[string]string) *Host {
 		assert.Equal(t, "glpat-example", r.Header.Get("PRIVATE-TOKEN"))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(fixtures.GitLab(t, name))
-	}))
+	})
+}
+
+// hostFor returns a Host for a test server that answers with handler.
+func hostFor(t *testing.T, handler http.HandlerFunc) *Host {
+	t.Helper()
+	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 	h, err := New(config.Section{"type": "gitlab", "url": srv.URL, "token": "glpat-example"})
 	require.NoError(t, err)
@@ -132,4 +139,41 @@ func TestChangesFollowsPages(t *testing.T) {
 		numbers = append(numbers, c.Number)
 	}
 	assert.Equal(t, []int{12, 11}, numbers)
+}
+
+func TestChangesRetriesOnceWhenRateLimited(t *testing.T) {
+	var calls atomic.Int32
+	h := hostFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte("[]"))
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	got, err := h.Changes(context.Background(), day, branches)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	assert.Equal(t, int32(2), calls.Load())
+}
+
+func TestChangesFailsWhenStillRateLimited(t *testing.T) {
+	h := hostFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "0")
+		w.WriteHeader(http.StatusTooManyRequests)
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	_, err := h.Changes(context.Background(), day, branches)
+	assert.EqualError(t, err, "gitlab: rate limited; try again later")
+}
+
+func TestChangesFailsOnAnErrorStatus(t *testing.T) {
+	h := serve(t, nil)
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	_, err := h.Changes(context.Background(), day, branches)
+	assert.EqualError(t, err, "gitlab: GET /api/v4/projects/team/app/merge_requests: 404 Not Found")
 }
