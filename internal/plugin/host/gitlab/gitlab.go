@@ -27,7 +27,10 @@ var errRateLimited = errors.New("rate limited; try again later")
 // init registers the plugin under the built-in gitlab spec, so config
 // validation stays the same.
 func init() {
-	spec, _ := config.Lookup(config.KindHost, "gitlab")
+	spec, ok := config.Lookup(config.KindHost, "gitlab")
+	if !ok {
+		panic("gitlab: no built-in config spec")
+	}
 	plugin.Register(config.KindHost, "gitlab", plugin.Def{
 		Spec: spec,
 		New:  func(s config.Section) (any, error) { return New(s) },
@@ -37,6 +40,7 @@ func init() {
 // Host looks up merge requests on one GitLab.
 type Host struct {
 	base   *url.URL
+	api    string // base URL of the REST API
 	token  string
 	client *http.Client
 }
@@ -51,7 +55,8 @@ func New(s config.Section) (*Host, error) {
 	if err != nil {
 		return nil, fmt.Errorf("gitlab token: %w", err)
 	}
-	return &Host{base: base, token: token, client: &http.Client{Timeout: timeout}}, nil
+	api := strings.TrimSuffix(base.String(), "/") + "/api/v4"
+	return &Host{base: base, api: api, token: token, client: &http.Client{Timeout: timeout}}, nil
 }
 
 // Changes returns the merge requests of the branches pushed to this GitLab.
@@ -78,7 +83,7 @@ type mergeRequest struct {
 	Title        string `json:"title"`
 	State        string `json:"state"`
 	WebURL       string `json:"web_url"`
-	HeadPipeline *struct {
+	HeadPipeline struct {
 		Status string `json:"status"`
 	} `json:"head_pipeline"`
 }
@@ -97,11 +102,9 @@ func (h *Host) branchChanges(ctx context.Context, project string, query url.Valu
 		if _, err := h.get(ctx, path+"/"+strconv.Itoa(item.IID), &mr); err != nil {
 			return nil, err
 		}
-		c := host.Change{Number: mr.IID, Title: mr.Title, State: mr.State, URL: mr.WebURL}
-		if mr.HeadPipeline != nil {
-			c.Pipeline = mr.HeadPipeline.Status
-		}
-		changes = append(changes, c)
+		changes = append(changes, host.Change{
+			Number: mr.IID, Title: mr.Title, State: mr.State, URL: mr.WebURL, Pipeline: mr.HeadPipeline.Status,
+		})
 	}
 	return changes, nil
 }
@@ -125,7 +128,7 @@ func (h *Host) list(ctx context.Context, path string, query url.Values) ([]merge
 // get decodes the JSON response to the API request at path into v, and
 // returns the next page number, empty on the last page.
 func (h *Host) get(ctx context.Context, path string, v any) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(h.base.String(), "/")+"/api/v4"+path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.api+path, nil)
 	if err != nil {
 		return "", err
 	}
@@ -150,9 +153,12 @@ func (h *Host) do(req *http.Request) (*http.Response, error) {
 			return resp, err
 		}
 		_ = resp.Body.Close()
+		if retried {
+			return nil, errRateLimited
+		}
 		secs, err := strconv.Atoi(resp.Header.Get("Retry-After"))
 		wait := time.Duration(secs) * time.Second
-		if retried || err != nil || wait > maxWait {
+		if err != nil || wait > maxWait {
 			return nil, errRateLimited
 		}
 		select {
