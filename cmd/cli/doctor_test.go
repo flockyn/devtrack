@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/hooks"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -94,6 +95,20 @@ func TestDoctorChecksTheHooksCallThisBinary(t *testing.T) {
 	assert.Contains(t, out, "[fail] hooks: they call "+filepath.ToSlash(filepath.Join(root, "old", "devtrack"))+
 		", not "+filepath.ToSlash(binary)+"\n"+
 		"       fix: run \"devtrack install\" to point them at this binary\n")
+}
+
+func TestDoctorWarnsAboutHookManagers(t *testing.T) {
+	root, _ := useRoot(t)
+	out, _ := run(t, "dev", "doctor")
+	assert.Contains(t, out, "[pass] hook managers: none under the roots\n")
+
+	repo := filepath.Join(root, "web")
+	fixtures.Git(t, root, "init", "-q", repo)
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".husky"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "lefthook.yml"), nil, 0o644))
+	out, _ = run(t, "dev", "doctor")
+	assert.Contains(t, out, "[warn] hook managers: husky in "+repo+": "+hooks.Managers[0].Note+"\n")
+	assert.Contains(t, out, "[warn] hook managers: lefthook in "+repo+": "+hooks.Managers[1].Note+"\n")
 }
 
 func TestDoctorFailsWithoutRoots(t *testing.T) {

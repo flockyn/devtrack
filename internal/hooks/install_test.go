@@ -248,6 +248,17 @@ func TestInstallReportsHookManagers(t *testing.T) {
 	assert.Equal(t, "pre-commit", res.Findings[0].Manager.Name)
 }
 
+func TestFindManagersUnderRoots(t *testing.T) {
+	e := newEnv(t, fixtures.IsolateGit(t))
+	repo := newRepo(t, filepath.Join(e.root, "app"))
+	require.NoError(t, os.Mkdir(filepath.Join(repo, ".husky"), 0o755))
+
+	found := e.in.FindManagers([]string{e.root, "relative"})
+	require.Len(t, found, 1)
+	assert.Equal(t, repo, found[0].Repo)
+	assert.Equal(t, "husky", found[0].Manager.Name)
+}
+
 func TestInstallErrors(t *testing.T) {
 	e := newEnv(t, fixtures.IsolateGit(t))
 	_, err := e.in.Install(context.Background(), nil, e.binary)

@@ -128,6 +128,11 @@ func shimBinary(shim []byte) (string, bool) {
 	return "", false
 }
 
+// FindManagers returns the hook managers used in the repositories under roots.
+func (in Installer) FindManagers(roots []string) []Finding {
+	return nil
+}
+
 // Uninstall removes what Install added: the block in the global config and Dir.
 func (in Installer) Uninstall() error {
 	if exists(in.GlobalConfig) {
