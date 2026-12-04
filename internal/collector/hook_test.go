@@ -248,6 +248,29 @@ func TestCapturePrePushSkipsOthers(t *testing.T) {
 	assert.Empty(t, capture(t, c, repo, Hook{Name: "pre-push", Args: args, Stdin: strings.NewReader(line)}), "other identity")
 }
 
+func TestCaptureRedactsSubjectsAndBranches(t *testing.T) {
+	root, repo := newRepo(t)
+	git(t, repo, "switch", "-q", "-c", "fix/customer-42")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Fix Customer-42 invoice")
+	sha := git(t, repo, "rev-parse", "HEAD")
+	c := newCapturer(root)
+	r, err := NewRedactor([]string{`(?i)customer-\d+`})
+	require.NoError(t, err)
+	c.Redact = r
+
+	evs := capture(t, c, repo, Hook{Name: "post-commit"})
+	require.Len(t, evs, 1)
+	assert.Equal(t, "Fix [REDACTED] invoice", evs[0].Subject)
+	assert.Equal(t, "fix/[REDACTED]", evs[0].Branch)
+	assert.Equal(t, evs[0].ComputeID(), evs[0].ID)
+
+	line := "refs/heads/fix/customer-42 " + sha + " refs/heads/fix/customer-42 " + nullSHA + "\n"
+	evs = capture(t, c, repo, Hook{Name: "pre-push", Args: []string{"origin", "/srv/app.git"}, Stdin: strings.NewReader(line)})
+	require.Len(t, evs, 1)
+	assert.Equal(t, "fix/[REDACTED]", evs[0].Branch)
+	assert.Equal(t, "refs/heads/fix/[REDACTED]", evs[0].Ref)
+}
+
 func TestStripCredentials(t *testing.T) {
 	tests := map[string]string{
 		"https://user:token@example.com/team/app.git": "https://example.com/team/app.git",
