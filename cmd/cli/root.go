@@ -30,7 +30,7 @@ Git repository you own.`,
 	}
 	root.PersistentFlags().String(configFlag, "", "config file (default: the platform config directory)")
 	root.AddCommand(newInitCmd(), newConfigCmd(), newAddCmd(), newListCmd(), newRmCmd())
-	root.AddCommand(newInstallCmd(), newUninstallCmd())
+	root.AddCommand(newInstallCmd(), newUninstallCmd(), newHookCmd())
 	return root
 }
 

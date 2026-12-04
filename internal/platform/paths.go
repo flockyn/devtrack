@@ -40,6 +40,12 @@ func SystemEnv() Env {
 	return Env{Lookup: os.LookupEnv, Home: home, GOOS: runtime.GOOS}
 }
 
+// FoldsCase reports whether paths on e's system usually ignore case, as on
+// macOS and Windows.
+func (e Env) FoldsCase() bool {
+	return e.GOOS == "darwin" || e.GOOS == "windows"
+}
+
 func (e Env) get(key string) string {
 	if e.Lookup == nil {
 		return ""

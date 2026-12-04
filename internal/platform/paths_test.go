@@ -180,3 +180,9 @@ func TestRemoveData(t *testing.T) {
 	assert.NoDirExists(t, p.Data)
 	assert.NoError(t, p.RemoveData(), "removing again is a no-op")
 }
+
+func TestEnvFoldsCase(t *testing.T) {
+	for goos, want := range map[string]bool{"darwin": true, "windows": true, "linux": false, "freebsd": false} {
+		assert.Equal(t, want, Env{GOOS: goos}.FoldsCase(), goos)
+	}
+}

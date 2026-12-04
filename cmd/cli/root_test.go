@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func run(t *testing.T, version string, args ...string) (string, error) {
+func run(t testing.TB, version string, args ...string) (string, error) {
 	t.Helper()
 	cmd := NewRootCmd(version)
 	var out bytes.Buffer

@@ -8,16 +8,25 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"time"
 )
+
+// waitDelay is how long Run waits for git's output pipes to close once git is
+// stopped or has exited; a child of git, as on Windows, may hold them open.
+const waitDelay = 200 * time.Millisecond
 
 // Run runs git with args in the current directory, feeding it stdin when not
 // nil, and returns its output without the trailing newline.
 func Run(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.WaitDelay = waitDelay
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), ctxErr)
+		}
 		msg := strings.TrimSpace(stderr.String())
 		if msg == "" {
 			return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)

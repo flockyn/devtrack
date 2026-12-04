@@ -116,7 +116,7 @@ func newInstaller() (hooks.Installer, platform.Paths, error) {
 		Dir:          filepath.Join(paths.State, "git"),
 		GlobalConfig: global,
 		Home:         env.Home,
-		FoldCase:     env.GOOS == "darwin" || env.GOOS == "windows",
+		FoldCase:     env.FoldsCase(),
 	}, paths, nil
 }
 
