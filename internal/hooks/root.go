@@ -5,14 +5,16 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/flockyn/devtrack/internal/platform"
 )
 
 // Condition returns the includeIf condition matching every repository under
 // root, case-insensitive when foldCase is set. A leading ~ means home.
 func Condition(root, home string, foldCase bool) (string, error) {
-	dir, err := expandRoot(root, home)
+	dir, err := platform.ExpandHome(root, home)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("root %w", err)
 	}
 	if strings.ContainsAny(dir, "\n\x00") {
 		return "", fmt.Errorf("root %q: contains a line break", root)
@@ -37,21 +39,6 @@ func Conditions(roots []string, home string, foldCase bool) ([]string, error) {
 		}
 	}
 	return out, nil
-}
-
-// expandRoot replaces a leading ~ with home and requires an absolute result.
-func expandRoot(root, home string) (string, error) {
-	dir := root
-	if dir == "~" || strings.HasPrefix(dir, "~/") || strings.HasPrefix(dir, `~\`) {
-		if home == "" {
-			return "", fmt.Errorf("root %q: home directory is unknown", root)
-		}
-		dir = filepath.Join(home, dir[1:])
-	}
-	if !filepath.IsAbs(dir) {
-		return "", fmt.Errorf("root %q: not an absolute path", root)
-	}
-	return filepath.Clean(dir), nil
 }
 
 // escapeGlob escapes the characters Git's wildmatch treats as patterns.

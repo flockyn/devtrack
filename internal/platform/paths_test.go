@@ -186,3 +186,24 @@ func TestEnvFoldsCase(t *testing.T) {
 		assert.Equal(t, want, Env{GOOS: goos}.FoldsCase(), goos)
 	}
 }
+
+func TestExpandHome(t *testing.T) {
+	home := t.TempDir()
+	for path, want := range map[string]string{
+		"~":          home,
+		"~/log":      filepath.Join(home, "log"),
+		home + "/x/": filepath.Join(home, "x"),
+	} {
+		got, err := ExpandHome(path, home)
+		require.NoError(t, err, path)
+		assert.Equal(t, want, got, path)
+	}
+}
+
+func TestExpandHomeRejects(t *testing.T) {
+	_, err := ExpandHome("log", t.TempDir())
+	assert.ErrorContains(t, err, `"log": not an absolute path`)
+
+	_, err = ExpandHome("~/log", "")
+	assert.ErrorContains(t, err, `"~/log": home directory is unknown`)
+}
