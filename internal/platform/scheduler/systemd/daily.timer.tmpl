@@ -1,0 +1,9 @@
+[Unit]
+Description=DevTrack daily run schedule
+
+[Timer]
+OnCalendar={{.OnCalendar}}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

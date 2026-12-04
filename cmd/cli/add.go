@@ -208,12 +208,13 @@ func isTerminal(r io.Reader) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-// notes is what the manual entry commands share: the store, its time zone
-// and the redactor for note text.
+// notes is what the manual entry commands share: the store, its time zone,
+// the redactor for note text and the schedule.
 type notes struct {
-	store  *store.Store
-	loc    *time.Location
-	redact *collector.Redactor
+	store    *store.Store
+	loc      *time.Location
+	redact   *collector.Redactor
+	schedule config.Schedule
 }
 
 // openNotes opens the store with the config's time zone and redaction, or
@@ -237,7 +238,7 @@ func openNotes(cmd *cobra.Command) (*notes, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &notes{loc: loc}
+	n := &notes{loc: loc, schedule: cfg.Schedule}
 	if n.redact, err = configRedactor(&cfg); err != nil {
 		return nil, err
 	}

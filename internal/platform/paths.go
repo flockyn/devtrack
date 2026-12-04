@@ -105,13 +105,23 @@ func xdgPaths(env Env) (Paths, error) {
 // xdgDir returns AppName under the directory in key, or under Home/fallback
 // when key is unset or holds a relative path.
 func xdgDir(env Env, key, fallback string) (string, error) {
+	base, err := xdgBase(env, key, fallback)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, AppName), nil
+}
+
+// xdgBase returns the directory in key, or Home/fallback when key is unset
+// or holds a relative path.
+func xdgBase(env Env, key, fallback string) (string, error) {
 	if v := env.get(key); filepath.IsAbs(v) {
-		return filepath.Join(v, AppName), nil
+		return v, nil
 	}
 	if env.Home == "" {
 		return "", ErrNoHome
 	}
-	return filepath.Join(env.Home, fallback, AppName), nil
+	return filepath.Join(env.Home, fallback), nil
 }
 
 func windowsPaths(env Env) (Paths, error) {

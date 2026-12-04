@@ -25,6 +25,7 @@ func TestMain(m *testing.M) {
 	if text, ok := os.LookupEnv(fakeEditorEnv); ok {
 		os.Exit(fakeEdit(text))
 	}
+	newScheduler = noScheduler
 	os.Exit(m.Run())
 }
 

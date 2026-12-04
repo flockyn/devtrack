@@ -18,10 +18,13 @@ import (
 func newInstallCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "install",
-		Short: "Add the Git hooks to every repository under collect.roots",
+		Short: "Add the Git hooks to every repository under collect.roots and schedule the daily run",
 		Long: `Adds an includeIf section per root to the global Git config, pointing
 core.hooksPath to DevTrack's hooks. Each hook first runs the one Git would run
-without DevTrack and keeps its exit code. Run it again after moving the binary.`,
+without DevTrack and keeps its exit code. Then schedules devtrack daily on the
+days and at the time in [schedule]: with a systemd user timer, or a crontab
+line where systemd user sessions are not available. Run it again after moving
+the binary or changing [schedule].`,
 		Args: cobra.NoArgs,
 		RunE: runInstall,
 	}
@@ -31,7 +34,7 @@ func newUninstallCmd() *cobra.Command {
 	var keepData bool
 	cmd := &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove what install added to the global Git config, and the hooks",
+		Short: "Remove what install added to the global Git config, the hooks and the schedule",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runUninstall(cmd, keepData)
@@ -61,7 +64,10 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 		}
 		return err
 	}
-	return printInstall(cmd.OutOrStdout(), in, res)
+	if err := printInstall(cmd.OutOrStdout(), in, res); err != nil {
+		return err
+	}
+	return installSchedule(cmd, cfg, binary)
 }
 
 func printInstall(w io.Writer, in hooks.Installer, res hooks.Result) error {
@@ -90,6 +96,9 @@ func runUninstall(cmd *cobra.Command, keepData bool) error {
 	}
 	p := &printer{w: cmd.OutOrStdout()}
 	p.printf("Removed DevTrack's hooks and its lines in %s\n", in.GlobalConfig)
+	if err := removeSchedule(cmd.Context(), p); err != nil {
+		return err
+	}
 	if keepData {
 		p.printf("Kept recorded data in %s\n", paths.Data)
 		return p.err
