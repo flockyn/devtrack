@@ -350,3 +350,10 @@ func TestAppendHelperProcess(t *testing.T) {
 		require.NoError(t, s.Append(context.Background(), e, e))
 	}
 }
+
+func TestUnderKeepsTheZoneForAnotherDataDir(t *testing.T) {
+	data := t.TempDir()
+	late := time.Date(2026, 11, 30, 18, 0, 0, 0, time.UTC) // 01:00 on Dec 1 in WIB
+	got := New(testPaths(t), jakarta).Under(data).Path(late)
+	assert.Equal(t, filepath.Join(data, EventsDir, "2026", "12", "01.jsonl"), got)
+}

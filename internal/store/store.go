@@ -43,6 +43,11 @@ func New(paths platform.Paths, loc *time.Location) *Store {
 	return &Store{dir: filepath.Join(paths.Data, EventsDir), state: paths.State, loc: loc}
 }
 
+// Under returns a store with s's zone and lock whose day files live under data.
+func (s *Store) Under(data string) *Store {
+	return &Store{dir: filepath.Join(data, EventsDir), state: s.state, loc: s.loc}
+}
+
 // Path returns the file of the day that contains t in the store's zone:
 // events/YYYY/MM/DD.jsonl under the data dir.
 func (s *Store) Path(t time.Time) string {
