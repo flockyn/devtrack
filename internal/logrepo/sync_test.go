@@ -1,6 +1,7 @@
 package logrepo
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -174,4 +175,32 @@ func TestSyncCatchesUpDaysMissedWhileOffline(t *testing.T) {
 	assert.Equal(t, []string{b.ID, backdated.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/02.jsonl")))
 	assert.Equal(t, []string{c.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/03.jsonl")))
 	assert.Equal(t, []string{d.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/04.jsonl")))
+}
+
+func TestSyncLeavesRemoteModeFilesAlone(t *testing.T) {
+	remote := newRemote(t)
+	server := filepath.Join(t.TempDir(), "server")
+	fixtures.Git(t, t.TempDir(), "clone", "-q", remote, server)
+	serverNote := string(encode(t, note("from telegram", at(1, 8))))
+	path := filepath.Join(server, "events", "2026", "12", "01.remote.jsonl")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(serverNote), 0o644))
+	fixtures.Git(t, server, "add", ".")
+	fixtures.Git(t, server, "commit", "-q", "-m", "remote note")
+	fixtures.Git(t, server, "push", "-q", "origin", "HEAD")
+	m := newMachine(t, remote)
+	a := note("a", at(1, 9))
+	require.NoError(t, m.store.Append(t.Context(), a))
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Equal(t, strings.TrimSpace(serverNote), remoteFile(t, remote, "events/2026/12/01.remote.jsonl"))
+	assert.Equal(t, []string{a.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
+}
+
+func encode(t *testing.T, e event.Event) []byte {
+	t.Helper()
+	b, err := json.Marshal(e)
+	require.NoError(t, err)
+	return append(b, '\n')
 }
