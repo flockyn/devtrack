@@ -49,3 +49,18 @@ func TestInstallShInstallsLatestRelease(t *testing.T) {
 	assert.Contains(t, out, "devtrack latest")
 	assert.Contains(t, out, "devtrack init")
 }
+
+func TestInstallShInstallsPinnedVersion(t *testing.T) {
+	for _, version := range []string{"v1.2.3", "1.2.3"} {
+		t.Run(version, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "latest", runtime.GOOS, runtime.GOARCH, "latest")
+			r.Publish(t, "v1.2.3", runtime.GOOS, runtime.GOARCH, "pinned")
+
+			dir, out, err := runSh(t, r, "DEVTRACK_VERSION="+version)
+
+			require.NoError(t, err, out)
+			assert.Equal(t, "pinned", fixtures.ReadFile(t, filepath.Join(dir, "devtrack")))
+		})
+	}
+}
