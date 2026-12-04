@@ -204,3 +204,12 @@ func encode(t *testing.T, e event.Event) []byte {
 	require.NoError(t, err)
 	return append(b, '\n')
 }
+
+func TestSyncWithNoEventsPushesNothing(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Empty(t, fixtures.Git(t, remote, "for-each-ref"))
+}

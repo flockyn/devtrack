@@ -37,7 +37,7 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 		return err
 	}
 	days, err := r.store.Days(ctx, from, through)
-	if err != nil {
+	if err != nil || len(days) == 0 {
 		return err
 	}
 	if err := r.clone(ctx); err != nil {
