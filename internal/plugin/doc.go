@@ -6,10 +6,11 @@
 // config.KindHost) and its name (the section's type, or provider for llm).
 // A plugin package calls [Register] from init with a [Def]: the config.Spec
 // that checks its section, and New, which builds the plugin from it.
-// Register hands the spec to config, so `devtrack config validate` checks
-// the section and rejects names nothing registered. [Build] then makes the
-// plugin a section selects, as the interface its kind defines, such as
-// host.Host.
+// Register hands the spec to config, which checks the section against it;
+// config also rejects names with no spec. [Build] then makes the plugin a
+// valid section selects, as the interface its kind defines, such as
+// host.Host. A name with a spec but no Def, such as a built-in plugin not
+// yet written, passes validation and fails Build.
 //
 // # Optional interfaces
 //
