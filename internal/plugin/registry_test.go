@@ -66,11 +66,12 @@ func TestBuildMakesAHost(t *testing.T) {
 	Register(kind, "fake", Def{New: func(config.Section) (any, error) { return fake, nil }})
 	day := time.Date(2026, time.January, 2, 0, 0, 0, 0, time.UTC)
 	want := []host.Change{{Number: 7, Title: "Add login", State: "merged", URL: "https://example.com/7", Pipeline: "success"}}
-	fake.EXPECT().Changes(mock.Anything, day, []string{"login"}).Return(want, nil)
+	branches := []host.Branch{{Remote: "https://example.com/team/app.git", Name: "login"}}
+	fake.EXPECT().Changes(mock.Anything, day, branches).Return(want, nil)
 
 	h, err := Build[host.Host](kind, config.Section{"type": "fake"})
 	require.NoError(t, err)
-	got, err := h.Changes(context.Background(), day, []string{"login"})
+	got, err := h.Changes(context.Background(), day, branches)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
 }
