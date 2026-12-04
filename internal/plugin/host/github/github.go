@@ -75,8 +75,10 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 			continue
 		}
 		owner, _, _ := strings.Cut(repo, "/")
-		query := url.Values{"head": {owner + ":" + b.Name}, "state": {"all"}, "per_page": {"100"}}
-		pulls, err := h.pulls(ctx, h.api+"/repos/"+repo+"/pulls?"+query.Encode())
+		query := url.Values{
+			"head": {owner + ":" + b.Name}, "state": {"all"}, "sort": {"updated"}, "direction": {"desc"}, "per_page": {"100"},
+		}
+		pulls, err := h.pulls(ctx, h.api+"/repos/"+repo+"/pulls?"+query.Encode(), day)
 		if err != nil {
 			return nil, err
 		}
@@ -95,12 +97,13 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 
 // pullRequest holds the fields read from a GitHub pull request.
 type pullRequest struct {
-	Number   int        `json:"number"`
-	Title    string     `json:"title"`
-	State    string     `json:"state"`
-	HTMLURL  string     `json:"html_url"`
-	MergedAt *time.Time `json:"merged_at"`
-	Head     struct {
+	Number    int        `json:"number"`
+	Title     string     `json:"title"`
+	State     string     `json:"state"`
+	HTMLURL   string     `json:"html_url"`
+	MergedAt  *time.Time `json:"merged_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Head      struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
 }
@@ -161,8 +164,9 @@ func (h *Host) checks(ctx context.Context, repo, sha string) (string, error) {
 	return "", nil
 }
 
-// pulls returns the pull requests listed at rawURL, page by page.
-func (h *Host) pulls(ctx context.Context, rawURL string) ([]pullRequest, error) {
+// pulls returns the pull requests listed at rawURL, most recently updated
+// first, page by page until one was last updated before since.
+func (h *Host) pulls(ctx context.Context, rawURL string, since time.Time) ([]pullRequest, error) {
 	var all []pullRequest
 	for next := rawURL; next != ""; {
 		var items []pullRequest
@@ -170,7 +174,12 @@ func (h *Host) pulls(ctx context.Context, rawURL string) ([]pullRequest, error) 
 		if next, err = h.get(ctx, next, &items); err != nil {
 			return nil, err
 		}
-		all = append(all, items...)
+		for _, pr := range items {
+			if pr.UpdatedAt.Before(since) {
+				return all, nil
+			}
+			all = append(all, pr)
+		}
 	}
 	return all, nil
 }

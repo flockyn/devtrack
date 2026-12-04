@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -162,7 +163,7 @@ func TestChangesCountsAStatusErrorAsAFailure(t *testing.T) {
 	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
 		switch path := r.URL.Path; {
 		case strings.HasSuffix(path, "/pulls"):
-			_, _ = w.Write([]byte(`[{"number": 1, "state": "open", "head": {"sha": "abc"}}]`))
+			_, _ = w.Write([]byte(`[{"number": 1, "state": "open", "updated_at": "2026-12-03T09:00:00Z", "head": {"sha": "abc"}}]`))
 		case strings.HasSuffix(path, "/status"):
 			_, _ = w.Write([]byte(`{"state": "error", "total_count": 1}`))
 		default:
@@ -244,4 +245,37 @@ func TestChangesFailsOnAForbiddenStatus(t *testing.T) {
 
 	_, err := h.Changes(context.Background(), day, branches)
 	assert.EqualError(t, err, "github: GET /api/v3/repos/team/app/pulls: 403 Forbidden")
+}
+
+func TestChangesStopsAtRequestsLastUpdatedBeforeTheDay(t *testing.T) {
+	var pages atomic.Int32
+	queries := make(chan url.Values, 1)
+	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case !strings.HasSuffix(r.URL.Path, "/pulls"):
+			_, _ = w.Write([]byte(`{}`))
+		case pages.Add(1) == 1:
+			queries <- r.URL.Query()
+			w.Header().Set("Link", `<http://`+r.Host+r.URL.Path+`?page=2>; rel="next"`)
+			_, _ = w.Write([]byte(`[
+				{"number": 2, "updated_at": "2026-12-03T09:00:00Z"},
+				{"number": 1, "updated_at": "2026-12-02T23:59:59Z"}
+			]`))
+		default:
+			_, _ = w.Write([]byte(`[{"number": 0, "updated_at": "2026-11-30T10:00:00Z"}]`))
+		}
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	got, err := h.Changes(context.Background(), day, branches)
+	require.NoError(t, err)
+	var numbers []int
+	for _, c := range got {
+		numbers = append(numbers, c.Number)
+	}
+	assert.Equal(t, []int{2}, numbers)
+	assert.Equal(t, int32(1), pages.Load())
+	query := <-queries
+	assert.Equal(t, "updated", query.Get("sort"))
+	assert.Equal(t, "desc", query.Get("direction"))
 }
