@@ -49,7 +49,7 @@ func (_m *MockHost) EXPECT() *MockHost_Expecter {
 }
 
 // Changes provides a mock function for the type MockHost
-func (_mock *MockHost) Changes(ctx context.Context, day time.Time, branches []string) ([]host.Change, error) {
+func (_mock *MockHost) Changes(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error) {
 	ret := _mock.Called(ctx, day, branches)
 
 	if len(ret) == 0 {
@@ -58,17 +58,17 @@ func (_mock *MockHost) Changes(ctx context.Context, day time.Time, branches []st
 
 	var r0 []host.Change
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, []string) ([]host.Change, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, []host.Branch) ([]host.Change, error)); ok {
 		return returnFunc(ctx, day, branches)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, []string) []host.Change); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time, []host.Branch) []host.Change); ok {
 		r0 = returnFunc(ctx, day, branches)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]host.Change)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, []string) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time, []host.Branch) error); ok {
 		r1 = returnFunc(ctx, day, branches)
 	} else {
 		r1 = ret.Error(1)
@@ -84,12 +84,12 @@ type MockHost_Changes_Call struct {
 // Changes is a helper method to define mock.On call
 //   - ctx context.Context
 //   - day time.Time
-//   - branches []string
+//   - branches []host.Branch
 func (_e *MockHost_Expecter) Changes(ctx any, day any, branches any) *MockHost_Changes_Call {
 	return &MockHost_Changes_Call{Call: _e.mock.On("Changes", ctx, day, branches)}
 }
 
-func (_c *MockHost_Changes_Call) Run(run func(ctx context.Context, day time.Time, branches []string)) *MockHost_Changes_Call {
+func (_c *MockHost_Changes_Call) Run(run func(ctx context.Context, day time.Time, branches []host.Branch)) *MockHost_Changes_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -99,9 +99,9 @@ func (_c *MockHost_Changes_Call) Run(run func(ctx context.Context, day time.Time
 		if args[1] != nil {
 			arg1 = args[1].(time.Time)
 		}
-		var arg2 []string
+		var arg2 []host.Branch
 		if args[2] != nil {
-			arg2 = args[2].([]string)
+			arg2 = args[2].([]host.Branch)
 		}
 		run(
 			arg0,
@@ -117,7 +117,7 @@ func (_c *MockHost_Changes_Call) Return(changes []host.Change, err error) *MockH
 	return _c
 }
 
-func (_c *MockHost_Changes_Call) RunAndReturn(run func(ctx context.Context, day time.Time, branches []string) ([]host.Change, error)) *MockHost_Changes_Call {
+func (_c *MockHost_Changes_Call) RunAndReturn(run func(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error)) *MockHost_Changes_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -14,8 +14,14 @@ type Change struct {
 	Pipeline string // pipeline or check status; empty when there is none
 }
 
+// Branch is a branch name and the remote URL it was pushed to.
+type Branch struct {
+	Remote string // without credentials
+	Name   string
+}
+
 // Host looks up merge and pull requests on a code host.
 type Host interface {
 	// Changes returns the requests for branches that saw activity on day.
-	Changes(ctx context.Context, day time.Time, branches []string) ([]Change, error)
+	Changes(ctx context.Context, day time.Time, branches []Branch) ([]Change, error)
 }
