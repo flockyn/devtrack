@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -27,6 +28,7 @@ func validate(ps *problems, c *Config) {
 	validateReport(ps, c.Report)
 	validatePipeline(ps, c.Pipeline)
 	validateArchive(ps, c.Archive)
+	validateLogRepo(ps, c.LogRepo)
 	for i, s := range c.Hosts {
 		sectionCheck{ps: ps, kind: KindHost, path: fmt.Sprintf("hosts[%d]", i)}.run(s)
 	}
@@ -141,6 +143,14 @@ func validateArchive(ps *problems, a Archive) {
 	}
 	if a.LocalRetention < 0 {
 		ps.add("archive.local_retention", "must be 0 or more days")
+	}
+}
+
+// validateLogRepo rejects a relative path, which would follow the working
+// directory; a leading ~ is expanded when the repo is used.
+func validateLogRepo(ps *problems, l LogRepo) {
+	if l.Path != "" && !filepath.IsAbs(l.Path) && !strings.HasPrefix(l.Path, "~") {
+		ps.add("log_repo.path", "%q is relative; use an absolute path or one starting with ~/", l.Path)
 	}
 }
 
