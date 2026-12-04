@@ -79,10 +79,20 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          previous=$(git describe --tags --abbrev=0 "v$VERSION^" 2>/dev/null || true)
-          args=(-f tag_name="v$VERSION" -f target_commitish="$GITHUB_REF_NAME")
-          [[ -z $previous ]] || args+=(-f previous_tag_name="$previous")
-          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body > "$RUNNER_TEMP/notes.raw"
+          # A prerelease lists what changed since the previous tag; a stable version, since the previous stable one.
+          exclude=()
+          [[ $VERSION == *-* ]] || exclude=(--exclude '*-*')
+          previous=$(git describe --tags --abbrev=0 "${exclude[@]}" "v$VERSION^" 2>/dev/null || true)
+          if [[ -z $previous && $VERSION != *-* ]]; then
+            # The first stable version: every pull request squashed into it so far.
+            git log --reverse --format=%s "v$VERSION" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p' | while read -r pr; do
+              gh pr view "$pr" --json title,author,url --jq '"* \(.title) by @\(.author.login) in \(.url)"'
+            done > "$RUNNER_TEMP/notes.raw"
+          else
+            args=(-f tag_name="v$VERSION" -f target_commitish="$GITHUB_REF_NAME")
+            [[ -z $previous ]] || args+=(-f previous_tag_name="$previous")
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body > "$RUNNER_TEMP/notes.raw"
+          fi
           # No "What's Changed" heading, and nothing from "New Contributors" on.
           sed -e "/^## What's Changed/d" -e '/^## New Contributors/,$d' -e '/^\*\*Full Changelog\*\*/,$d' "$RUNNER_TEMP/notes.raw" |
             sed -e '/./,$!d' | awk 'NF { for (; blank; blank--) print ""; print; next } { blank++ }' > "$RUNNER_TEMP/notes.md"
