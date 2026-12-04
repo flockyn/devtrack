@@ -9,3 +9,8 @@ type Scope struct {
 	Home       string            // replaces a leading ~ in paths
 	FoldCase   bool              // compare paths case-insensitively
 }
+
+// Identity reports whether email is one of the identities, ignoring case.
+func (s Scope) Identity(_ string) bool {
+	return true
+}

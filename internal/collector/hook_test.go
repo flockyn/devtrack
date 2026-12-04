@@ -88,6 +88,13 @@ func TestCapturePostCommit(t *testing.T) {
 	assert.Equal(t, e.ComputeID(), e.ID)
 }
 
+func TestCaptureSkipsCommitsByOtherAuthors(t *testing.T) {
+	root, repo := newRepo(t)
+	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Not mine")
+	assert.Empty(t, capture(t, newCapturer(root), repo, Hook{Name: "post-commit"}))
+}
+
 func TestCaptureRecordsRemoteWithoutCredentials(t *testing.T) {
 	root, repo := newRepo(t)
 	git(t, repo, "remote", "add", "origin", "https://user:token@example.com/team/app.git")
