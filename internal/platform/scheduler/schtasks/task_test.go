@@ -21,7 +21,7 @@ import (
 var (
 	query       = schtasks("/Query", "/TN", "devtrack-daily")
 	remove      = schtasks("/Delete", "/TN", "devtrack-daily", "/F")
-	errNotFound = errors.New("schtasks /Query /TN devtrack-daily: exit status 1: ERROR: The system cannot find the file specified.")
+	errNotFound = errors.New("schtasks /Query /TN devtrack-daily: exit status 1: ERROR: The system cannot find the file specified")
 )
 
 func schtasks(args ...string) scheduler.Command {
