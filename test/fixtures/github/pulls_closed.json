@@ -1,0 +1,75 @@
+[
+  {
+    "url": "https://github.example.com/api/v3/repos/team/app/pulls/9",
+    "id": 1009,
+    "number": 9,
+    "state": "closed",
+    "locked": false,
+    "title": "Try a response cache",
+    "user": {
+      "login": "jdoe",
+      "id": 7,
+      "type": "User",
+      "html_url": "https://github.example.com/jdoe"
+    },
+    "body": null,
+    "created_at": "2026-11-20T08:00:00Z",
+    "updated_at": "2026-12-03T11:00:00Z",
+    "closed_at": "2026-12-03T11:00:00Z",
+    "merged_at": null,
+    "merge_commit_sha": "0000000000000000000000000000000000def009",
+    "draft": false,
+    "html_url": "https://github.example.com/team/app/pull/9",
+    "head": {
+      "label": "team:spike/cache",
+      "ref": "spike/cache",
+      "sha": "0000000000000000000000000000000000abc009",
+      "user": {
+        "login": "team",
+        "id": 3,
+        "type": "Organization",
+        "html_url": "https://github.example.com/team"
+      },
+      "repo": {
+        "id": 42,
+        "name": "app",
+        "full_name": "team/app",
+        "private": true,
+        "owner": {
+          "login": "team",
+          "id": 3,
+          "type": "Organization",
+          "html_url": "https://github.example.com/team"
+        },
+        "html_url": "https://github.example.com/team/app",
+        "default_branch": "main"
+      }
+    },
+    "base": {
+      "label": "team:main",
+      "ref": "main",
+      "sha": "0000000000000000000000000000000000000b45",
+      "user": {
+        "login": "team",
+        "id": 3,
+        "type": "Organization",
+        "html_url": "https://github.example.com/team"
+      },
+      "repo": {
+        "id": 42,
+        "name": "app",
+        "full_name": "team/app",
+        "private": true,
+        "owner": {
+          "login": "team",
+          "id": 3,
+          "type": "Organization",
+          "html_url": "https://github.example.com/team"
+        },
+        "html_url": "https://github.example.com/team/app",
+        "default_branch": "main"
+      }
+    },
+    "author_association": "MEMBER"
+  }
+]

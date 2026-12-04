@@ -18,6 +18,9 @@
 // GitLab API responses live under gitlab/: anonymised merge request lists by
 // source branch and single merge requests with their head pipeline.
 //
+// GitHub API responses live under github/: anonymised pull request lists by
+// head branch, and the commit statuses and check runs of their head commits.
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -36,7 +39,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab
+//go:embed report config events hooks gitlab github
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -126,6 +129,15 @@ func AssertHooks(t *testing.T, path string, got []byte) {
 func GitLab(t *testing.T, path string) []byte {
 	t.Helper()
 	b, err := files.ReadFile("gitlab/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// GitHub returns the GitHub API response at path, relative to github/, such
+// as "pulls_open.json".
+func GitHub(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("github/" + path)
 	require.NoError(t, err)
 	return b
 }

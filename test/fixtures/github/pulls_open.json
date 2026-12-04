@@ -1,0 +1,75 @@
+[
+  {
+    "url": "https://github.example.com/api/v3/repos/team/app/pulls/12",
+    "id": 1012,
+    "number": 12,
+    "state": "open",
+    "locked": false,
+    "title": "Add login form",
+    "user": {
+      "login": "jdoe",
+      "id": 7,
+      "type": "User",
+      "html_url": "https://github.example.com/jdoe"
+    },
+    "body": null,
+    "created_at": "2026-12-02T08:00:00Z",
+    "updated_at": "2026-12-03T09:10:00Z",
+    "closed_at": null,
+    "merged_at": null,
+    "merge_commit_sha": "0000000000000000000000000000000000def012",
+    "draft": false,
+    "html_url": "https://github.example.com/team/app/pull/12",
+    "head": {
+      "label": "team:feature/login",
+      "ref": "feature/login",
+      "sha": "0000000000000000000000000000000000abc012",
+      "user": {
+        "login": "team",
+        "id": 3,
+        "type": "Organization",
+        "html_url": "https://github.example.com/team"
+      },
+      "repo": {
+        "id": 42,
+        "name": "app",
+        "full_name": "team/app",
+        "private": true,
+        "owner": {
+          "login": "team",
+          "id": 3,
+          "type": "Organization",
+          "html_url": "https://github.example.com/team"
+        },
+        "html_url": "https://github.example.com/team/app",
+        "default_branch": "main"
+      }
+    },
+    "base": {
+      "label": "team:main",
+      "ref": "main",
+      "sha": "0000000000000000000000000000000000000b45",
+      "user": {
+        "login": "team",
+        "id": 3,
+        "type": "Organization",
+        "html_url": "https://github.example.com/team"
+      },
+      "repo": {
+        "id": 42,
+        "name": "app",
+        "full_name": "team/app",
+        "private": true,
+        "owner": {
+          "login": "team",
+          "id": 3,
+          "type": "Organization",
+          "html_url": "https://github.example.com/team"
+        },
+        "html_url": "https://github.example.com/team/app",
+        "default_branch": "main"
+      }
+    },
+    "author_association": "MEMBER"
+  }
+]

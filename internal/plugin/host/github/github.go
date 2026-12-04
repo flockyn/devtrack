@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -60,5 +61,57 @@ func New(s config.Section) (*Host, error) {
 
 // Changes returns the pull requests of the branches pushed to this GitHub.
 func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error) {
-	return nil, nil
+	var out []host.Change
+	for _, b := range branches {
+		repo, ok := repoPath(h.base, b.Remote)
+		if !ok {
+			continue
+		}
+		owner, _, _ := strings.Cut(repo, "/")
+		query := url.Values{"head": {owner + ":" + b.Name}, "state": {"all"}, "per_page": {"100"}}
+		var pulls []pullRequest
+		if err := h.get(ctx, h.api+"/repos/"+repo+"/pulls?"+query.Encode(), &pulls); err != nil {
+			return nil, err
+		}
+		for _, pr := range pulls {
+			out = append(out, host.Change{Number: pr.Number, Title: pr.Title, State: pr.state(), URL: pr.HTMLURL})
+		}
+	}
+	return out, nil
+}
+
+// pullRequest holds the fields read from a GitHub pull request.
+type pullRequest struct {
+	Number   int        `json:"number"`
+	Title    string     `json:"title"`
+	State    string     `json:"state"`
+	HTMLURL  string     `json:"html_url"`
+	MergedAt *time.Time `json:"merged_at"`
+}
+
+// state is open, closed, or merged when the pull request was merged.
+func (pr pullRequest) state() string {
+	if pr.MergedAt != nil {
+		return "merged"
+	}
+	return pr.State
+}
+
+// get decodes the JSON response to the API request at rawURL into v.
+func (h *Host) get(ctx context.Context, rawURL string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+h.token)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := h.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("github: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("github: GET %s: %s", req.URL.Path, resp.Status)
+	}
+	return json.NewDecoder(resp.Body).Decode(v)
 }
