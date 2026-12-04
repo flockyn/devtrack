@@ -8,13 +8,16 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/store"
+	mocks "github.com/flockyn/devtrack/test/mocks/host"
 )
 
 // newDaily returns a local run of day over a store holding one note, with
@@ -53,4 +56,18 @@ func TestDailyCollectsLooksUpAndPushesTheDay(t *testing.T) {
 		`lookup: note: lookup skipped on request\n`+
 		`lookup: done in \S+\n`+
 		`push: done in \S+\n$`, log.String())
+}
+
+func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
+	d, log, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	change := host.Change{Number: 12, Title: "Fix login", State: "merged", URL: "https://gitlab.example.com/team/app/-/merge_requests/12"}
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, d.Day, mock.Anything).Return([]host.Change{change}, nil)
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}}}
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []host.Change{change}, d.Found.Changes)
+	assert.Contains(t, log.String(), "lookup: change #12 merged: Fix login "+change.URL+"\n")
 }

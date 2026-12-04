@@ -66,6 +66,9 @@ func (d *Daily) collect(ctx context.Context) error {
 func (d *Daily) lookup(ctx context.Context) error {
 	res, err := d.Lookup.Run(ctx, d.Day, d.Events)
 	d.Found = res
+	for _, c := range res.Changes {
+		d.logf("lookup", "change #%d %s: %s %s", c.Number, c.State, c.Title, c.URL)
+	}
 	for _, n := range res.Notes {
 		d.logf("lookup", "note: %s", n)
 	}
