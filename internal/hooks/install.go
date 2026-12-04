@@ -3,7 +3,12 @@ package hooks
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/flockyn/devtrack/internal/gitx"
 )
 
 // ErrNoRoots is returned by Install when no root is given.
@@ -34,11 +39,91 @@ func (in Installer) IncludeFile() string { return filepath.Join(in.Dir, "config"
 // Install writes shims calling binary, then includes them from the global
 // config for the repositories under roots. Running it again updates both.
 func (in Installer) Install(ctx context.Context, roots []string, binary string) (Result, error) {
-	return Result{}, nil
+	conds, err := Conditions(roots, in.Home, in.FoldCase)
+	if err != nil {
+		return Result{}, err
+	}
+	if len(conds) == 0 {
+		return Result{}, ErrNoRoots
+	}
+	previous, err := in.previousHooksPath(ctx)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := in.writeHooks(binary, previous); err != nil {
+		return Result{}, err
+	}
+	b := block{conditions: conds, include: filepath.ToSlash(in.IncludeFile())}
+	err = editFile(in.GlobalConfig, func(old []byte, existed bool) ([]byte, bool, error) {
+		data, err := withBlock(old, existed, b)
+		return data, false, err
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Conditions: conds, Binary: binary, Previous: previous, Findings: Detect(in.dirs(roots))}, nil
 }
 
 // previousHooksPath returns the core.hooksPath set in the global config,
 // outside DevTrack's block, or else in the system config.
 func (in Installer) previousHooksPath(ctx context.Context) (string, error) {
-	return "", nil
+	global, err := os.ReadFile(in.GlobalConfig)
+	if err != nil && exists(in.GlobalConfig) {
+		return "", fmt.Errorf("read git config: %w", err)
+	}
+	global, _, err = withoutBlock(global)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", in.GlobalConfig, err)
+	}
+	path, ok, err := gitx.ConfigText(ctx, global, "core.hooksPath")
+	if err == nil && !ok {
+		path, _, err = gitx.SystemConfig(ctx, "core.hooksPath")
+	}
+	if err != nil {
+		return "", err
+	}
+	if (path == "~" || strings.HasPrefix(path, "~/")) && in.Home != "" {
+		path = filepath.Join(in.Home, path[1:])
+	}
+	if filepath.Clean(path) == filepath.Clean(in.HooksDir()) {
+		return "", nil
+	}
+	return path, nil
+}
+
+// writeHooks replaces the shims and writes the include file pointing to them.
+func (in Installer) writeHooks(binary, previous string) error {
+	dir := in.HooksDir()
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("remove old hooks: %w", err)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("create hooks directory: %w", err)
+	}
+	for _, name := range Names {
+		shim, err := Shim(name, binary, previous)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), shim, 0o755); err != nil {
+			return fmt.Errorf("write %s hook: %w", name, err)
+		}
+	}
+	include := "# Written by \"devtrack install\"; \"devtrack uninstall\" removes it.\n" +
+		"[core]\n\thooksPath = " + quoteValue(filepath.ToSlash(dir)) + "\n"
+	if err := os.WriteFile(in.IncludeFile(), []byte(include), 0o644); err != nil {
+		return fmt.Errorf("write hooks config: %w", err)
+	}
+	return nil
+}
+
+// dirs returns the roots that expand to a directory path.
+func (in Installer) dirs(roots []string) []string {
+	var out []string
+	for _, r := range roots {
+		if d, err := expandRoot(r, in.Home); err == nil {
+			out = append(out, d)
+		}
+	}
+	return out
 }
