@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 )
@@ -34,6 +35,12 @@ func (s Secret) Value(lookup func(string) (string, bool)) (string, error) {
 		return v, nil
 	}
 	return "", fmt.Errorf("environment variable %s is not set", name)
+}
+
+// Resolve returns the secret, reading a referenced variable from the
+// environment.
+func (s Secret) Resolve() (string, error) {
+	return s.Value(os.LookupEnv)
 }
 
 // Masked returns the secret safe to print: references stay as they are,

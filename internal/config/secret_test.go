@@ -66,3 +66,11 @@ func TestRedactURL(t *testing.T) {
 		assert.Equal(t, want, redactURL(in), in)
 	}
 }
+
+func TestSecretResolveReadsTheEnvironment(t *testing.T) {
+	t.Setenv("DEVTRACK_TEST_TOKEN", "from-env")
+
+	v, err := Secret("env:DEVTRACK_TEST_TOKEN").Resolve()
+	require.NoError(t, err)
+	assert.Equal(t, "from-env", v)
+}
