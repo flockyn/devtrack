@@ -1,0 +1,62 @@
+name: Bug report
+description: Something in DevTrack doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please search the existing issues first.
+        **Never paste your API keys, tokens, bot token or private log repo contents.** Remove them from config and logs before you paste.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Which part?
+      options:
+        - install, uninstall or doctor
+        - Git hooks (events not recorded)
+        - devtrack daily (report)
+        - TUI or manual entries (add / list / rm)
+        - Telegram bot
+        - A plugin (code host, LLM or output)
+        - archive
+        - update
+        - config
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error and logs
+      description: The command you ran and its output, ideally with `--verbose`, without secrets.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: DevTrack version
+      description: The output of `devtrack --version`.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Anything else about your setup
+      description: How you installed DevTrack, your Git version, shell, and the plugins in your config.
