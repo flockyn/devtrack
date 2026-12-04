@@ -1,7 +1,11 @@
 package gitlab
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -9,7 +13,10 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/host"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
+
+var day = time.Date(2026, time.December, 3, 0, 0, 0, 0, time.UTC)
 
 func TestBuildMakesAGitLabHost(t *testing.T) {
 	t.Setenv("DEVTRACK_TEST_GITLAB_TOKEN", "glpat-example")
@@ -39,4 +46,62 @@ func TestSpecIsTheBuiltinOne(t *testing.T) {
 		"url": config.TypeURL, "token": config.TypeSecret, "requires_vpn": config.TypeBool,
 	}, spec.Keys)
 	assert.Equal(t, []string{"url", "token"}, spec.Required)
+}
+
+const project = "/api/v4/projects/group%2Fsub%2Fapp/merge_requests"
+
+// serve answers each request whose path, with ?source_branch= when it has
+// one, is in routes with that GitLab fixture, and any other with 404.
+func serve(t *testing.T, routes map[string]string) *Host {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.EscapedPath()
+		if b := r.URL.Query().Get("source_branch"); b != "" {
+			key += "?source_branch=" + b
+		}
+		name, ok := routes[key]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		assert.Equal(t, "glpat-example", r.Header.Get("PRIVATE-TOKEN"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(fixtures.GitLab(t, name))
+	}))
+	t.Cleanup(srv.Close)
+	h, err := New(config.Section{"type": "gitlab", "url": srv.URL, "token": "glpat-example"})
+	require.NoError(t, err)
+	return h
+}
+
+func TestChangesReportsMergeRequestsByState(t *testing.T) {
+	h := serve(t, map[string]string{
+		project + "?source_branch=feature/login":  "merge_requests_open.json",
+		project + "/12":                           "merge_request_open.json",
+		project + "?source_branch=fix/typo":       "merge_requests_merged.json",
+		project + "/11":                           "merge_request_merged.json",
+		project + "?source_branch=spike/cache":    "merge_requests_closed.json",
+		project + "/9":                            "merge_request_closed.json",
+		project + "?source_branch=feature/export": "merge_requests_failed.json",
+		project + "/13":                           "merge_request_failed.json",
+	})
+	https := h.base.String() + "/group/sub/app.git"
+	ssh := "git@" + h.base.Hostname() + ":group/sub/app.git"
+	branches := []host.Branch{
+		{Remote: https, Name: "feature/login"},
+		{Remote: ssh, Name: "fix/typo"},
+		{Remote: "git@github.example.com:group/sub/app.git", Name: "elsewhere"},
+		{Remote: https, Name: "spike/cache"},
+		{Remote: https, Name: "feature/export"},
+	}
+
+	got, err := h.Changes(context.Background(), day, branches)
+	require.NoError(t, err)
+	const web = "https://gitlab.example.com/group/sub/app/-/merge_requests/"
+	assert.Equal(t, []host.Change{
+		{Number: 12, Title: "Add login form", State: "opened", URL: web + "12", Pipeline: "running"},
+		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success"},
+		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9"},
+		{Number: 13, Title: "Export reports as CSV", State: "opened", URL: web + "13", Pipeline: "failed"},
+	}, got)
 }

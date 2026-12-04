@@ -15,6 +15,9 @@
 // Hook shim and global Git config goldens live under hooks/; rewrite them with
 // "go test ./internal/hooks -update".
 //
+// GitLab API responses live under gitlab/: anonymised merge request lists by
+// source branch and single merge requests with their head pipeline.
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -33,7 +36,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks
+//go:embed report config events hooks gitlab
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -116,6 +119,15 @@ func AssertHooks(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Hooks(t, path)), string(got))
+}
+
+// GitLab returns the GitLab API response at path, relative to gitlab/, such
+// as "merge_request_open.json".
+func GitLab(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("gitlab/" + path)
+	require.NoError(t, err)
+	return b
 }
 
 // IsolateGit points Git's global config at a file in a new temp home, turns
