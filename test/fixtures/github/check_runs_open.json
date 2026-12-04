@@ -1,0 +1,20 @@
+{
+  "total_count": 1,
+  "check_runs": [
+    {
+      "id": 700,
+      "head_sha": "0000000000000000000000000000000000abc012",
+      "name": "test",
+      "status": "in_progress",
+      "conclusion": null,
+      "started_at": "2026-12-03T09:00:00Z",
+      "completed_at": null,
+      "html_url": "https://github.example.com/team/app/runs/700",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      }
+    }
+  ]
+}

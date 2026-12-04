@@ -1,0 +1,21 @@
+{
+  "state": "pending",
+  "sha": "0000000000000000000000000000000000abc009",
+  "total_count": 0,
+  "statuses": [],
+  "repository": {
+    "id": 42,
+    "name": "app",
+    "full_name": "team/app",
+    "private": true,
+    "owner": {
+      "login": "team",
+      "id": 3,
+      "type": "Organization",
+      "html_url": "https://github.example.com/team"
+    },
+    "html_url": "https://github.example.com/team/app",
+    "default_branch": "main"
+  },
+  "url": "https://github.example.com/api/v3/repos/team/app/commits/0000000000000000000000000000000000abc009/status"
+}

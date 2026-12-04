@@ -1,0 +1,35 @@
+{
+  "total_count": 2,
+  "check_runs": [
+    {
+      "id": 700,
+      "head_sha": "0000000000000000000000000000000000abc013",
+      "name": "test",
+      "status": "completed",
+      "conclusion": "failure",
+      "started_at": "2026-12-03T09:00:00Z",
+      "completed_at": "2026-12-03T09:08:00Z",
+      "html_url": "https://github.example.com/team/app/runs/700",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      }
+    },
+    {
+      "id": 701,
+      "head_sha": "0000000000000000000000000000000000abc013",
+      "name": "lint",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-03T09:00:00Z",
+      "completed_at": "2026-12-03T09:08:00Z",
+      "html_url": "https://github.example.com/team/app/runs/701",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions",
+        "name": "GitHub Actions"
+      }
+    }
+  ]
+}
