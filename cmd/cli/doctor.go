@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -65,6 +66,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	d.checkHooks()
 	d.checkManagers()
 	d.checkStore()
+	d.checkClock()
 	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
 		return err
 	}
@@ -223,6 +225,36 @@ func (d *doctor) checkStore() {
 	}
 	d.add("store", checkPass, filepath.Join(d.paths.Data, store.EventsDir)+" is writable", "")
 }
+
+// clockSkew is how far past now the store's last write may be before doctor
+// warns that the clock is behind.
+const clockSkew = time.Minute
+
+// checkClock shows the time in the configured zone and warns when the store
+// was written later than now.
+func (d *doctor) checkClock() {
+	loc, zone := time.Local, "the system time zone"
+	if d.cfg != nil && d.cfg.Timezone != "" {
+		if l, err := d.cfg.Location(); err == nil {
+			loc, zone = l, d.cfg.Timezone
+		}
+	}
+	now := time.Now().In(loc)
+	last, err := store.New(d.paths, loc).LastWrite(d.cmd.Context())
+	switch {
+	case err != nil:
+		d.add("clock", checkWarn, "cannot read the store: "+err.Error(), "")
+	case last.After(now.Add(clockSkew)):
+		d.add("clock", checkWarn, fmt.Sprintf("events were written at %s, later than now (%s); "+
+			"the system clock may be behind", last.In(loc).Format(clockLayout), now.Format(clockLayout)),
+			"set the system clock, such as by turning on network time")
+	default:
+		d.add("clock", checkPass, "now "+now.Format(clockLayout)+" in "+zone, "")
+	}
+}
+
+// clockLayout formats times in doctor's clock check.
+const clockLayout = "2006-01-02 15:04 -0700"
 
 // writeChecks writes one line per check, then its fix on the next line.
 func writeChecks(w io.Writer, checks []check) error {

@@ -65,7 +65,26 @@ func (s *Store) Find(ctx context.Context, prefix string) ([]event.Event, error) 
 // LastWrite returns the latest modification time of the day files, or the
 // zero time when there are none.
 func (s *Store) LastWrite(ctx context.Context) (time.Time, error) {
-	return time.Time{}, nil
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer unlock()
+	paths, err := s.dayFiles()
+	if err != nil {
+		return time.Time{}, err
+	}
+	var last time.Time
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("check day file: %w", err)
+		}
+		if info.ModTime().After(last) {
+			last = info.ModTime()
+		}
+	}
+	return last, nil
 }
 
 var dayFileRE =regexp.MustCompile(`^[0-9]{4}/[0-9]{2}/[0-9]{2}\.jsonl$`)
