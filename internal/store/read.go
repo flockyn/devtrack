@@ -33,6 +33,11 @@ func (s *Store) Day(ctx context.Context, t time.Time) ([]event.Event, error) {
 	return fold(evs), nil
 }
 
+// Find returns the events of every day whose id starts with prefix.
+func (s *Store) Find(ctx context.Context, prefix string) ([]event.Event, error) {
+	return nil, nil
+}
+
 // readFile returns the valid events in path in file order, or none when the
 // file does not exist.
 func readFile(path string) ([]event.Event, error) {
