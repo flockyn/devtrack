@@ -56,6 +56,14 @@ func TestConfigValidateNamesUnknownKey(t *testing.T) {
 	assert.EqualError(t, err, path+":3: schedule.times: unknown key")
 }
 
+func TestConfigValidateRejectsUnknownPlugin(t *testing.T) {
+	path := useHome(t)
+	writeConfig(t, path, "version = 1\n[[hosts]]\ntype = \"nope\"\n")
+
+	_, err := run(t, "dev", "config", "validate")
+	assert.EqualError(t, err, path+`:3: hosts[0].type: unknown type "nope"; one of: github, gitlab`)
+}
+
 func TestConfigValidateUsesConfigFlag(t *testing.T) {
 	useHome(t)
 	path := filepath.Join(t.TempDir(), "config.toml")

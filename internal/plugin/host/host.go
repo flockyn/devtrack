@@ -1,0 +1,21 @@
+package host
+
+import (
+	"context"
+	"time"
+)
+
+// Change is a merge or pull request on a code host.
+type Change struct {
+	Number   int
+	Title    string
+	State    string // such as opened, merged or closed
+	URL      string
+	Pipeline string // pipeline or check status; empty when there is none
+}
+
+// Host looks up merge and pull requests on a code host.
+type Host interface {
+	// Changes returns the requests for branches that saw activity on day.
+	Changes(ctx context.Context, day time.Time, branches []string) ([]Change, error)
+}
