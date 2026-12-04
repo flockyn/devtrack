@@ -138,6 +138,13 @@ func TestSyncTwicePushesNothingTheSecondTime(t *testing.T) {
 	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
 }
 
+// unchanged makes path look untouched since before the last sync.
+func unchanged(t *testing.T, path string) {
+	t.Helper()
+	old := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(path, old, old))
+}
+
 func TestSyncStartsAtTheCheckpointDay(t *testing.T) {
 	remote := newRemote(t)
 	m := newMachine(t, remote)
@@ -146,10 +153,11 @@ func TestSyncStartsAtTheCheckpointDay(t *testing.T) {
 	require.NoError(t, m.repo.Sync(t.Context(), at(3, 18)))
 	late, d, next := note("late", at(1, 10)), note("d", at(3, 20)), note("next", at(4, 9))
 	require.NoError(t, m.store.Append(t.Context(), late, d, next))
+	unchanged(t, m.store.Path(at(1, 0)))
 
 	require.NoError(t, New(m.cfg, m.store, m.state).Sync(t.Context(), at(3, 23)))
 
-	assert.Equal(t, []string{a.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")), "days before the checkpoint are not read again")
+	assert.Equal(t, []string{a.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")), "unchanged days before the checkpoint are not read again")
 	assert.Equal(t, []string{c.ID, d.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/03.jsonl")), "the checkpoint day is read again")
 	assert.NotContains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), "events/2026/12/04.jsonl")
 }
@@ -243,9 +251,9 @@ func TestSyncAbortsARebaseThatConflicts(t *testing.T) {
 	gitDir := filepath.Join(m.cfg.Path, ".git")
 	assert.NoDirExists(t, filepath.Join(gitDir, "rebase-merge"))
 	assert.NoDirExists(t, filepath.Join(gitDir, "rebase-apply"))
-	checkpoint, err := m.repo.checkpoint()
+	cp, err := m.repo.checkpoint()
 	require.NoError(t, err)
-	assert.True(t, checkpoint.Equal(at(1, 18)), "the checkpoint stays at %v, got %v", at(1, 18), checkpoint)
+	assert.True(t, cp.day.Equal(at(1, 18)), "the checkpoint stays at %v, got %v", at(1, 18), cp.day)
 
 	commitFile(t, server, "README.md", "mine\n")
 	fixtures.Git(t, server, "push", "-q", "origin", "HEAD")
@@ -253,4 +261,18 @@ func TestSyncAbortsARebaseThatConflicts(t *testing.T) {
 	require.NoError(t, m.repo.Sync(t.Context(), at(2, 18)))
 
 	assert.Equal(t, []string{b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/02.jsonl")))
+}
+
+func TestSyncPushesABackdatedEntryForASyncedDay(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	a, c := note("a", at(1, 9)), note("c", at(3, 9))
+	require.NoError(t, m.store.Append(t.Context(), a, c))
+	require.NoError(t, m.repo.Sync(t.Context(), at(3, 18)))
+	backdated := note("backdated", at(1, 15))
+	require.NoError(t, m.store.Append(t.Context(), backdated))
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(4, 18)))
+
+	assert.Equal(t, []string{a.ID, backdated.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
 }
