@@ -30,13 +30,15 @@ func New(cfg config.LogRepo, s *store.Store, state string) *Repo {
 	return &Repo{cfg: cfg, store: s, state: state}
 }
 
-// Sync pushes the store's unpushed days through the day of through.
+// Sync pushes the store's unpushed and changed days through the day of
+// through.
 func (r *Repo) Sync(ctx context.Context, through time.Time) error {
-	from, err := r.checkpoint()
+	started := time.Now()
+	cp, err := r.checkpoint()
 	if err != nil {
 		return err
 	}
-	days, err := r.store.Days(ctx, from, through)
+	days, err := r.days(ctx, cp, through)
 	if err != nil || len(days) == 0 {
 		return err
 	}
@@ -57,35 +59,74 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 	if err := r.push(ctx); err != nil {
 		return err
 	}
-	return r.setCheckpoint(through)
+	return r.setCheckpoint(checkpoint{day: through, synced: started})
 }
 
-// checkpointFile is the file in the state dir that holds the last pushed day.
+// fileTimeSlack widens "changed since the last sync" to cover coarse file
+// times and small clock steps; a day read again without changes is a no-op.
+const fileTimeSlack = 2 * time.Second
+
+// days returns the store days through the day of through that are on or
+// after the checkpoint day, or whose file changed since the last sync.
+func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]time.Time, error) {
+	all, err := r.store.Days(ctx, time.Time{}, through)
+	if err != nil {
+		return nil, err
+	}
+	var days []time.Time
+	for _, day := range all {
+		if day.AddDate(0, 0, 1).After(cp.day) {
+			days = append(days, day)
+			continue
+		}
+		info, err := os.Stat(r.store.Path(day))
+		if err != nil {
+			return nil, fmt.Errorf("check day file: %w", err)
+		}
+		if info.ModTime().After(cp.synced.Add(-fileTimeSlack)) {
+			days = append(days, day)
+		}
+	}
+	return days, nil
+}
+
+// checkpointFile is the file in the state dir that holds the checkpoint.
 const checkpointFile = "logrepo.checkpoint"
 
-// checkpoint returns the last pushed day, or the zero time before any push.
-func (r *Repo) checkpoint() (time.Time, error) {
-	b, err := os.ReadFile(filepath.Join(r.state, checkpointFile))
-	if errors.Is(err, fs.ErrNotExist) {
-		return time.Time{}, nil
-	}
-	if err != nil {
-		return time.Time{}, fmt.Errorf("read checkpoint: %w", err)
-	}
-	t, err := time.Parse(time.RFC3339, strings.TrimSpace(string(b)))
-	if err != nil {
-		return time.Time{}, fmt.Errorf("read checkpoint: %w", err)
-	}
-	return t, nil
+// checkpoint is the last pushed day and when the sync that pushed it started.
+type checkpoint struct {
+	day, synced time.Time
 }
 
-// setCheckpoint records t as the last pushed day.
-func (r *Repo) setCheckpoint(t time.Time) error {
+// checkpoint returns the last checkpoint, or zero times before any push.
+func (r *Repo) checkpoint() (checkpoint, error) {
+	b, err := os.ReadFile(filepath.Join(r.state, checkpointFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return checkpoint{}, nil
+	}
+	if err != nil {
+		return checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
+	}
+	var cp checkpoint
+	fields := append(strings.Fields(string(b)), "", "")
+	if cp.day, err = time.Parse(time.RFC3339Nano, fields[0]); err != nil {
+		return checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
+	}
+	if fields[1] != "" {
+		if cp.synced, err = time.Parse(time.RFC3339Nano, fields[1]); err != nil {
+			return checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
+		}
+	}
+	return cp, nil
+}
+
+// setCheckpoint records cp.
+func (r *Repo) setCheckpoint(cp checkpoint) error {
 	if err := os.MkdirAll(r.state, 0o700); err != nil {
 		return fmt.Errorf("create state dir: %w", err)
 	}
-	line := t.Format(time.RFC3339) + "\n"
-	if err := os.WriteFile(filepath.Join(r.state, checkpointFile), []byte(line), 0o600); err != nil {
+	lines := cp.day.Format(time.RFC3339Nano) + "\n" + cp.synced.Format(time.RFC3339Nano) + "\n"
+	if err := os.WriteFile(filepath.Join(r.state, checkpointFile), []byte(lines), 0o600); err != nil {
 		return fmt.Errorf("write checkpoint: %w", err)
 	}
 	return nil
