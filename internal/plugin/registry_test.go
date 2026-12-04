@@ -31,3 +31,8 @@ func TestRegisterSetsTheConfigSpec(t *testing.T) {
 	require.True(t, ok, "config validation knows the plugin")
 	assert.Equal(t, spec.Required, got.Required)
 }
+
+func TestBuildRejectsUnknownName(t *testing.T) {
+	_, err := Build[greeter]("unknown", config.Section{"type": "nope"})
+	assert.EqualError(t, err, `unknown type "nope"`)
+}

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"fmt"
 	"sync"
 
 	"github.com/flockyn/devtrack/internal/config"
@@ -29,9 +30,14 @@ func Register(kind config.Kind, name string, spec config.Spec, build Factory) {
 // Build makes the plugin that section s of kind selects.
 func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	var zero T
+	sel := kind.Selector()
+	name := s.String(sel)
 	registry.RLock()
-	build := registry.factories[kind][s.String(kind.Selector())]
+	build, ok := registry.factories[kind][name]
 	registry.RUnlock()
+	if !ok {
+		return zero, fmt.Errorf("unknown %s %q", sel, name)
+	}
 	p, err := build(s)
 	if err != nil {
 		return zero, err
