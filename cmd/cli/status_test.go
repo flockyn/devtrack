@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/platform/scheduler"
 )
 
 // useStatus records two entries today, one removed today and one on an
@@ -42,4 +44,29 @@ func TestStatusJSON(t *testing.T) {
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"today": 2, "since_last_push": 3, "last_push": null,
 		"last_daily_run": null, "next_run": null}`, out)
+}
+
+func TestStatusShowsTheNextRun(t *testing.T) {
+	useStatus(t)
+	s := useScheduler(t)
+	s.EXPECT().Installed(mock.Anything).Return(true, nil)
+	weekdays := scheduler.Schedule{Days: []string{"mon", "tue", "wed", "thu", "fri"}, Time: "17:00", Location: jakarta}
+	next, err := weekdays.Next(time.Now())
+	require.NoError(t, err)
+
+	out, err := run(t, "dev", "status")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Next scheduled run: "+next.Format("Mon 2006-01-02 15:04 MST")+" (the test scheduler)\n")
+
+	out, err = run(t, "dev", "status", "--json")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"next_run": "`+next.Format(time.RFC3339)+`"`)
+}
+
+func TestStatusWithoutTheSchedule(t *testing.T) {
+	useStatus(t)
+	useScheduler(t).EXPECT().Installed(mock.Anything).Return(false, nil)
+	out, err := run(t, "dev", "status")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Next scheduled run: not scheduled; run devtrack install\n")
 }

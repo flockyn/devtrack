@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/flockyn/devtrack/internal/platform/scheduler"
 )
 
-// status is what status reports. The times are nil until the log repo sync
-// and the scheduler record them.
+// status is what status reports. The push and run times are nil until the
+// log repo sync records them; NextRun is nil when nothing is scheduled.
 type status struct {
 	Today         int        `json:"today"`
 	SinceLastPush int        `json:"since_last_push"`
@@ -41,6 +45,11 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	st := status{Today: len(today), SinceLastPush: len(all)}
+	next, nextText, err := nextRun(cmd.Context(), n)
+	if err != nil {
+		return err
+	}
+	st.NextRun = next
 	if asJSON, _ := cmd.Flags().GetBool(jsonFlag); asJSON {
 		return writeJSON(cmd.OutOrStdout(), st)
 	}
@@ -48,6 +57,28 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	p.printf("Events today:       %d\n", st.Today)
 	p.printf("Since last push:    %d (nothing pushed yet)\n", st.SinceLastPush)
 	p.printf("Last daily run:     never\n")
-	p.printf("Next scheduled run: not scheduled\n")
+	p.printf("Next scheduled run: %s\n", nextText)
 	return p.err
+}
+
+// nextRun returns when the registered daily run happens next, as a time and
+// as text; the time is nil when nothing is scheduled.
+func nextRun(ctx context.Context, n *notes) (*time.Time, string, error) {
+	s, err := newScheduler(ctx)
+	if errors.Is(err, scheduler.ErrUnsupported) {
+		return nil, "not scheduled", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	installed, err := s.Installed(ctx)
+	if err != nil || !installed {
+		return nil, "not scheduled; run devtrack install", err
+	}
+	sched := scheduler.Schedule{Days: n.schedule.Days, Time: n.schedule.Time, Location: n.loc}
+	at, err := sched.Next(time.Now())
+	if err != nil {
+		return nil, "", err
+	}
+	return &at, at.Format("Mon 2006-01-02 15:04 MST") + " (" + s.Name() + ")", nil
 }
