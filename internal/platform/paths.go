@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // AppName is the directory name DevTrack uses under each base directory.
@@ -178,4 +179,20 @@ func (p Paths) RemoveData() error {
 		return fmt.Errorf("remove data: %w", err)
 	}
 	return nil
+}
+
+// ExpandHome replaces a leading ~ in path with home and requires an absolute
+// result.
+func ExpandHome(path, home string) (string, error) {
+	dir := path
+	if dir == "~" || strings.HasPrefix(dir, "~/") || strings.HasPrefix(dir, `~\`) {
+		if home == "" {
+			return "", fmt.Errorf("%q: home directory is unknown", path)
+		}
+		dir = filepath.Join(home, dir[1:])
+	}
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("%q: not an absolute path", path)
+	}
+	return filepath.Clean(dir), nil
 }

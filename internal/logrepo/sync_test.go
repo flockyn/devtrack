@@ -82,6 +82,41 @@ func TestSyncClonesAndPushesTheDay(t *testing.T) {
 	assert.Equal(t, []string{a.ID, b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
 }
 
+func TestSyncClonesUnderHomeForATildePath(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Chdir(t.TempDir())
+	cfg := config.LogRepo{Path: "~/worklog", Remote: remote}
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+
+	require.NoError(t, New(cfg, m.store, m.state).Sync(t.Context(), at(1, 18)))
+
+	assert.DirExists(t, filepath.Join(home, "worklog", ".git"))
+	assert.NoDirExists(t, "~")
+}
+
+func TestSyncRefusesACloneOfAnotherRemote(t *testing.T) {
+	old, remote := newRemote(t), newRemote(t)
+	m := newMachine(t, old)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	head := fixtures.Git(t, old, "rev-parse", "HEAD")
+	cfg := config.LogRepo{Path: m.cfg.Path, Remote: remote}
+	require.NoError(t, m.store.Append(t.Context(), note("b", at(2, 9))))
+
+	err := New(cfg, m.store, m.state).Sync(t.Context(), at(2, 18))
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), old)
+	assert.Contains(t, err.Error(), remote)
+	assert.Equal(t, head, fixtures.Git(t, old, "rev-parse", "HEAD"))
+	assert.Empty(t, fixtures.Git(t, remote, "for-each-ref"))
+	assert.Equal(t, head, fixtures.Git(t, m.cfg.Path, "rev-parse", "HEAD"), "nothing is committed")
+}
+
 func TestSyncMergesWithTheRepoDayByID(t *testing.T) {
 	remote := newRemote(t)
 	other, m := newMachine(t, remote), newMachine(t, remote)

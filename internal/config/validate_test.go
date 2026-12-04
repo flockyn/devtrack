@@ -38,6 +38,8 @@ secret = "env:HOOK"
 [archive]
 grace = "0d"
 include = []
+[log_repo]
+path = "~/worklog"
 `
 	assert.Empty(t, validateDoc(t, doc))
 }
@@ -58,6 +60,7 @@ func TestValidateReportsBadValues(t *testing.T) {
 		"bad webhook":        {doc: "[pipeline.remote]\nwebhook = \"n8n\"\n", key: "pipeline.remote.webhook", want: `"n8n" is not an http or https URL`},
 		"bad secret ref":     {doc: "[pipeline.remote]\nsecret = \"env:A-B\"\n", key: "pipeline.remote.secret", want: `"A-B" is not a valid environment variable name`},
 		"bad archive name":   {doc: "[archive]\nname = \"{{\"\n", key: "archive.name"},
+		"relative log repo":  {doc: "[log_repo]\npath = \"worklog\"\n", key: "log_repo.path", want: `"worklog" is relative; use an absolute path or one starting with ~/`},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/flockyn/devtrack/internal/gitx"
+	"github.com/flockyn/devtrack/internal/platform"
 )
 
 // ErrNoRoots is returned by Install when no root is given.
@@ -195,7 +196,7 @@ func (in Installer) writeHooks(binary, previous string) error {
 func (in Installer) dirs(roots []string) []string {
 	var out []string
 	for _, r := range roots {
-		if d, err := expandRoot(r, in.Home); err == nil {
+		if d, err := platform.ExpandHome(r, in.Home); err == nil {
 			out = append(out, d)
 		}
 	}

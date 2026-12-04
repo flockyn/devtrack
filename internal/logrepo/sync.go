@@ -14,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/gitx"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
 
@@ -22,6 +23,7 @@ type Repo struct {
 	cfg   config.LogRepo
 	store *store.Store
 	state string
+	dir   string // the expanded repo path
 }
 
 // New returns a Repo that syncs s with the log repository cfg, keeping its
@@ -34,6 +36,11 @@ func New(cfg config.LogRepo, s *store.Store, state string) *Repo {
 // through.
 func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 	started := time.Now()
+	dir, err := platform.ExpandHome(r.cfg.Path, platform.SystemEnv().Home)
+	if err != nil {
+		return fmt.Errorf("log_repo.path %w", err)
+	}
+	r.dir = dir
 	cp, err := r.checkpoint()
 	if err != nil {
 		return err
@@ -167,12 +174,24 @@ func (r *Repo) push(ctx context.Context) error {
 	}
 }
 
-// clone clones the remote into the repo path unless a repository is there.
+// clone clones the remote into the repo path unless a repository is there,
+// in which case its origin must be the configured remote.
 func (r *Repo) clone(ctx context.Context) error {
-	if _, err := os.Stat(filepath.Join(r.cfg.Path, ".git")); err == nil {
+	if _, err := os.Stat(filepath.Join(r.dir, ".git")); err == nil {
+		origin, err := r.git(ctx, "remote", "get-url", "origin")
+		if err != nil {
+			return err
+		}
+		if want := strings.TrimSpace(r.cfg.Remote); strings.TrimSpace(origin) != want {
+			return fmt.Errorf("log repo %s has origin %s, not log_repo.remote %s", r.dir, origin, want)
+		}
 		return nil
 	}
-	_, err := gitx.Run(ctx, nil, "clone", "-q", r.cfg.Remote, r.cfg.Path)
+	if _, err := gitx.Run(ctx, nil, "clone", "-q", r.cfg.Remote, r.dir); err != nil {
+		return err
+	}
+	// Git may rewrite a local remote's path; keep it as configured.
+	_, err := r.git(ctx, "remote", "set-url", "origin", strings.TrimSpace(r.cfg.Remote))
 	return err
 }
 
@@ -187,7 +206,7 @@ func (r *Repo) unionMerge(ctx context.Context) error {
 		return err
 	}
 	if !filepath.IsAbs(path) {
-		path = filepath.Join(r.cfg.Path, path)
+		path = filepath.Join(r.dir, path)
 	}
 	old, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -215,7 +234,7 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 	if err != nil {
 		return err
 	}
-	repo := r.store.Under(r.cfg.Path)
+	repo := r.store.Under(r.dir)
 	have, err := repo.Raw(ctx, day)
 	if err != nil {
 		return err
@@ -235,5 +254,5 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 
 // git runs git with args in the repo.
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
-	return gitx.Run(ctx, nil, append([]string{"-C", r.cfg.Path}, args...)...)
+	return gitx.Run(ctx, nil, append([]string{"-C", r.dir}, args...)...)
 }
