@@ -1,0 +1,61 @@
+name: Check
+
+on:
+  push:
+    branches: [main, "*.x"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # go vet and the tests on every OS DevTrack ships for.
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Built from source with the Go above, so the linter always understands the Go version in go.mod.
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          install-mode: goinstall
+
+  # The title becomes the squashed commit and the line in the release notes: "[0.x] Fix …".
+  pr-title:
+    name: PR title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Title starts with the target branch
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.base_ref }}
+        # Dependabot adds a colon after its "[0.x]" prefix, so "[0.x]: Bump …" passes too.
+        run: |
+          case "$TITLE" in
+            "[$BASE] "?* | "[$BASE]: "?*) echo "Title OK: $TITLE" ;;
+            *) echo "::error::The title must start with the target branch, e.g. \"[$BASE] Fix …\". Got: \"$TITLE\""; exit 1 ;;
+          esac
