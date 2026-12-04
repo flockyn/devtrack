@@ -9,15 +9,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-)
 
-// readTestdata returns the contents of testdata/<name>.
-func readTestdata(t *testing.T, name string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", filepath.FromSlash(name)))
-	require.NoError(t, err)
-	return b
-}
+	"github.com/flockyn/devtrack/test/fixtures"
+)
 
 func TestApplyHandEditedGolden(t *testing.T) {
 	friday := sampleDay()
@@ -38,12 +32,12 @@ func TestApplyHandEditedGolden(t *testing.T) {
 	}
 	f, err := LoadFormat(FormatWeeklyDays, nil)
 	require.NoError(t, err)
-	input := readTestdata(t, "weekly-days/hand_edited.input.md")
+	input := fixtures.Report(t, "weekly-days/hand_edited.input.md")
 	for _, tt := range tests {
 		t.Run(tt.golden, func(t *testing.T) {
 			got, err := f.Apply(input, tt.day)
 			require.NoError(t, err)
-			assertGolden(t, tt.golden, got)
+			fixtures.AssertReport(t, tt.golden, got)
 
 			again, err := f.Apply(got, tt.day)
 			require.NoError(t, err)
@@ -55,7 +49,7 @@ func TestApplyHandEditedGolden(t *testing.T) {
 func TestApplyKeepsBytesOutsideSection(t *testing.T) {
 	f, err := LoadFormat(FormatWeeklyDays, nil)
 	require.NoError(t, err)
-	input := string(readTestdata(t, "weekly-days/hand_edited.input.md"))
+	input := string(fixtures.Report(t, "weekly-days/hand_edited.input.md"))
 
 	got, err := f.Apply([]byte(input), sampleDay())
 	require.NoError(t, err)
@@ -85,7 +79,7 @@ func TestApplyNewFileGolden(t *testing.T) {
 			require.NoError(t, err)
 			got, err := f.Apply(nil, tt.day)
 			require.NoError(t, err)
-			assertGolden(t, tt.golden, got)
+			fixtures.AssertReport(t, tt.golden, got)
 		})
 	}
 }
@@ -94,9 +88,9 @@ func TestApplyDailyExistingGolden(t *testing.T) {
 	f, err := LoadFormat(FormatDaily, nil)
 	require.NoError(t, err)
 
-	got, err := f.Apply(readTestdata(t, "daily/existing.input.md"), sampleDay())
+	got, err := f.Apply(fixtures.Report(t, "daily/existing.input.md"), sampleDay())
 	require.NoError(t, err)
-	assertGolden(t, "daily/existing_replace.golden.md", got)
+	fixtures.AssertReport(t, "daily/existing_replace.golden.md", got)
 }
 
 func TestReplaceSection(t *testing.T) {

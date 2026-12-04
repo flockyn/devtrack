@@ -1,15 +1,14 @@
 package report
 
 import (
-	"flag"
-	"os"
-	"path/filepath"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 func TestRenderFileGolden(t *testing.T) {
@@ -29,7 +28,7 @@ func TestRenderFileGolden(t *testing.T) {
 			require.NoError(t, err)
 			got, err := f.RenderFile(tt.date)
 			require.NoError(t, err)
-			assertGolden(t, tt.golden, got)
+			fixtures.AssertReport(t, tt.golden, got)
 		})
 	}
 }
@@ -53,7 +52,7 @@ func TestRenderDayGolden(t *testing.T) {
 			require.NoError(t, err)
 			got, err := f.RenderDay(tt.day)
 			require.NoError(t, err)
-			assertGolden(t, tt.golden, got)
+			fixtures.AssertReport(t, tt.golden, got)
 		})
 	}
 }
@@ -129,19 +128,4 @@ func TestRenderDayUnknownField(t *testing.T) {
 
 	_, err = f.RenderDay(Day{Date: date(2025, 12, 5)})
 	assert.Error(t, err)
-}
-
-var update = flag.Bool("update", false, "rewrite golden files in testdata")
-
-// assertGolden compares got with testdata/<name>, or rewrites it with -update.
-func assertGolden(t *testing.T, name string, got []byte) {
-	t.Helper()
-	path := filepath.Join("testdata", filepath.FromSlash(name))
-	if *update {
-		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
-		require.NoError(t, os.WriteFile(path, got, 0o644))
-	}
-	want, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.Equal(t, string(want), string(got))
 }
