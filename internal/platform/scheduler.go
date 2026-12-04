@@ -8,18 +8,23 @@ import (
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/cron"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/launchd"
+	"github.com/flockyn/devtrack/internal/platform/scheduler/schtasks"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/systemd"
 )
 
 // NewScheduler returns the scheduler backend for env's system: a LaunchAgent
-// on macOS, else the systemd user timer when a user session answers, else the
-// crontab. It returns scheduler.ErrUnsupported when none works, and on Windows.
+// on macOS, a scheduled task on Windows, else the systemd user timer when a
+// user session answers, else the crontab, else scheduler.ErrUnsupported.
 func NewScheduler(ctx context.Context, env Env, run scheduler.Runner) (scheduler.Scheduler, error) {
 	switch env.GOOS {
 	case "darwin":
 		return launchAgent(env, run)
 	case "windows":
-		return nil, scheduler.ErrUnsupported
+		paths, err := ResolvePaths(env)
+		if err != nil {
+			return nil, err
+		}
+		return schtasks.Task{Dir: paths.State, Run: run}, nil
 	}
 	systemctl := scheduler.Command{Name: "systemctl", Args: []string{"--user", "show-environment"}}
 	if _, err := run.Run(ctx, systemctl); err == nil {
