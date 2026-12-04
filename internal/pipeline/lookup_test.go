@@ -97,3 +97,30 @@ func TestLookupWaitsForAHostBehindAVPNUntilItIsReachable(t *testing.T) {
 	assert.Equal(t, 3, c.sleeps, "stopped waiting as soon as it was reachable")
 	assert.True(t, c.now.Before(l.Deadline))
 }
+
+func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
+	start := time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
+	c := &clock{now: start}
+	var checked []string
+	open := mocks.NewMockHost(t)
+	open.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 2}}, nil)
+	l := pipeline.Lookup{
+		Hosts: []pipeline.Target{
+			{Name: "gitlab", URL: vpnURL, VPN: true, Host: mocks.NewMockHost(t)},
+			{Name: "github", Host: open},
+		},
+		Deadline: start.Add(90 * time.Second),
+		Reach:    reachAfter(100, &checked),
+		Now:      c.Now,
+		Sleep:    c.Sleep,
+	}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 2}}, got.Changes, "carried on with the other hosts")
+	assert.Equal(t, []string{
+		"gitlab: lookup skipped, not reachable by the wait deadline 17:01: dial tcp: i/o timeout",
+	}, got.Notes)
+	assert.Equal(t, l.Deadline, c.now, "waited no longer than the deadline")
+}

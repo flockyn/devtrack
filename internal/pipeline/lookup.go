@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -42,8 +43,13 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 	branches := pushedBranches(evs)
 	for _, t := range l.Hosts {
 		if t.VPN {
-			if err := l.wait(ctx, t); err != nil {
+			note, err := l.wait(ctx, t)
+			if err != nil {
 				return res, err
+			}
+			if note != "" {
+				res.Notes = append(res.Notes, note)
+				continue
 			}
 		}
 		changes, err := t.Host.Changes(ctx, day, branches)
@@ -55,14 +61,22 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 	return res, nil
 }
 
-// wait returns once t is reachable.
-func (l Lookup) wait(ctx context.Context, t Target) error {
-	for l.Reach(ctx, t.URL) != nil {
-		if err := l.Sleep(ctx, retryEvery); err != nil {
-			return err
+// wait returns once t is reachable, or with a note saying why it was skipped.
+func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
+	for {
+		err := l.Reach(ctx, t.URL)
+		if err == nil {
+			return "", nil
+		}
+		left := l.Deadline.Sub(l.Now())
+		if left <= 0 {
+			return fmt.Sprintf("%s: lookup skipped, not reachable by the wait deadline %s: %v",
+				t.Name, l.Deadline.Format("15:04"), err), nil
+		}
+		if err := l.Sleep(ctx, min(retryEvery, left)); err != nil {
+			return "", err
 		}
 	}
-	return nil
 }
 
 // pushedBranches returns the distinct branches in evs that have a remote, in order.
