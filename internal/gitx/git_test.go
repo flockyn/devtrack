@@ -62,6 +62,31 @@ func TestConfigText(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestVersion(t *testing.T) {
+	fixtures.IsolateGit(t)
+	v, err := Version(context.Background())
+	require.NoError(t, err)
+	assert.Regexp(t, `^[0-9]+\.[0-9]+`, v)
+}
+
+func TestVersionAtLeast(t *testing.T) {
+	tests := map[string]bool{
+		"2.13.0":           true,
+		"2.13":             true,
+		"2.47.1.windows.1": true,
+		"3.0.0":            true,
+		"2.12.5":           false,
+		"1.99.0":           false,
+	}
+	for v, want := range tests {
+		got, err := VersionAtLeast(v, 2, 13)
+		require.NoError(t, err, v)
+		assert.Equal(t, want, got, v)
+	}
+	_, err := VersionAtLeast("unknown", 2, 13)
+	assert.EqualError(t, err, `unrecognised Git version "unknown"`)
+}
+
 func TestSystemConfigIsUnsetWhenDisabled(t *testing.T) {
 	fixtures.IsolateGit(t)
 	require.Equal(t, "1", os.Getenv("GIT_CONFIG_NOSYSTEM"))

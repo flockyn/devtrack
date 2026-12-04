@@ -47,6 +47,16 @@ func SystemConfig(ctx context.Context, key string) (string, bool, error) {
 	return configGet(ctx, nil, "config", "--system", "--get", key)
 }
 
+// Version returns the version of the git on PATH, such as "2.47.1".
+func Version(ctx context.Context) (string, error) {
+	return "", nil
+}
+
+// VersionAtLeast reports whether version v is major.minor or later.
+func VersionAtLeast(v string, major, minor int) (bool, error) {
+	return false, nil
+}
+
 // configGet runs "git config --get" and treats exit code 1 as unset.
 func configGet(ctx context.Context, stdin io.Reader, args ...string) (string, bool, error) {
 	out, err := Run(ctx, stdin, args...)

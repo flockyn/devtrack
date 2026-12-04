@@ -45,6 +45,20 @@ func TestDoctorFailsInvalidConfig(t *testing.T) {
 		"       fix: edit "+path+", then run \"devtrack config validate\"\n")
 }
 
+func TestDoctorChecksGitVersion(t *testing.T) {
+	useDoctor(t, "version = 1\n")
+	out, _ := run(t, "dev", "doctor")
+	assert.Regexp(t, `\[pass\] git: version [0-9]+\.[0-9]+[^\n]*; 2\.13 or later is needed\n`, out)
+}
+
+func TestDoctorFailsWithoutGit(t *testing.T) {
+	useDoctor(t, "version = 1\n")
+	t.Setenv("PATH", t.TempDir())
+	out, err := run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `\[fail\] git: [^\n]+\n       fix: install Git 2\.13 or later\n`, out)
+}
+
 func TestDoctorFailsConfigReadableByOthers(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("file modes do not apply on Windows")
