@@ -20,6 +20,7 @@ import (
 
 var (
 	query       = schtasks("/Query", "/TN", "devtrack-daily")
+	remove      = schtasks("/Delete", "/TN", "devtrack-daily", "/F")
 	errNotFound = errors.New("schtasks /Query /TN devtrack-daily: exit status 1: ERROR: The system cannot find the file specified.")
 )
 
@@ -96,4 +97,22 @@ func TestInstalledFailsWhenSchtasksFails(t *testing.T) {
 
 	_, err := task.Installed(context.Background())
 	assert.ErrorIs(t, err, assert.AnError)
+}
+
+func TestRemoveDeletesTheTask(t *testing.T) {
+	for name, err := range map[string]error{"found": nil, "not found": errNotFound} {
+		t.Run(name, func(t *testing.T) {
+			task, run := newTask(t)
+			run.EXPECT().Run(mock.Anything, remove).Return("", err).Once()
+
+			assert.NoError(t, task.Remove(context.Background()))
+		})
+	}
+}
+
+func TestRemoveFailsWhenSchtasksFails(t *testing.T) {
+	task, run := newTask(t)
+	run.EXPECT().Run(mock.Anything, remove).Return("", assert.AnError).Once()
+
+	assert.ErrorIs(t, task.Remove(context.Background()), assert.AnError)
 }
