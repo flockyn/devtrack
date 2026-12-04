@@ -30,25 +30,94 @@ type Capturer struct {
 // Capture returns the events hook h records in the repository at dir, or none
 // when the hook, the repository or the identity is not tracked.
 func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Event, error) {
-	if h.Name != "post-commit" {
+	if !recorded(h) {
 		return nil, nil
 	}
 	repo, ok := c.Scope.Repo(dir)
 	if !ok {
 		return nil, nil
 	}
-	head, err := readHead(ctx, dir)
-	if err != nil || !c.Scope.Identity(head.author) {
+	var evs []event.Event
+	var err error
+	switch h.Name {
+	case "post-commit":
+		evs, err = c.commit(ctx, dir)
+	case "post-checkout":
+		evs, err = c.checkout(ctx, dir, h.Args[1])
+	}
+	if err != nil || len(evs) == 0 {
 		return nil, err
 	}
 	remote, err := readRemote(ctx, dir)
 	if err != nil {
 		return nil, err
 	}
-	return []event.Event{event.Event{
-		Type: event.Commit, Time: head.time.In(c.Loc), Repo: repo, Remote: remote,
-		Branch: head.branch, SHA: head.sha, Subject: head.subject, Author: head.author,
-	}.Sealed()}, nil
+	for i, e := range evs {
+		e.Repo, e.Remote = repo, remote
+		evs[i] = e.Sealed()
+	}
+	return evs, nil
+}
+
+// recorded reports whether h is a hook run worth recording, judged by its
+// name and arguments alone.
+func recorded(h Hook) bool {
+	switch h.Name {
+	case "post-commit":
+		return true
+	case "post-checkout":
+		return len(h.Args) == 3 && h.Args[2] == "1" && strings.Trim(h.Args[0], "0") != ""
+	}
+	return false
+}
+
+// commit returns the commit HEAD points to when its author is tracked.
+func (c Capturer) commit(ctx context.Context, dir string) ([]event.Event, error) {
+	head, err := readHead(ctx, dir)
+	if err != nil || !c.Scope.Identity(head.author) {
+		return nil, err
+	}
+	return []event.Event{{
+		Type: event.Commit, Time: head.time.In(c.Loc), Branch: head.branch,
+		SHA: head.sha, Subject: head.subject, Author: head.author,
+	}}, nil
+}
+
+// checkout returns the switch to the branch at sha when the user is tracked.
+func (c Capturer) checkout(ctx context.Context, dir, sha string) ([]event.Event, error) {
+	user, err := c.user(ctx, dir)
+	if err != nil || user == "" {
+		return nil, err
+	}
+	head, err := readHead(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	return []event.Event{{Type: event.Checkout, Time: c.now(), Branch: head.branch, SHA: sha, Author: user}}, nil
+}
+
+// user returns the email Git records as the author in dir, or "" when it is
+// not a tracked identity.
+func (c Capturer) user(ctx context.Context, dir string) (string, error) {
+	out, err := gitx.Run(ctx, nil, "-C", dir, "var", "GIT_AUTHOR_IDENT")
+	if err != nil {
+		return "", err
+	}
+	_, rest, _ := strings.Cut(out, "<")
+	email, _, _ := strings.Cut(rest, ">")
+	if !c.Scope.Identity(email) {
+		return "", nil
+	}
+	return email, nil
+}
+
+// now returns the current time to the second in the capturer's zone.
+func (c Capturer) now() time.Time {
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	return now().In(c.Loc).Truncate(time.Second)
 }
 
 // commit is what is recorded of the commit HEAD points to.
