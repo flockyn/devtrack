@@ -1,0 +1,145 @@
+package pipeline_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin/host"
+	"github.com/flockyn/devtrack/internal/store"
+	mocks "github.com/flockyn/devtrack/test/mocks/host"
+)
+
+// newDaily returns a local run of day over a store holding one note, with
+// the lookup skipped and pushes recorded in pushed.
+func newDaily(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, pushed *[]time.Time) {
+	t.Helper()
+	dir := t.TempDir()
+	s := store.New(platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}, time.UTC)
+	require.NoError(t, s.Append(t.Context(), event.Event{Type: event.Note, Time: day.Add(9 * time.Hour), Kind: "work", Text: "standup"}.Sealed()))
+	log, pushed = &bytes.Buffer{}, &[]time.Time{}
+	d = &pipeline.Daily{
+		Day:    day.Add(18 * time.Hour),
+		Mode:   config.ModeLocal,
+		Store:  s,
+		Lookup: pipeline.Lookup{Skip: true},
+		Push: func(_ context.Context, through time.Time) error {
+			*pushed = append(*pushed, through)
+			return nil
+		},
+		Log: log,
+	}
+	return d, log, pushed
+}
+
+func TestDailyCollectsLooksUpAndPushesTheDay(t *testing.T) {
+	d, log, pushed := newDaily(t)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	require.Len(t, d.Events, 1)
+	assert.Equal(t, "standup", d.Events[0].Text)
+	assert.Equal(t, []string{"lookup skipped on request"}, d.Found.Notes)
+	assert.Equal(t, []time.Time{d.Day}, *pushed)
+	assert.Regexp(t, `^collect: 1 events\n`+
+		`collect: done in \S+\n`+
+		`lookup: note: lookup skipped on request\n`+
+		`lookup: done in \S+\n`+
+		`push: done in \S+\n$`, log.String())
+}
+
+func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
+	d, log, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	change := host.Change{Number: 12, Title: "Fix login", State: "merged", URL: "https://gitlab.example.com/team/app/-/merge_requests/12"}
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, d.Day, mock.Anything).Return([]host.Change{change}, nil)
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}}}
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []host.Change{change}, d.Found.Changes)
+	assert.Contains(t, log.String(), "lookup: change #12 merged: Fix login "+change.URL+"\n")
+}
+
+func TestDailyPushesEvenWhenTheLookupFails(t *testing.T) {
+	d, log, pushed := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	assert.EqualError(t, err, "partly failed: lookup: 401 Unauthorized")
+	assert.Equal(t, []time.Time{d.Day}, *pushed)
+	assert.Equal(t, []string{"lookup failed: 401 Unauthorized"}, d.Found.Notes)
+	assert.Regexp(t, `lookup: failed after \S+: 401 Unauthorized\npush: done in`, log.String())
+}
+
+func TestDailyFailsWholeWhenThePushFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+	d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
+
+	err := d.Run(t.Context())
+
+	require.EqualError(t, err, "push: remote rejected")
+	assert.NotErrorIs(t, err, pipeline.ErrPartial)
+}
+
+func TestDailyStopsWhenItCannotCollect(t *testing.T) {
+	d, _, pushed := newDaily(t)
+	path := d.Store.Path(d.Day)
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Mkdir(path, 0o700))
+
+	err := d.Run(t.Context())
+
+	require.ErrorContains(t, err, "collect: ")
+	assert.NotErrorIs(t, err, pipeline.ErrPartial)
+	assert.Empty(t, *pushed)
+}
+
+// failingHost returns a host whose lookup fails.
+func failingHost(t *testing.T) host.Host {
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, mock.Anything, mock.Anything).Return(nil, errors.New("401 Unauthorized"))
+	return h
+}
+
+func TestDailyInRemoteModeStopsAfterThePush(t *testing.T) {
+	d, log, pushed := newDaily(t)
+	d.Mode = config.ModeRemote
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Len(t, *pushed, 1)
+	assert.Regexp(t, `push: done in \S+\n`+
+		`remote: calling the webhook is not supported yet; stopping after the push\n$`, log.String())
+}
+
+func TestLockFailsAtOnceWhileAnotherRunHoldsIt(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	held, err := pipeline.Lock(state)
+	require.NoError(t, err)
+
+	_, err = pipeline.Lock(state)
+	require.ErrorIs(t, err, pipeline.ErrRunning)
+
+	require.NoError(t, held.Close())
+	again, err := pipeline.Lock(state)
+	require.NoError(t, err)
+	require.NoError(t, again.Close())
+}

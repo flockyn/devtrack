@@ -1,5 +1,19 @@
 // Package pipeline runs the daily stages: collect, look up, push, summarize and send.
 //
+// # Daily
+//
+// [Daily] is one run and the context its stages share. Collect reads the
+// day's events from the store, lookup finds their merge and pull requests,
+// and push syncs every unpushed day through the run's day to the log repo.
+// Each stage logs one line with its duration. The changes and notes found
+// are kept on the run and logged; nothing stores them yet.
+//
+// A failed collect or push stops the run. A failed lookup adds a note and
+// the run goes on, so the events still reach the log repo; the error it
+// returns then wraps [ErrPartial]. In remote mode the run stops after the
+// push; calling the webhook is not supported yet. [Lock] keeps a second run
+// from starting while one holds the lock file in the state dir.
+//
 // # Lookup
 //
 // [Lookup] finds the merge and pull requests of the day's branches, the

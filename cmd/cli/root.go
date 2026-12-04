@@ -4,11 +4,13 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
 
+	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 )
 
@@ -31,6 +33,7 @@ Git repository you own.`,
 	root.PersistentFlags().String(configFlag, "", "config file (default: the platform config directory)")
 	root.AddCommand(newInitCmd(), newConfigCmd(), newAddCmd(), newListCmd(), newRmCmd())
 	root.AddCommand(newInstallCmd(), newUninstallCmd(), newHookCmd(), newDoctorCmd(), newStatusCmd())
+	root.AddCommand(newDailyCmd())
 	return root
 }
 
@@ -52,9 +55,22 @@ func configPath(cmd *cobra.Command) (path string, found bool, err error) {
 
 // Execute runs the root command and returns the process exit code.
 func Execute(version string) int {
-	if err := NewRootCmd(version).ExecuteContext(context.Background()); err != nil {
+	err := NewRootCmd(version).ExecuteContext(context.Background())
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "devtrack:", err)
+	}
+	return exitCode(err)
+}
+
+// exitCode returns the process exit code for err: 0 for none, 2 when a run
+// only partly failed, 1 for any other error.
+func exitCode(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, pipeline.ErrPartial):
+		return 2
+	default:
 		return 1
 	}
-	return 0
 }
