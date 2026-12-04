@@ -90,3 +90,19 @@ func TestSyncMergesWithTheRepoDayByID(t *testing.T) {
 
 	assert.Equal(t, []string{x.ID, shared.ID, b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
 }
+
+func TestSyncRebasesWhenThePushIsRejected(t *testing.T) {
+	remote := newRemote(t)
+	other, m := newMachine(t, remote), newMachine(t, remote)
+	a, b, c := note("a", at(1, 9)), note("b", at(2, 9)), note("c", at(1, 10))
+	require.NoError(t, other.store.Append(t.Context(), a))
+	require.NoError(t, other.repo.Sync(t.Context(), at(1, 18)))
+	require.NoError(t, m.store.Append(t.Context(), b))
+	require.NoError(t, m.repo.Sync(t.Context(), at(2, 18)))
+	require.NoError(t, other.store.Append(t.Context(), c))
+
+	require.NoError(t, other.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Equal(t, []string{a.ID, c.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
+	assert.Equal(t, []string{b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/02.jsonl")))
+}

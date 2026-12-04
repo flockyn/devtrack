@@ -49,8 +49,28 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 	if _, err := r.git(ctx, "commit", "-q", "-m", "Add events through "+through.Format(time.DateOnly)); err != nil {
 		return err
 	}
-	_, err = r.git(ctx, "push", "-q", "-u", "origin", "HEAD")
-	return err
+	return r.push(ctx)
+}
+
+// pushAttempts is how many times push tries before giving up.
+const pushAttempts = 3
+
+// push pushes the current branch, rebasing it on the remote's and trying
+// again when the push fails.
+func (r *Repo) push(ctx context.Context) error {
+	branch, err := r.git(ctx, "symbolic-ref", "--short", "HEAD")
+	if err != nil {
+		return err
+	}
+	for i := 1; ; i++ {
+		_, err := r.git(ctx, "push", "-q", "-u", "origin", branch)
+		if err == nil || i == pushAttempts {
+			return err
+		}
+		if _, err := r.git(ctx, "pull", "-q", "--rebase", "origin", branch); err != nil {
+			return err
+		}
+	}
 }
 
 // clone clones the remote into the repo path unless a repository is there.
