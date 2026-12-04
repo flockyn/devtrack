@@ -35,34 +35,20 @@ func (c Crontab) Install(ctx context.Context, s scheduler.Schedule) error {
 
 // line returns the crontab line that runs s, moved to the zone cron runs in.
 func (c Crontab) line(s scheduler.Schedule) (string, error) {
-	hour, minute, err := s.Clock()
-	if err != nil {
-		return "", err
-	}
 	local := c.Local
 	if local == nil {
 		local = time.Local
 	}
-	today := time.Now().In(s.Location)
-	at := time.Date(today.Year(), today.Month(), today.Day(), hour, minute, 0, 0, s.Location)
-	moved := at.In(local)
-	shift := int(dateOf(moved).Sub(dateOf(at)).Hours() / 24)
-	var days []int
-	for _, d := range s.Weekdays() {
-		days = append(days, (int(d)+shift+7)%7)
+	days, at, err := s.In(local)
+	if err != nil {
+		return "", err
 	}
-	slices.Sort(days)
 	list := make([]string, len(days))
 	for i, d := range days {
-		list[i] = strconv.Itoa(d)
+		list[i] = strconv.Itoa(int(d))
 	}
 	return fmt.Sprintf("%d %d * * %s %s daily%s",
-		moved.Minute(), moved.Hour(), strings.Join(list, ","), shellQuote(s.Binary), marker), nil
-}
-
-// dateOf returns t's calendar date as midnight UTC.
-func dateOf(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+		at.Minute(), at.Hour(), strings.Join(list, ","), shellQuote(s.Binary), marker), nil
 }
 
 // read returns the crontab's lines, none when the user has no crontab yet.
