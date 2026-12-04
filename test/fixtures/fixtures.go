@@ -93,6 +93,33 @@ func AssertConfig(t *testing.T, path string, got []byte) {
 	assert.Equal(t, string(Config(t, path)), string(got))
 }
 
+// IsolateGit points Git's global config at a file in a new temp home, turns
+// off the system config, sets a commit identity, and returns the global
+// config's path. The file is not created.
+func IsolateGit(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	global := filepath.Join(home, ".gitconfig")
+	for key, value := range map[string]string{
+		"HOME":                home,
+		"USERPROFILE":         home,
+		"XDG_CONFIG_HOME":     filepath.Join(home, ".config"),
+		"GIT_CONFIG_GLOBAL":   global,
+		"GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME":     "Test",
+		"GIT_AUTHOR_EMAIL":    "test@example.com",
+		"GIT_COMMITTER_NAME":  "Test",
+		"GIT_COMMITTER_EMAIL": "test@example.com",
+	} {
+		t.Setenv(key, value)
+	}
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"} {
+		t.Setenv(key, "")
+		require.NoError(t, os.Unsetenv(key))
+	}
+	return global
+}
+
 // writeSource writes b to the fixture's file in the source tree, found
 // relative to this file.
 func writeSource(t *testing.T, path string, b []byte) {
