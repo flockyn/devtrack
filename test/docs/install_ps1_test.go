@@ -1,0 +1,60 @@
+package docs_test
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+// powershell returns Windows PowerShell on Windows, as most users have it, and pwsh elsewhere.
+func powershell(t *testing.T) string {
+	t.Helper()
+	names := []string{"pwsh"}
+	if runtime.GOOS == "windows" {
+		names = []string{"powershell", "pwsh"}
+	}
+	for _, name := range names {
+		if p, err := exec.LookPath(name); err == nil {
+			return p
+		}
+	}
+	t.Skip("PowerShell is not installed")
+	return ""
+}
+
+// runPs1 runs install.ps1 the way "iwr … | iex" does, against the fake release, on an AMD64 machine, installing
+// into a new folder that is already on PATH. It returns that folder.
+func runPs1(t *testing.T, r *fixtures.Release, env ...string) (dir, out string, err error) {
+	t.Helper()
+	ps := powershell(t)
+	dir = filepath.Join(t.TempDir(), "bin")
+	env = append([]string{
+		"DEVTRACK_DOWNLOAD_URL=" + r.URL,
+		"DEVTRACK_INSTALL_DIR=" + dir,
+		"PROCESSOR_ARCHITECTURE=AMD64",
+		"PROCESSOR_ARCHITEW6432=",
+		"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH"),
+	}, env...)
+	cmd := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", "Get-Content -Raw install.ps1 | Invoke-Expression")
+	cmd.Dir = scripts(t)
+	out, err = fixtures.RunInstaller(cmd, env...)
+	return dir, out, err
+}
+
+func TestInstallPs1InstallsLatestRelease(t *testing.T) {
+	r := fixtures.NewRelease(t)
+	r.Publish(t, "latest", "windows", "amd64", "latest")
+
+	dir, out, err := runPs1(t, r)
+
+	require.NoError(t, err, out)
+	assert.Equal(t, "latest", fixtures.ReadFile(t, filepath.Join(dir, "devtrack.exe")))
+	assert.Contains(t, out, "devtrack init")
+}
