@@ -73,3 +73,33 @@ func TestInstallPs1InstallsPinnedVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestInstallPs1PicksArchiveForCPU(t *testing.T) {
+	for _, tc := range []struct{ arch, wow64, goarch string }{
+		{"AMD64", "", "amd64"},
+		{"ARM64", "", "arm64"},
+		{"x86", "AMD64", "amd64"},
+	} {
+		t.Run(tc.arch+"_"+tc.wow64, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "latest", "windows", tc.goarch, tc.goarch)
+
+			dir, out, err := runPs1(t, r, "PROCESSOR_ARCHITECTURE="+tc.arch, "PROCESSOR_ARCHITEW6432="+tc.wow64)
+
+			require.NoError(t, err, out)
+			assert.Contains(t, r.Requests(), "/latest/download/devtrack_windows_"+tc.goarch+".zip")
+			assert.Equal(t, tc.goarch, fixtures.ReadFile(t, filepath.Join(dir, "devtrack.exe")))
+		})
+	}
+}
+
+func TestInstallPs1RejectsUnsupportedCPU(t *testing.T) {
+	r := fixtures.NewRelease(t)
+
+	dir, out, err := runPs1(t, r, "PROCESSOR_ARCHITECTURE=x86")
+
+	require.Error(t, err)
+	assert.Contains(t, out, "unsupported architecture: x86")
+	assert.Empty(t, r.Requests(), "nothing is downloaded")
+	assert.NoDirExists(t, dir)
+}
