@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -134,10 +136,14 @@ func (h Hook) Recorded() bool {
 	return false
 }
 
-// commit returns the commit HEAD points to when its author is tracked.
+// commit returns the commit HEAD points to when its author is tracked and no
+// rebase is in progress.
 func (c Capturer) commit(ctx context.Context, dir string) ([]event.Event, error) {
 	head, err := readHead(ctx, dir)
 	if err != nil || !c.Scope.Identity(head.author) {
+		return nil, err
+	}
+	if skip, err := rebasing(ctx, dir, head); skip || err != nil {
 		return nil, err
 	}
 	return []event.Event{{
@@ -147,7 +153,8 @@ func (c Capturer) commit(ctx context.Context, dir string) ([]event.Event, error)
 }
 
 // action returns e completed with HEAD and done now by the user, when the
-// user is tracked. A checkout leaves out the commit's subject.
+// user is tracked. A checkout leaves out the commit's subject and is skipped
+// while a rebase is in progress.
 func (c Capturer) action(ctx context.Context, dir string, e event.Event) ([]event.Event, error) {
 	user, err := c.user(ctx, dir)
 	if err != nil || user == "" {
@@ -156,6 +163,11 @@ func (c Capturer) action(ctx context.Context, dir string, e event.Event) ([]even
 	head, err := readHead(ctx, dir)
 	if err != nil {
 		return nil, err
+	}
+	if e.Type == event.Checkout {
+		if skip, err := rebasing(ctx, dir, head); skip || err != nil {
+			return nil, err
+		}
 	}
 	e.Time, e.Author, e.Branch, e.SHA = c.now(), user, head.branch, head.sha
 	if e.Type != event.Checkout {
@@ -210,6 +222,56 @@ func readHead(ctx context.Context, dir string) (commit, error) {
 		return commit{}, fmt.Errorf("read HEAD: %w", err)
 	}
 	return commit{sha: f[0], author: f[1], time: at, branch: headBranch(f[3]), subject: f[4]}, nil
+}
+
+// rebasing reports whether a rebase is in progress in dir at head: HEAD is
+// detached and Git keeps a rebase folder, or HEAD's last move was a rebase's
+// first checkout, made before the apply backend writes its folder.
+func rebasing(ctx context.Context, dir string, head commit) (bool, error) {
+	if head.branch != "" {
+		return false, nil
+	}
+	out, err := gitx.Run(ctx, nil, "-C", dir, "rev-parse",
+		"--git-path", "rebase-merge", "--git-path", "rebase-apply", "--git-path", "logs/HEAD")
+	if err != nil {
+		return false, err
+	}
+	paths := strings.Split(out, "\n")
+	if len(paths) != 3 {
+		return false, fmt.Errorf("read rebase state: unexpected output %q", out)
+	}
+	for i, p := range paths {
+		if p = strings.TrimSuffix(p, "\r"); !filepath.IsAbs(p) {
+			p = filepath.Join(dir, p)
+		}
+		paths[i] = p
+	}
+	for _, p := range paths[:2] {
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+			return true, nil
+		}
+	}
+	return strings.Contains(lastLine(paths[2]), " (start): checkout "), nil
+}
+
+// lastLine returns the last line of the file at path, read from its last
+// 4 KiB, or "" when it cannot be read.
+func lastLine(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	buf := make([]byte, min(fi.Size(), 4096))
+	if _, err := f.ReadAt(buf, fi.Size()-int64(len(buf))); err != nil {
+		return ""
+	}
+	text := strings.TrimRight(string(buf), "\r\n")
+	return text[strings.LastIndexByte(text, '\n')+1:]
 }
 
 // headBranch returns the branch HEAD points to in a ref decoration, or "" when

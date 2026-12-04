@@ -1,7 +1,11 @@
 package collector
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
+	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/hooks"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -20,6 +25,99 @@ var (
 	jakarta = mustLoad("Asia/Jakarta")
 	now     = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
 )
+
+// hookLog names the file the test binary appends events to when Git runs it
+// as a hook.
+const hookLog = "COLLECTOR_TEST_HOOK_LOG"
+
+func TestMain(m *testing.M) {
+	if log := os.Getenv(hookLog); log != "" {
+		if err := runHook(log, os.Args[1], os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
+
+// runHook captures hook name in the current directory and appends its events
+// to log as JSON lines.
+func runHook(log, name string, args []string) error {
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	evs, err := newCapturer(filepath.Dir(dir)).Capture(context.Background(), dir, Hook{Name: name, Args: args, Stdin: os.Stdin})
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(f)
+	for _, e := range evs {
+		if err := enc.Encode(e); err != nil {
+			_ = f.Close()
+			return err
+		}
+	}
+	return f.Close()
+}
+
+// installHooks makes Git run this test binary for every recorded hook in repo
+// and returns a function reading, then clearing, the events recorded so far.
+func installHooks(t *testing.T, repo string) func() []event.Event {
+	t.Helper()
+	bin, err := os.Executable()
+	require.NoError(t, err)
+	dir := t.TempDir()
+	for _, name := range hooks.Recorded {
+		script := fmt.Sprintf("#!/bin/sh\nexec '%s' %s \"$@\"\n", filepath.ToSlash(bin), name)
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(script), 0o755))
+	}
+	fixtures.Git(t, repo, "config", "core.hooksPath", filepath.ToSlash(dir))
+	log := filepath.Join(t.TempDir(), "events.jsonl")
+	t.Setenv(hookLog, log)
+	t.Setenv("GORACE", "atexit_sleep_ms=0") // a race build otherwise waits 1s on exit
+	return func() []event.Event {
+		t.Helper()
+		f, err := os.Open(log)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		require.NoError(t, err)
+		var evs []event.Event
+		sc := bufio.NewScanner(f)
+		for sc.Scan() {
+			var e event.Event
+			require.NoError(t, json.Unmarshal(sc.Bytes(), &e))
+			evs = append(evs, e)
+		}
+		require.NoError(t, sc.Err())
+		require.NoError(t, f.Close())
+		require.NoError(t, os.Remove(log))
+		return evs
+	}
+}
+
+// commitFile commits a new file name in repo, with name as the subject.
+func commitFile(t *testing.T, repo, name string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(repo, name), []byte(name+"\n"), 0o644))
+	fixtures.Git(t, repo, "add", name)
+	fixtures.Git(t, repo, "commit", "-q", "-m", name)
+}
+
+// kinds returns each event's type and branch, such as "commit feat".
+func kinds(evs []event.Event) []string {
+	var out []string
+	for _, e := range evs {
+		out = append(out, strings.TrimSpace(string(e.Type)+" "+e.Branch))
+	}
+	return out
+}
 
 func mustLoad(name string) *time.Location {
 	loc, err := time.LoadLocation(name)
@@ -152,6 +250,41 @@ func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
 
 	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
 	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{sha, sha, "1"}}), "other identity")
+}
+
+func TestCaptureRecordsOnlyTheRewriteOfARebase(t *testing.T) {
+	tests := map[string]struct {
+		args   []string
+		branch string
+	}{
+		"merge": {args: []string{"rebase", "-q", "main"}, branch: "feat"},
+		// The apply backend runs post-rewrite before it returns to the branch.
+		"apply": {args: []string{"rebase", "-q", "--apply", "main"}},
+	}
+	for backend, tt := range tests {
+		t.Run(backend, func(t *testing.T) {
+			_, repo := newRepo(t)
+			recorded := installHooks(t, repo)
+			fixtures.Git(t, repo, "switch", "-q", "-c", "feat")
+			commitFile(t, repo, "one")
+			commitFile(t, repo, "two")
+			fixtures.Git(t, repo, "switch", "-q", "main")
+			commitFile(t, repo, "main")
+			fixtures.Git(t, repo, "switch", "-q", "feat")
+			assert.Equal(t, []string{"checkout feat", "commit feat", "commit feat", "checkout main", "commit main", "checkout feat"}, kinds(recorded()))
+
+			fixtures.Git(t, repo, tt.args...)
+			evs := recorded()
+			require.Len(t, evs, 1, kinds(evs))
+			assert.Equal(t, event.Rewrite, evs[0].Type)
+			assert.Equal(t, "rebase", evs[0].Text)
+			assert.Equal(t, tt.branch, evs[0].Branch)
+
+			fixtures.Git(t, repo, "switch", "-q", "--detach")
+			fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Detached")
+			assert.Equal(t, []string{"checkout", "commit"}, kinds(recorded()))
+		})
+	}
 }
 
 func TestCapturePostMerge(t *testing.T) {

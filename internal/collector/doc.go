@@ -13,10 +13,16 @@
 //   - pre-push: a push per ref on standard input, deletions left out, with the
 //     local SHA and branch, the remote ref and the pushed-to URL
 //
+// While a rebase is in progress it records no commit or checkout, as the
+// rebase's rewrite describes them. A rebase is in progress when HEAD is
+// detached and Git keeps a rebase-merge or rebase-apply folder, or HEAD's last
+// reflog entry is a rebase's first checkout, which the apply backend makes
+// before writing its folder. Only a detached HEAD costs the extra git call.
+//
 // It checks the cheapest things first, so an untracked run costs little:
 // the hook and its arguments, then the [Scope], then the identity: the
 // commit's author for post-commit, else the author Git would record now
-// (git var GIT_AUTHOR_IDENT). Everything else comes from at most three git
+// (git var GIT_AUTHOR_IDENT). Everything else comes from at most four git
 // calls, with no network. Events name the repository by its alias or folder
 // name and carry the origin URL (for pre-push, the pushed-to URL) without
 // credentials; [Redactor] masks the subject, the branch and the ref.
