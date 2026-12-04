@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,19 @@ func TestRunReportsStderr(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "git no-such-command: ")
 	assert.Contains(t, err.Error(), "no-such-command")
+}
+
+func TestRunReportsTheContextWhenStopped(t *testing.T) {
+	fixtures.IsolateGit(t)
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	defer func() { _ = r.Close(); _ = w.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	_, err = Run(ctx, r, "hash-object", "--stdin")
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Contains(t, err.Error(), "git hash-object --stdin: ")
 }
 
 func TestConfigText(t *testing.T) {
