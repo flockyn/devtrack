@@ -1,5 +1,7 @@
 package collector
 
+import "strings"
+
 // Scope selects the repositories and identities whose activity is recorded.
 type Scope struct {
 	Identities []string          // author emails
@@ -11,6 +13,11 @@ type Scope struct {
 }
 
 // Identity reports whether email is one of the identities, ignoring case.
-func (s Scope) Identity(_ string) bool {
-	return true
+func (s Scope) Identity(email string) bool {
+	for _, id := range s.Identities {
+		if email != "" && strings.EqualFold(id, email) {
+			return true
+		}
+	}
+	return false
 }

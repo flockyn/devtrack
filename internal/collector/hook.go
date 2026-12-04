@@ -35,7 +35,7 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 		return nil, nil
 	}
 	head, err := readHead(ctx, dir)
-	if err != nil {
+	if err != nil || !c.Scope.Identity(head.author) {
 		return nil, err
 	}
 	remote, err := readRemote(ctx, dir)
