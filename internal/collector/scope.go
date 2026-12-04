@@ -1,0 +1,11 @@
+package collector
+
+// Scope selects the repositories and identities whose activity is recorded.
+type Scope struct {
+	Identities []string          // author emails
+	Roots      []string          // repositories under these folders are tracked
+	Exclude    []string          // glob patterns of folders to skip
+	Aliases    map[string]string // repository path -> display name
+	Home       string            // replaces a leading ~ in paths
+	FoldCase   bool              // compare paths case-insensitively
+}

@@ -1,0 +1,89 @@
+package collector
+
+import (
+	"context"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+const identity = "test@example.com"
+
+var (
+	jakarta = mustLoad("Asia/Jakarta")
+	now     = time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)
+)
+
+func mustLoad(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}
+
+// git runs git in dir and returns its trimmed output.
+func git(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "git %s: %s", strings.Join(args, " "), out)
+	return strings.TrimSpace(string(out))
+}
+
+// newRepo isolates Git and creates the repository "app" on branch main with
+// one commit under a new root. It returns the root and the repository.
+func newRepo(t *testing.T) (root, repo string) {
+	t.Helper()
+	fixtures.IsolateGit(t)
+	t.Setenv("GIT_COMMITTER_DATE", "2026-12-01T09:30:00+07:00")
+	root = t.TempDir()
+	repo = filepath.Join(root, "app")
+	git(t, root, "init", "-q", "-b", "main", repo)
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Initial commit")
+	return root, repo
+}
+
+// newCapturer returns a capturer recording identity under root.
+func newCapturer(root string) Capturer {
+	return Capturer{
+		Scope: Scope{Identities: []string{identity}, Roots: []string{root}},
+		Loc:   jakarta,
+		Now:   func() time.Time { return now },
+	}
+}
+
+func capture(t *testing.T, c Capturer, dir string, h Hook) []event.Event {
+	t.Helper()
+	evs, err := c.Capture(context.Background(), dir, h)
+	require.NoError(t, err)
+	return evs
+}
+
+func TestCapturePostCommit(t *testing.T) {
+	root, repo := newRepo(t)
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Fix login redirect\n\nThe body is not recorded.")
+	sha := git(t, repo, "rev-parse", "HEAD")
+
+	evs := capture(t, newCapturer(root), repo, Hook{Name: "post-commit"})
+	require.Len(t, evs, 1)
+	e := evs[0]
+	assert.Equal(t, event.Commit, e.Type)
+	assert.Equal(t, sha, e.SHA)
+	assert.Equal(t, "Fix login redirect", e.Subject)
+	assert.Equal(t, identity, e.Author)
+	assert.Equal(t, "main", e.Branch)
+	assert.Equal(t, "app", e.Repo)
+	assert.Empty(t, e.Remote)
+	assert.Equal(t, "2026-12-01T09:30:00+07:00", e.Time.Format(time.RFC3339))
+	assert.Equal(t, e.ComputeID(), e.ID)
+}
