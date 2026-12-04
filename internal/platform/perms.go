@@ -10,6 +10,7 @@ type InsecureFileError struct {
 	Fix     string // the command that fixes it
 }
 
+// Error returns the path, the problem and the fix as one message.
 func (e *InsecureFileError) Error() string {
 	return fmt.Sprintf("%s %s; fix it with: %s", e.Path, e.Problem, e.Fix)
 }
