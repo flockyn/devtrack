@@ -120,6 +120,11 @@ func readEntries(args []string) ([]collector.Entry, error) {
 	return []collector.Entry{e}, nil
 }
 
+// parseLines parses each line of text.
+func parseLines(text []byte) ([]collector.Entry, error) {
+	return nil, nil
+}
+
 // notes is what the manual entry commands share: the store, its time zone
 // and the redactor for note text.
 type notes struct {

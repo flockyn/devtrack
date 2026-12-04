@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,6 +35,18 @@ func useNotes(t *testing.T, extra string) *store.Store {
 	paths, err := platform.DefaultPaths()
 	require.NoError(t, err)
 	return store.New(paths, jakarta)
+}
+
+func runInput(t *testing.T, stdin string, args ...string) (string, error) {
+	t.Helper()
+	cmd := NewRootCmd("dev")
+	var out bytes.Buffer
+	cmd.SetIn(strings.NewReader(stdin))
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs(args)
+	err := cmd.Execute()
+	return out.String(), err
 }
 
 func day(t *testing.T, s *store.Store, date string) []event.Event {
@@ -146,6 +160,48 @@ func TestAddErrors(t *testing.T) {
 			assert.Empty(t, found, "nothing is written")
 		})
 	}
+}
+
+func TestAddReadsPipedLines(t *testing.T) {
+	s := useNotes(t, "")
+	in := "\xef\xbb\xbfFix flaky test\r\n\r\n# a comment\r\n@ Standup 09:00-09:15\r\n! Waiting for VPN access #shop\r\n> Release notes"
+	out, err := runInput(t, in, "add", "--date", "2026-12-01")
+	require.NoError(t, err)
+	assert.Equal(t, 4, strings.Count(out, "Added "))
+
+	evs := day(t, s, "2026-12-01")
+	got := map[string]string{}
+	for _, e := range evs {
+		got[e.Text] = e.Kind
+	}
+	assert.Equal(t, map[string]string{
+		"Fix flaky test": "work", "Standup": "meeting", "Waiting for VPN access": "blocker", "Release notes": "next",
+	}, got)
+}
+
+func TestAddPipedErrorsNameLinesAndWriteNothing(t *testing.T) {
+	s := useNotes(t, "")
+	_, err := runInput(t, "ok\nCall 9:00-10:00\nfine\n!\n", "add")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `line 2: invalid time range "9:00-10:00"`)
+	assert.Contains(t, err.Error(), "line 4: entry has no text")
+	found, ferr := s.Find(context.Background(), "")
+	require.NoError(t, ferr)
+	assert.Empty(t, found)
+}
+
+func TestAddEmptyInput(t *testing.T) {
+	useNotes(t, "")
+	_, err := runInput(t, "\n# only comments\n", "add")
+	assert.EqualError(t, err, "no entries to add")
+}
+
+func TestParseLines(t *testing.T) {
+	got, err := parseLines([]byte("a\n  # skip\n\n@ b\n"))
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, "a", got[0].Text)
+	assert.Equal(t, "meeting", got[1].Kind)
 }
 
 func TestDayTime(t *testing.T) {
