@@ -198,3 +198,17 @@ func TestLockOpenError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "open lock file")
 }
+
+func TestTryLockFailsAtOnceWhileHeld(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.lock")
+	held, err := Lock(t.Context(), path)
+	require.NoError(t, err)
+
+	_, err = TryLock(path)
+	require.ErrorIs(t, err, ErrLocked)
+
+	require.NoError(t, held.Close())
+	l, err := TryLock(path)
+	require.NoError(t, err)
+	require.NoError(t, l.Close())
+}

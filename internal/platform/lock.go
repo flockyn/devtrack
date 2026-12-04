@@ -22,15 +22,24 @@ type FileLock struct {
 // It waits until the lock is free or ctx is done, in which case the error
 // wraps ctx.Err().
 func Lock(ctx context.Context, path string) (*FileLock, error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := openForLock(path)
 	if err != nil {
-		return nil, fmt.Errorf("open lock file: %w", err)
+		return nil, err
 	}
 	if err := acquire(ctx, f); err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
 	return &FileLock{file: f}, nil
+}
+
+// openForLock opens path for locking, creating it with mode 0600.
+func openForLock(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("open lock file: %w", err)
+	}
+	return f, nil
 }
 
 func acquire(ctx context.Context, f *os.File) error {
@@ -58,4 +67,24 @@ func (l *FileLock) Close() error {
 	closeErr := l.file.Close()
 	l.file = nil
 	return errors.Join(err, closeErr)
+}
+
+// ErrLocked is returned by TryLock when another holder has the lock.
+var ErrLocked = errors.New("locked by another process")
+
+// TryLock is Lock without waiting: it returns ErrLocked when the lock is held.
+func TryLock(path string) (*FileLock, error) {
+	f, err := openForLock(path)
+	if err != nil {
+		return nil, err
+	}
+	ok, err := tryLock(f)
+	if err == nil && !ok {
+		err = ErrLocked
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, fmt.Errorf("lock %s: %w", path, err)
+	}
+	return &FileLock{file: f}, nil
 }
