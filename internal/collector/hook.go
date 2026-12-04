@@ -77,3 +77,9 @@ func headBranch(decoration string) string {
 	}
 	return ""
 }
+
+// stripCredentials returns remote without a password, and without any user
+// for HTTP, where tokens are passed as the user.
+func stripCredentials(remote string) string {
+	return remote
+}

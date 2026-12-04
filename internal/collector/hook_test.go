@@ -87,3 +87,27 @@ func TestCapturePostCommit(t *testing.T) {
 	assert.Equal(t, "2026-12-01T09:30:00+07:00", e.Time.Format(time.RFC3339))
 	assert.Equal(t, e.ComputeID(), e.ID)
 }
+
+func TestCaptureRecordsRemoteWithoutCredentials(t *testing.T) {
+	root, repo := newRepo(t)
+	git(t, repo, "remote", "add", "origin", "https://user:token@example.com/team/app.git")
+	evs := capture(t, newCapturer(root), repo, Hook{Name: "post-commit"})
+	require.Len(t, evs, 1)
+	assert.Equal(t, "https://example.com/team/app.git", evs[0].Remote)
+}
+
+func TestStripCredentials(t *testing.T) {
+	tests := map[string]string{
+		"https://user:token@example.com/team/app.git": "https://example.com/team/app.git",
+		"https://token@example.com/team/app.git":      "https://example.com/team/app.git",
+		"http://example.com/app.git":                  "http://example.com/app.git",
+		"ssh://git:secret@example.com/team/app.git":   "ssh://git@example.com/team/app.git",
+		"ssh://git@example.com:2222/team/app.git":     "ssh://git@example.com:2222/team/app.git",
+		"git@example.com:team/app.git":                "git@example.com:team/app.git",
+		"/srv/git/app.git":                            "/srv/git/app.git",
+		"https://exa mple.com/%zz":                    "",
+	}
+	for in, want := range tests {
+		assert.Equal(t, want, stripCredentials(in), in)
+	}
+}
