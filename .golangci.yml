@@ -21,3 +21,8 @@ linters:
         linters:
           - funlen
           - revive
+      # Test helpers take the same setup args as the tests that call them.
+      - path: ^test/fixtures/
+        linters:
+          - revive
+        text: argument-limit
