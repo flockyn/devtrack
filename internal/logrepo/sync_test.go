@@ -82,6 +82,22 @@ func TestSyncClonesAndPushesTheDay(t *testing.T) {
 	assert.Equal(t, []string{a.ID, b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
 }
 
+func TestSyncClonesUnderHomeForATildePath(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Chdir(t.TempDir())
+	cfg := config.LogRepo{Path: "~/worklog", Remote: remote}
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+
+	require.NoError(t, New(cfg, m.store, m.state).Sync(t.Context(), at(1, 18)))
+
+	assert.DirExists(t, filepath.Join(home, "worklog", ".git"))
+	assert.NoDirExists(t, "~")
+}
+
 func TestSyncMergesWithTheRepoDayByID(t *testing.T) {
 	remote := newRemote(t)
 	other, m := newMachine(t, remote), newMachine(t, remote)
