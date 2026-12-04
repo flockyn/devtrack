@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -50,14 +51,23 @@ func TestSpecIsTheBuiltinOne(t *testing.T) {
 
 const project = "/api/v4/projects/group%2Fsub%2Fapp/merge_requests"
 
-// serve answers each request whose path, with ?source_branch= when it has
-// one, is in routes with that GitLab fixture, and any other with 404.
+// serve answers each request whose path, with ?source_branch= and &page=
+// past the first when it has them, is in routes with that GitLab fixture, and
+// any other with 404. It sets X-Next-Page when routes holds the next page.
 func serve(t *testing.T, routes map[string]string) *Host {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.URL.EscapedPath()
 		if b := r.URL.Query().Get("source_branch"); b != "" {
 			key += "?source_branch=" + b
+		}
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		page = max(page, 1)
+		if _, ok := routes[key+"&page="+strconv.Itoa(page+1)]; ok {
+			w.Header().Set("X-Next-Page", strconv.Itoa(page+1))
+		}
+		if page > 1 {
+			key += "&page=" + strconv.Itoa(page)
 		}
 		name, ok := routes[key]
 		if !ok {
@@ -104,4 +114,22 @@ func TestChangesReportsMergeRequestsByState(t *testing.T) {
 		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9"},
 		{Number: 13, Title: "Export reports as CSV", State: "opened", URL: web + "13", Pipeline: "failed"},
 	}, got)
+}
+
+func TestChangesFollowsPages(t *testing.T) {
+	h := serve(t, map[string]string{
+		project + "?source_branch=feature/login":        "merge_requests_open.json",
+		project + "?source_branch=feature/login&page=2": "merge_requests_merged.json",
+		project + "/12": "merge_request_open.json",
+		project + "/11": "merge_request_merged.json",
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/group/sub/app.git", Name: "feature/login"}}
+
+	got, err := h.Changes(context.Background(), day, branches)
+	require.NoError(t, err)
+	var numbers []int
+	for _, c := range got {
+		numbers = append(numbers, c.Number)
+	}
+	assert.Equal(t, []int{12, 11}, numbers)
 }

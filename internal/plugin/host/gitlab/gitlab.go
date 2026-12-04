@@ -78,14 +78,14 @@ type mergeRequest struct {
 // its latest pipeline status.
 func (h *Host) branchChanges(ctx context.Context, project, branch string) ([]host.Change, error) {
 	path := "/projects/" + url.PathEscape(project) + "/merge_requests"
-	var list []mergeRequest
-	if err := h.get(ctx, path+"?"+url.Values{"source_branch": {branch}}.Encode(), &list); err != nil {
+	list, err := h.list(ctx, path, url.Values{"source_branch": {branch}, "per_page": {"100"}})
+	if err != nil {
 		return nil, err
 	}
 	changes := make([]host.Change, 0, len(list))
 	for _, item := range list {
 		var mr mergeRequest
-		if err := h.get(ctx, path+"/"+strconv.Itoa(item.IID), &mr); err != nil {
+		if _, err := h.get(ctx, path+"/"+strconv.Itoa(item.IID), &mr); err != nil {
 			return nil, err
 		}
 		c := host.Change{Number: mr.IID, Title: mr.Title, State: mr.State, URL: mr.WebURL}
@@ -97,20 +97,37 @@ func (h *Host) branchChanges(ctx context.Context, project, branch string) ([]hos
 	return changes, nil
 }
 
-// get decodes the JSON response to the API request at path into v.
-func (h *Host) get(ctx context.Context, path string, v any) error {
+// list returns the merge requests at path that match query, page by page.
+func (h *Host) list(ctx context.Context, path string, query url.Values) ([]mergeRequest, error) {
+	var all []mergeRequest
+	for page := "1"; page != ""; {
+		query.Set("page", page)
+		var items []mergeRequest
+		next, err := h.get(ctx, path+"?"+query.Encode(), &items)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		page = next
+	}
+	return all, nil
+}
+
+// get decodes the JSON response to the API request at path into v, and
+// returns the next page number, empty on the last page.
+func (h *Host) get(ctx context.Context, path string, v any) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSuffix(h.base.String(), "/")+"/api/v4"+path, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("PRIVATE-TOKEN", h.token)
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("gitlab: %w", err)
+		return "", fmt.Errorf("gitlab: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("gitlab: GET %s: %s", req.URL.Path, resp.Status)
+		return "", fmt.Errorf("gitlab: GET %s: %s", req.URL.Path, resp.Status)
 	}
-	return json.NewDecoder(resp.Body).Decode(v)
+	return resp.Header.Get("X-Next-Page"), json.NewDecoder(resp.Body).Decode(v)
 }
