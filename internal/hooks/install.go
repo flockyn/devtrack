@@ -64,6 +64,12 @@ func (in Installer) Install(ctx context.Context, roots []string, binary string) 
 	return Result{Conditions: conds, Binary: binary, Previous: previous, Findings: Detect(in.dirs(roots))}, nil
 }
 
+// Missing returns the conditions for roots that the global config does not
+// include DevTrack's hooks for.
+func (in Installer) Missing(roots []string) ([]string, error) {
+	return nil, nil
+}
+
 // Uninstall removes what Install added: the block in the global config and Dir.
 func (in Installer) Uninstall() error {
 	if exists(in.GlobalConfig) {

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
+	"regexp"
 	"runtime"
 	"testing"
 
@@ -57,6 +59,34 @@ func TestDoctorFailsWithoutGit(t *testing.T) {
 	out, err := run(t, "dev", "doctor")
 	require.Error(t, err)
 	assert.Regexp(t, `\[fail\] git: [^\n]+\n       fix: install Git 2\.13 or later\n`, out)
+}
+
+func TestDoctorChecksIncludeIfForEachRoot(t *testing.T) {
+	root, global := useRoot(t)
+	out, err := run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Regexp(t, `\[fail\] includeIf: missing in `+regexp.QuoteMeta(global)+` for "gitdir[^"]*`+
+		regexp.QuoteMeta(filepath.ToSlash(root))+`/"\n       fix: run "devtrack install"\n`, out)
+
+	_, err = run(t, "dev", "install")
+	require.NoError(t, err)
+	out, _ = run(t, "dev", "doctor")
+	assert.Contains(t, out, "[pass] includeIf: every root is included in "+global+"\n")
+}
+
+func TestDoctorFailsWithoutRoots(t *testing.T) {
+	path := useDoctor(t, "version = 1\n")
+	out, err := run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Contains(t, out, "[fail] includeIf: collect.roots is empty\n"+
+		"       fix: add the folders that hold your repositories to collect.roots in "+path+
+		", then run \"devtrack install\"\n")
+}
+
+func TestDoctorSkipsRootChecksWithoutConfig(t *testing.T) {
+	useDoctor(t, "")
+	out, _ := run(t, "dev", "doctor")
+	assert.Contains(t, out, "[warn] includeIf: skipped; the config did not load\n")
 }
 
 func TestDoctorFailsConfigReadableByOthers(t *testing.T) {

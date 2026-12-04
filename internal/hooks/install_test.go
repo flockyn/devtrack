@@ -262,6 +262,26 @@ func TestInstallErrors(t *testing.T) {
 	require.Error(t, e.in.Uninstall())
 }
 
+func TestMissingListsRootsWithoutIncludeIf(t *testing.T) {
+	e := newEnv(t, fixtures.IsolateGit(t))
+	roots := []string{e.root, filepath.Join(filepath.Dir(e.root), "other")}
+	want, err := Conditions(roots, e.in.Home, e.in.FoldCase)
+	require.NoError(t, err)
+
+	missing, err := e.in.Missing(roots)
+	require.NoError(t, err)
+	assert.Equal(t, want, missing, "nothing is installed yet")
+
+	e.install(t)
+	missing, err = e.in.Missing(roots)
+	require.NoError(t, err)
+	assert.Equal(t, want[1:], missing)
+
+	require.NoError(t, os.WriteFile(e.in.GlobalConfig, []byte("# devtrack:begin\n"), 0o644))
+	_, err = e.in.Missing(roots)
+	assert.ErrorContains(t, err, "without \"# devtrack:end\"")
+}
+
 func TestPreviousHooksPathExpandsHome(t *testing.T) {
 	global := fixtures.IsolateGit(t)
 	e := newEnv(t, global)
