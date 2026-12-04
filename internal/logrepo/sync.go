@@ -73,12 +73,12 @@ func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]ti
 	if err != nil {
 		return nil, err
 	}
-	recent, err := r.store.Days(ctx, cp.day, through)
-	if err != nil {
-		return nil, err
-	}
 	var days []time.Time
-	for _, day := range all[:len(all)-len(recent)] {
+	for _, day := range all {
+		if day.AddDate(0, 0, 1).After(cp.day) {
+			days = append(days, day)
+			continue
+		}
 		info, err := os.Stat(r.store.Path(day))
 		if err != nil {
 			return nil, fmt.Errorf("check day file: %w", err)
@@ -87,7 +87,7 @@ func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]ti
 			days = append(days, day)
 		}
 	}
-	return append(days, recent...), nil
+	return days, nil
 }
 
 // checkpointFile is the file in the state dir that holds the checkpoint.
