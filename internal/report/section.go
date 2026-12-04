@@ -15,7 +15,7 @@ import (
 )
 
 // ErrNoHeading is returned when a rendered section does not start with a
-// heading, so it cannot be found again in the file.
+// heading.
 var ErrNoHeading = errors.New("report: section has no heading")
 
 // heading is a top-level Markdown heading and the byte offset of its line.
@@ -69,12 +69,9 @@ func headingText(doc []byte, h *ast.Heading) string {
 	return strings.TrimSpace(b.String())
 }
 
-// ReplaceSection puts section, which starts with a day heading, into doc. If
-// doc has a top-level heading with the same text, everything from that heading
-// to the next heading of the same or a higher level is replaced. Otherwise the
-// section is inserted after the last section of an earlier day of date's week,
-// or before the first later one, or at the end. Bytes outside the replaced
-// section are kept as they are.
+// ReplaceSection puts section into doc, replacing the top-level section with
+// the same heading or inserting it in date order within date's week. It
+// returns ErrNoHeading when section does not start with a heading.
 func ReplaceSection(doc, section []byte, date time.Time) ([]byte, error) {
 	own := headings(section)
 	if len(own) == 0 || own[0].start != 0 {

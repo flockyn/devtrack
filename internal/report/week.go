@@ -2,8 +2,7 @@ package report
 
 import "time"
 
-// Week is an ISO 8601 week: weeks start on Monday and belong to the year
-// that holds their Thursday, so Mon 29 Dec 2025 starts 2026-W01.
+// Week is an ISO 8601 week.
 type Week struct {
 	Year   int       // ISO week-year, not always the calendar year
 	Number int       // 1 to 53
