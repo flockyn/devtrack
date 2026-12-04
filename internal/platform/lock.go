@@ -11,19 +11,16 @@ import (
 // lockPollInterval is how often Lock retries while another holder has the lock.
 const lockPollInterval = 10 * time.Millisecond
 
-// FileLock is an exclusive lock on a file, held across processes and across
-// goroutines of one process (each Lock call opens its own handle).
-//
-// Use a dedicated lock file (for example "events.jsonl.lock"), not the file
-// being written: on Windows the lock is mandatory and blocks other handles
-// from writing the locked bytes.
+// FileLock is an exclusive lock on a file, held across processes and goroutines.
+// Lock a dedicated lock file, not the file being written: on Windows the lock
+// is mandatory and blocks other handles from writing the locked bytes.
 type FileLock struct {
 	file *os.File
 }
 
 // Lock takes an exclusive lock on path, creating the file (mode 0600) if needed.
-// It waits until the lock is free or ctx is done; use context.WithTimeout for a
-// timeout. On timeout the error wraps ctx.Err().
+// It waits until the lock is free or ctx is done, in which case the error
+// wraps ctx.Err().
 func Lock(ctx context.Context, path string) (*FileLock, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {

@@ -21,8 +21,7 @@ const (
 // ErrNoHome is returned when a path depends on the home directory and none is known.
 var ErrNoHome = errors.New("home directory is unknown; set DEVTRACK_HOME")
 
-// Env is everything path resolution reads from the system. Tests build one by hand
-// so they never touch the real environment.
+// Env is everything path resolution reads from the system.
 type Env struct {
 	// Lookup reads an environment variable, like os.LookupEnv.
 	Lookup func(key string) (string, bool)
@@ -61,11 +60,8 @@ func DefaultPaths() (Paths, error) {
 	return ResolvePaths(SystemEnv())
 }
 
-// ResolvePaths resolves the directories for env.
-//
-// DEVTRACK_HOME overrides everything: config/, data/ and state/ under it.
-// Windows uses %APPDATA%\devtrack for config and %LOCALAPPDATA%\devtrack\{data,state}.
-// Every other OS, macOS included, uses the XDG base directories.
+// ResolvePaths resolves the directories for env. It returns ErrNoHome when a
+// directory falls back to the home directory and env.Home is empty.
 func ResolvePaths(env Env) (Paths, error) {
 	if home := env.get("DEVTRACK_HOME"); home != "" {
 		return homePaths(filepath.Clean(home)), nil
@@ -100,7 +96,8 @@ func xdgPaths(env Env) (Paths, error) {
 	return Paths{Config: cfg, Data: data, State: state}, nil
 }
 
-// xdgDir follows the XDG spec: a variable holding a relative path is ignored.
+// xdgDir returns AppName under the directory in key, or under Home/fallback
+// when key is unset or holds a relative path.
 func xdgDir(env Env, key, fallback string) (string, error) {
 	if v := env.get(key); filepath.IsAbs(v) {
 		return filepath.Join(v, AppName), nil
