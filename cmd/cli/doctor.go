@@ -1,16 +1,117 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+
 	"github.com/spf13/cobra"
+
+	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/platform"
 )
+
+// Check outcomes. Only a failed check makes doctor exit non-zero.
+const (
+	checkPass = "pass"
+	checkWarn = "warn"
+	checkFail = "fail"
+)
+
+// check is the outcome of one doctor check, with the fix when it is not a pass.
+type check struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Detail string `json:"detail"`
+	Fix    string `json:"fix,omitempty"`
+}
+
+// doctor runs the checks and keeps what later checks need.
+type doctor struct {
+	cmd    *cobra.Command
+	cfg    *config.Config // nil when the config did not load
+	checks []check
+}
 
 func newDoctorCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "doctor",
 		Short: "Check the config, Git, the hooks and the event store",
-		Args:  cobra.NoArgs,
-		RunE: func(*cobra.Command, []string) error {
-			return nil
-		},
+		Long: `Runs every check and lists each one as pass, warn or fail, with a fix for
+each problem. Exits non-zero when any check fails.`,
+		Args: cobra.NoArgs,
+		RunE: runDoctor,
 	}
+}
+
+func runDoctor(cmd *cobra.Command, _ []string) error {
+	d := &doctor{cmd: cmd}
+	d.checkConfig()
+	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
+		return err
+	}
+	return d.err()
+}
+
+func (d *doctor) add(name, status, detail, fix string) {
+	d.checks = append(d.checks, check{Name: name, Status: status, Detail: detail, Fix: fix})
+}
+
+// err returns an error counting the failed checks, or nil when none failed.
+func (d *doctor) err() error {
+	failed := 0
+	for _, c := range d.checks {
+		if c.Status == checkFail {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return nil
+	}
+	return fmt.Errorf("%d of %d checks failed", failed, len(d.checks))
+}
+
+// checkConfig checks that the config file exists, parses and is owner-only.
+func (d *doctor) checkConfig() {
+	path, found, err := configPath(d.cmd)
+	if err != nil {
+		d.add("config", checkFail, err.Error(), "")
+		return
+	}
+	if !found {
+		d.add("config", checkFail, "no config file at "+path, "run \"devtrack init\" to create one")
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err == nil {
+		d.cfg, err = config.Parse(path, data)
+	}
+	if err != nil {
+		d.add("config", checkFail, err.Error(), "edit "+path+", then run \"devtrack config validate\"")
+	} else {
+		d.add("config", checkPass, path+" is valid", "")
+	}
+	err = platform.CheckPrivateFile(path)
+	var insecure *platform.InsecureFileError
+	switch {
+	case errors.As(err, &insecure):
+		d.add("config permissions", checkFail, insecure.Path+" "+insecure.Problem, insecure.Fix)
+	case err != nil:
+		d.add("config permissions", checkFail, err.Error(), "")
+	default:
+		d.add("config permissions", checkPass, "only you can read "+path, "")
+	}
+}
+
+// writeChecks writes one line per check, then its fix on the next line.
+func writeChecks(w io.Writer, checks []check) error {
+	p := &installPrinter{w: w}
+	for _, c := range checks {
+		p.printf("[%s] %s: %s\n", c.Status, c.Name, c.Detail)
+		if c.Fix != "" {
+			p.printf("       fix: %s\n", c.Fix)
+		}
+	}
+	return p.err
 }
