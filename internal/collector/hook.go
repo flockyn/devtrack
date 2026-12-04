@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -34,6 +33,10 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 	if h.Name != "post-commit" {
 		return nil, nil
 	}
+	repo, ok := c.Scope.Repo(dir)
+	if !ok {
+		return nil, nil
+	}
 	head, err := readHead(ctx, dir)
 	if err != nil || !c.Scope.Identity(head.author) {
 		return nil, err
@@ -43,7 +46,7 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 		return nil, err
 	}
 	return []event.Event{event.Event{
-		Type: event.Commit, Time: head.time.In(c.Loc), Repo: filepath.Base(dir), Remote: remote,
+		Type: event.Commit, Time: head.time.In(c.Loc), Repo: repo, Remote: remote,
 		Branch: head.branch, SHA: head.sha, Subject: head.subject, Author: head.author,
 	}.Sealed()}, nil
 }
