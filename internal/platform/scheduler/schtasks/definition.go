@@ -20,7 +20,7 @@ var definition = template.Must(template.New("daily.xml").Funcs(template.FuncMap{
 // Definition returns the task's XML for s, its days and time moved to the zone
 // Task Scheduler runs in, starting at the first run after now.
 func (t Task) Definition(s scheduler.Schedule, now time.Time) ([]byte, error) {
-	days, _, err := s.In(t.Local)
+	days, at, err := s.In(t.Local)
 	if err != nil {
 		return nil, err
 	}
@@ -32,19 +32,12 @@ func (t Task) Definition(s scheduler.Schedule, now time.Time) ([]byte, error) {
 		Binary string
 		Days   []time.Weekday
 		Start  time.Time
-	}{s.Binary, days, next.In(t.local())}
+	}{s.Binary, days, next.In(at.Location())}
 	var b bytes.Buffer
 	if err := definition.Execute(&b, data); err != nil {
 		return nil, fmt.Errorf("render %s.xml: %w", name, err)
 	}
 	return b.Bytes(), nil
-}
-
-func (t Task) local() *time.Location {
-	if t.Local == nil {
-		return time.Local
-	}
-	return t.Local
 }
 
 // xmlEscape escapes s as XML character data.
