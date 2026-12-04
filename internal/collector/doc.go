@@ -12,4 +12,7 @@
 // ("HH:MM-HH:MM", start before end) and the project ("#name"). A "#" token
 // of digits only, such as "#123", is an issue reference and stays in the
 // text.
+//
+// When redaction is enabled, a [Redactor] masks the configured patterns in
+// the text before the note is stored.
 package collector
