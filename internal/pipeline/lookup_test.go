@@ -124,3 +124,13 @@ func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
 	}, got.Notes)
 	assert.Equal(t, l.Deadline, c.now, "waited no longer than the deadline")
 }
+
+func TestLookupSkippedLooksUpNothing(t *testing.T) {
+	l := pipeline.Lookup{Skip: true, Hosts: []pipeline.Target{{Name: "gitlab", Host: mocks.NewMockHost(t)}}}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Changes)
+	assert.Equal(t, []string{"lookup skipped on request"}, got.Notes)
+}

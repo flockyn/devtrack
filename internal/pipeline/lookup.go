@@ -24,6 +24,7 @@ type Target struct {
 // Lookup looks up the day's merge and pull requests on the code hosts.
 type Lookup struct {
 	Hosts    []Target
+	Skip     bool      // look up nothing
 	Deadline time.Time // when to stop waiting for an unreachable host
 
 	Reach func(ctx context.Context, rawURL string) error
@@ -40,6 +41,10 @@ type Result struct {
 // Run returns the changes of the branches in evs on every host.
 func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Result, error) {
 	var res Result
+	if l.Skip {
+		res.Notes = append(res.Notes, "lookup skipped on request")
+		return res, nil
+	}
 	branches := pushedBranches(evs)
 	for _, t := range l.Hosts {
 		if t.VPN {
