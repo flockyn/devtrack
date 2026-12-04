@@ -108,16 +108,13 @@ func (r *Repo) checkpoint() (checkpoint, error) {
 		return checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
 	}
 	var cp checkpoint
-	for i, field := range strings.Fields(string(b)) {
-		t, err := time.Parse(time.RFC3339Nano, field)
-		if err != nil {
+	fields := append(strings.Fields(string(b)), "", "")
+	if cp.day, err = time.Parse(time.RFC3339Nano, fields[0]); err != nil {
+		return checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
+	}
+	if fields[1] != "" {
+		if cp.synced, err = time.Parse(time.RFC3339Nano, fields[1]); err != nil {
 			return checkpoint{}, fmt.Errorf("read checkpoint: %w", err)
-		}
-		switch i {
-		case 0:
-			cp.day = t
-		case 1:
-			cp.synced = t
 		}
 	}
 	return cp, nil
@@ -128,7 +125,7 @@ func (r *Repo) setCheckpoint(cp checkpoint) error {
 	if err := os.MkdirAll(r.state, 0o700); err != nil {
 		return fmt.Errorf("create state dir: %w", err)
 	}
-	lines := cp.day.Format(time.RFC3339) + "\n" + cp.synced.Format(time.RFC3339Nano) + "\n"
+	lines := cp.day.Format(time.RFC3339Nano) + "\n" + cp.synced.Format(time.RFC3339Nano) + "\n"
 	if err := os.WriteFile(filepath.Join(r.state, checkpointFile), []byte(lines), 0o600); err != nil {
 		return fmt.Errorf("write checkpoint: %w", err)
 	}
