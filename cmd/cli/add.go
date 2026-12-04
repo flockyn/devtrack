@@ -1,9 +1,18 @@
 package cli
 
 import (
+	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/store"
 )
 
 type addOptions struct {
@@ -18,8 +27,15 @@ func newAddCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   `add "<text>"`,
 		Short: "Add a manual entry: work, a meeting, a blocker or a next step",
+		Long: `Add a manual entry for work Git can't see.
+
+A line may start with @ (meeting), ! (blocker) or > (next step), and end with
+HH:MM-HH:MM (time range) and #project. The flags win over what the text says.`,
+		Example: `  devtrack add "Support QA with the release"
+  devtrack add "@ Sprint planning 10:00-11:00 #shop"
+  devtrack add "Waiting for VPN access" --kind blocker --date 2026-12-01`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return nil
+			return runAdd(cmd, args, o)
 		},
 	}
 	f := cmd.Flags()
@@ -30,7 +46,133 @@ func newAddCmd() *cobra.Command {
 	return cmd
 }
 
-// dayTime returns the current time in loc, moved to date when one is given.
+func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
+	if err := o.check(); err != nil {
+		return err
+	}
+	n, err := openNotes(cmd)
+	if err != nil {
+		return err
+	}
+	at, err := dayTime(o.date, n.loc)
+	if err != nil {
+		return err
+	}
+	entries, err := readEntries(args)
+	if err != nil {
+		return err
+	}
+	evs := make([]event.Event, len(entries))
+	for i, e := range entries {
+		e = o.apply(e)
+		e.Text = n.redact.Redact(e.Text)
+		evs[i] = e.Note(at)
+	}
+	if err := n.store.Append(cmd.Context(), evs...); err != nil {
+		return err
+	}
+	for _, e := range evs {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(e.ID), when(e, n.loc), kind(e), describe(e)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// check validates the --kind and --time flags.
+func (o *addOptions) check() error {
+	if o.kind != "" {
+		if _, err := collector.ParseKind(o.kind); err != nil {
+			return fmt.Errorf("--kind: %w", err)
+		}
+	}
+	if o.timeRange != "" {
+		if _, _, err := collector.ParseTimeRange(o.timeRange); err != nil {
+			return fmt.Errorf("--time: %w", err)
+		}
+	}
+	return nil
+}
+
+// apply returns e with the values of the flags that were given.
+func (o *addOptions) apply(e collector.Entry) collector.Entry {
+	if o.kind != "" {
+		e.Kind = o.kind
+	}
+	if o.timeRange != "" {
+		e.TimeFrom, e.TimeTo, _ = collector.ParseTimeRange(o.timeRange)
+	}
+	if o.project != "" {
+		e.Project = o.project
+	}
+	return e
+}
+
+// readEntries parses the entry from args.
+func readEntries(args []string) ([]collector.Entry, error) {
+	if len(args) == 0 {
+		return nil, errors.New("give the text of the entry")
+	}
+	e, err := collector.ParseEntry(strings.Join(args, " "))
+	if err != nil {
+		return nil, err
+	}
+	return []collector.Entry{e}, nil
+}
+
+// notes is what the manual entry commands share: the store, its time zone
+// and the redactor for note text.
+type notes struct {
+	store  *store.Store
+	loc    *time.Location
+	redact *collector.Redactor
+}
+
+// openNotes opens the store with the config's time zone and redaction, or
+// the defaults when there is no config file.
+func openNotes(cmd *cobra.Command) (*notes, error) {
+	cfg := config.Default()
+	path, found, err := configPath(cmd)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		loaded, err := config.Load(path)
+		if err != nil {
+			return nil, err
+		}
+		cfg = *loaded
+	} else if cmd.Flags().Changed(configFlag) {
+		return nil, fmt.Errorf("no config file at %s", path)
+	}
+	loc, err := cfg.Location()
+	if err != nil {
+		return nil, err
+	}
+	n := &notes{loc: loc}
+	if r := cfg.Collect.Redaction; r.Enabled {
+		if n.redact, err = collector.NewRedactor(r.Patterns); err != nil {
+			return nil, err
+		}
+	}
+	paths, err := platform.DefaultPaths()
+	if err != nil {
+		return nil, err
+	}
+	n.store = store.New(paths, loc)
+	return n, nil
+}
+
+// dayTime returns the current time in loc, moved to date (YYYY-MM-DD) when
+// one is given.
 func dayTime(date string, loc *time.Location) (time.Time, error) {
-	return time.Time{}, nil
+	now := time.Now().In(loc).Truncate(time.Second)
+	if date == "" {
+		return now, nil
+	}
+	d, err := time.ParseInLocation(time.DateOnly, date, loc)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("invalid date %q: use YYYY-MM-DD", date)
+	}
+	return time.Date(d.Year(), d.Month(), d.Day(), now.Hour(), now.Minute(), now.Second(), 0, loc), nil
 }
