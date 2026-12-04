@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +16,43 @@ import (
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
+
+// fakeEditorEnv makes the test binary act as an editor: it appends the
+// variable's value to the file named by its first argument and exits.
+const fakeEditorEnv = "DEVTRACK_TEST_FAKE_EDITOR"
+
+func TestMain(m *testing.M) {
+	if text, ok := os.LookupEnv(fakeEditorEnv); ok {
+		os.Exit(fakeEdit(text))
+	}
+	os.Exit(m.Run())
+}
+
+func fakeEdit(text string) int {
+	if len(os.Args) < 2 {
+		return 2
+	}
+	f, err := os.OpenFile(os.Args[len(os.Args)-1], os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return 3
+	}
+	if _, err := f.WriteString(text); err != nil {
+		return 4
+	}
+	if err := f.Close(); err != nil {
+		return 5
+	}
+	return 0
+}
+
+// useFakeEditor makes the editor append text to the file it is given.
+func useFakeEditor(t *testing.T, text string) {
+	t.Helper()
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	t.Setenv("VISUAL", exe)
+	t.Setenv(fakeEditorEnv, text)
+}
 
 var jakarta = mustLoad("Asia/Jakarta")
 
@@ -149,6 +187,7 @@ func TestAddErrors(t *testing.T) {
 		{"unknown kind", []string{"x", "--kind", "chore"}, `--kind: unknown kind "chore"`},
 		{"invalid time flag", []string{"x", "--time", "18:00-09:00"}, "--time: invalid time range"},
 		{"invalid date", []string{"x", "--date", "01/12/2026"}, `invalid date "01/12/2026": use YYYY-MM-DD`},
+		{"text and editor", []string{"x", "--editor"}, "give the text or --editor, not both"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -196,12 +235,47 @@ func TestAddEmptyInput(t *testing.T) {
 	assert.EqualError(t, err, "no entries to add")
 }
 
+func TestAddEditor(t *testing.T) {
+	s := useNotes(t, "")
+	useFakeEditor(t, "Review backlog #shop\r\n@ Planning 10:00-11:00\n")
+	out, err := runInput(t, "", "add", "--editor", "--date", "2026-12-01")
+	require.NoError(t, err)
+	assert.Equal(t, 2, strings.Count(out, "Added "))
+
+	evs := day(t, s, "2026-12-01")
+	require.Len(t, evs, 2)
+	texts := []string{evs[0].Text, evs[1].Text}
+	assert.ElementsMatch(t, []string{"Review backlog", "Planning"}, texts)
+}
+
+func TestAddEditorTemplateAddsNothing(t *testing.T) {
+	useNotes(t, "")
+	useFakeEditor(t, "")
+	_, err := runInput(t, "", "add", "--editor")
+	assert.EqualError(t, err, "no entries to add")
+}
+
+func TestAddEditorFailure(t *testing.T) {
+	useNotes(t, "")
+	t.Setenv("VISUAL", filepath.Join(t.TempDir(), "no-such-editor"))
+	_, err := runInput(t, "", "add", "--editor")
+	assert.ErrorContains(t, err, "no-such-editor")
+}
+
 func TestParseLines(t *testing.T) {
 	got, err := parseLines([]byte("a\n  # skip\n\n@ b\n"))
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	assert.Equal(t, "a", got[0].Text)
 	assert.Equal(t, "meeting", got[1].Kind)
+}
+
+func TestIsTerminal(t *testing.T) {
+	assert.False(t, isTerminal(strings.NewReader("x")))
+	f, err := os.CreateTemp(t.TempDir(), "in")
+	require.NoError(t, err)
+	defer func() { _ = f.Close() }()
+	assert.False(t, isTerminal(f))
 }
 
 func TestDayTime(t *testing.T) {

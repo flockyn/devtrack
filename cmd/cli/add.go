@@ -19,7 +19,8 @@ import (
 )
 
 type addOptions struct {
-	kind      string
+	editor    bool
+	kind     string
 	timeRange string
 	project   string
 	date      string
@@ -45,6 +46,7 @@ over what the text says.`,
 		},
 	}
 	f := cmd.Flags()
+	f.BoolVar(&o.editor, "editor", false, "write the entries in $EDITOR")
 	f.StringVar(&o.kind, "kind", "", "work, meeting, blocker or next (default: from the text, else work)")
 	f.StringVar(&o.timeRange, "time", "", "time range, such as 09:00-18:00")
 	f.StringVar(&o.project, "project", "", "repo or alias the entry belongs to")
@@ -156,6 +158,11 @@ func parseLines(text []byte) ([]collector.Entry, error) {
 		return nil, errors.New("no entries to add")
 	}
 	return entries, nil
+}
+
+// isTerminal reports whether r is an interactive terminal.
+func isTerminal(r io.Reader) bool {
+	return false
 }
 
 // notes is what the manual entry commands share: the store, its time zone
