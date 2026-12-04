@@ -37,6 +37,7 @@ func runSh(t *testing.T, r *fixtures.Release, env ...string) (dir, out string, e
 }
 
 func TestInstallShInstallsLatestRelease(t *testing.T) {
+	t.Parallel()
 	r := fixtures.NewRelease(t)
 	r.Publish(t, "latest", runtime.GOOS, runtime.GOARCH, "#!/bin/sh\necho devtrack latest\n")
 
@@ -52,8 +53,10 @@ func TestInstallShInstallsLatestRelease(t *testing.T) {
 }
 
 func TestInstallShInstallsPinnedVersion(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"v1.2.3", "1.2.3"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 			r.Publish(t, "latest", runtime.GOOS, runtime.GOARCH, "latest")
 			r.Publish(t, "v1.2.3", runtime.GOOS, runtime.GOARCH, "pinned")
@@ -72,6 +75,7 @@ func uname(system, machine string) string {
 }
 
 func TestInstallShPicksArchiveForOSAndArch(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ system, machine, goos, goarch string }{
 		{"Linux", "x86_64", "linux", "amd64"},
 		{"Linux", "aarch64", "linux", "arm64"},
@@ -80,6 +84,7 @@ func TestInstallShPicksArchiveForOSAndArch(t *testing.T) {
 		{"Darwin", "arm64", "darwin", "arm64"},
 	} {
 		t.Run(tc.system+"_"+tc.machine, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 			r.Publish(t, "latest", tc.goos, tc.goarch, "#!/bin/sh\n")
 
@@ -93,12 +98,14 @@ func TestInstallShPicksArchiveForOSAndArch(t *testing.T) {
 }
 
 func TestInstallShAbortsOnBadChecksum(t *testing.T) {
+	t.Parallel()
 	asset := "devtrack_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
 	for name, tc := range map[string]struct{ checksums, want string }{
 		"wrong":    {strings.Repeat("0", 64) + "  " + asset + "\n", "checksum mismatch"},
 		"unlisted": {strings.Repeat("0", 64) + "  devtrack_other.tar.gz\n", "not listed in checksums.txt"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 			r.Publish(t, "latest", runtime.GOOS, runtime.GOARCH, "#!/bin/sh\n")
 			r.SetChecksums("latest", tc.checksums)
@@ -113,6 +120,7 @@ func TestInstallShAbortsOnBadChecksum(t *testing.T) {
 }
 
 func TestInstallShUsesSudoOnlyWhenNeeded(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root can write anywhere")
 	}
@@ -147,12 +155,14 @@ func TestInstallShUsesSudoOnlyWhenNeeded(t *testing.T) {
 }
 
 func TestInstallShRejectsUnsupportedSystems(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ system, machine, want string }{
 		{"Linux", "i686", "unsupported architecture: i686"},
 		{"FreeBSD", "x86_64", "unsupported OS: freebsd"},
 		{"MINGW64_NT-10.0", "x86_64", "install.ps1"},
 	} {
 		t.Run(tc.system+"_"+tc.machine, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 
 			dir, out, err := runSh(t, r, fixtures.FakeBin(t, map[string]string{"uname": uname(tc.system, tc.machine)}))

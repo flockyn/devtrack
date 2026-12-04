@@ -57,11 +57,9 @@ function Install-DevTrack {
     }
 
     # Adds the folder to the user PATH unless it is already on PATH.
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $onPath = (@($userPath -split ';') + @($env:Path -split [IO.Path]::PathSeparator)) -contains $binDir
-    if (-not $onPath) {
-        $newPath = (@($userPath -split ';') + $binDir | Where-Object { $_ }) -join ';'
-        [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
+    $userDirs = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ })
+    if (($userDirs + @($env:Path -split [IO.Path]::PathSeparator)) -notcontains $binDir) {
+        [Environment]::SetEnvironmentVariable('Path', (($userDirs + $binDir) -join ';'), 'User')
         $env:Path = "$env:Path;$binDir"
         Write-Host "Added $binDir to your PATH; restart your terminal to use it." -ForegroundColor Yellow
     }

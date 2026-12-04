@@ -50,6 +50,7 @@ func runPs1(t *testing.T, r *fixtures.Release, env ...string) (dir, out string, 
 }
 
 func TestInstallPs1InstallsLatestRelease(t *testing.T) {
+	t.Parallel()
 	r := fixtures.NewRelease(t)
 	r.Publish(t, "latest", "windows", "amd64", "latest")
 
@@ -61,8 +62,10 @@ func TestInstallPs1InstallsLatestRelease(t *testing.T) {
 }
 
 func TestInstallPs1InstallsPinnedVersion(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"v1.2.3", "1.2.3"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 			r.Publish(t, "latest", "windows", "amd64", "latest")
 			r.Publish(t, "v1.2.3", "windows", "amd64", "pinned")
@@ -76,12 +79,14 @@ func TestInstallPs1InstallsPinnedVersion(t *testing.T) {
 }
 
 func TestInstallPs1PicksArchiveForCPU(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ arch, wow64, goarch string }{
 		{"AMD64", "", "amd64"},
 		{"ARM64", "", "arm64"},
 		{"x86", "AMD64", "amd64"},
 	} {
 		t.Run(tc.arch+"_"+tc.wow64, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 			r.Publish(t, "latest", "windows", tc.goarch, tc.goarch)
 
@@ -95,12 +100,14 @@ func TestInstallPs1PicksArchiveForCPU(t *testing.T) {
 }
 
 func TestInstallPs1AbortsOnBadChecksum(t *testing.T) {
+	t.Parallel()
 	asset := "devtrack_windows_amd64.zip"
 	for name, tc := range map[string]struct{ checksums, want string }{
 		"wrong":    {strings.Repeat("0", 64) + "  " + asset + "\n", "checksum mismatch"},
 		"unlisted": {strings.Repeat("0", 64) + "  devtrack_other.zip\n", "not listed in checksums.txt"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 			r.Publish(t, "latest", "windows", "amd64", "tampered")
 			r.SetChecksums("latest", tc.checksums)
@@ -115,6 +122,7 @@ func TestInstallPs1AbortsOnBadChecksum(t *testing.T) {
 }
 
 func TestInstallPs1WarnsWhenGitIsMissing(t *testing.T) {
+	t.Parallel()
 	git, err := exec.LookPath("git")
 	require.NoError(t, err)
 	for name, tc := range map[string]struct {
@@ -125,6 +133,7 @@ func TestInstallPs1WarnsWhenGitIsMissing(t *testing.T) {
 		"present": {filepath.Dir(git), false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			r := fixtures.NewRelease(t)
 			r.Publish(t, "latest", "windows", "amd64", "latest")
 			dir := filepath.Join(t.TempDir(), "bin")
@@ -143,6 +152,7 @@ func TestInstallPs1WarnsWhenGitIsMissing(t *testing.T) {
 }
 
 func TestInstallPs1RejectsUnsupportedCPU(t *testing.T) {
+	t.Parallel()
 	r := fixtures.NewRelease(t)
 
 	dir, out, err := runPs1(t, r, "PROCESSOR_ARCHITECTURE=x86")
