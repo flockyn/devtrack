@@ -71,6 +71,7 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 	return out, nil
 }
 
+// mergeRequest holds the fields read from a GitLab merge request.
 type mergeRequest struct {
 	IID          int    `json:"iid"`
 	Title        string `json:"title"`
