@@ -1,0 +1,79 @@
+package logrepo
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/store"
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+var jakarta = time.FixedZone("WIB", 7*60*60)
+
+func at(day, hour int) time.Time {
+	return time.Date(2026, 12, day, hour, 0, 0, 0, jakarta)
+}
+
+func note(text string, t time.Time) event.Event {
+	return event.Event{Type: event.Note, Time: t, Kind: "work", Text: text}.Sealed()
+}
+
+// machine is one workstation: a store, a state dir and a log repo clone path.
+type machine struct {
+	store *store.Store
+	repo  *Repo
+}
+
+// newRemote returns the path of a new bare repository.
+func newRemote(t *testing.T) string {
+	t.Helper()
+	fixtures.IsolateGit(t)
+	remote := filepath.Join(t.TempDir(), "log.git")
+	fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
+	return remote
+}
+
+func newMachine(t *testing.T, remote string) machine {
+	t.Helper()
+	dir := t.TempDir()
+	paths := platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}
+	s := store.New(paths, jakarta)
+	cfg := config.LogRepo{Path: filepath.Join(dir, "log"), Remote: remote}
+	return machine{store: s, repo: New(cfg, s, paths.State)}
+}
+
+// remoteFile returns the content of path on the remote's default branch.
+func remoteFile(t *testing.T, remote, path string) string {
+	t.Helper()
+	return fixtures.Git(t, remote, "show", "HEAD:"+path)
+}
+
+func lineIDs(t *testing.T, content string) []string {
+	t.Helper()
+	evs, err := store.Decode(strings.NewReader(content))
+	require.NoError(t, err)
+	out := make([]string, len(evs))
+	for i, e := range evs {
+		out[i] = e.ID
+	}
+	return out
+}
+
+func TestSyncClonesAndPushesTheDay(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	a, b := note("a", at(1, 9)), note("b", at(1, 10))
+	require.NoError(t, m.store.Append(t.Context(), a, b))
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Equal(t, []string{a.ID, b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
+}

@@ -186,12 +186,12 @@ func readFile(path string) ([]event.Event, error) {
 		return nil, fmt.Errorf("open day file: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	return decode(f)
+	return Decode(f)
 }
 
-// decode parses JSONL from r, skipping blank, malformed and invalid lines.
+// Decode parses JSONL from r, skipping blank, malformed and invalid lines.
 // It accepts LF and CRLF line endings.
-func decode(r io.Reader) ([]event.Event, error) {
+func Decode(r io.Reader) ([]event.Event, error) {
 	br := bufio.NewReader(r)
 	var evs []event.Event
 	for {

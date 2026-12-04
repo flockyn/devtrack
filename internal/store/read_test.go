@@ -203,14 +203,14 @@ func TestDecodeSkipsBadLines(t *testing.T) {
 	in := string(encodeLines(t, []event.Event{good})) +
 		"\n   \nnot json\n" + `{"v":1,"id":"x","type":"deploy","time":"2026-12-01T09:00:00Z"}` + "\n" +
 		strings.TrimSuffix(string(encodeLines(t, []event.Event{good})), "\n")
-	got, err := decode(strings.NewReader(in))
+	got, err := Decode(strings.NewReader(in))
 	require.NoError(t, err)
 	assert.Equal(t, []string{good.ID, good.ID}, ids(got))
 }
 
 func TestDecodeReadError(t *testing.T) {
 	boom := errors.New("boom")
-	_, err := decode(iotest.ErrReader(boom))
+	_, err := Decode(iotest.ErrReader(boom))
 	require.ErrorIs(t, err, boom)
 }
 
