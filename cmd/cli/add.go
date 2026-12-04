@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"bufio"
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -25,12 +28,15 @@ type addOptions struct {
 func newAddCmd() *cobra.Command {
 	o := &addOptions{}
 	cmd := &cobra.Command{
-		Use:   `add "<text>"`,
+		Use:   `add ["<text>"]`,
 		Short: "Add a manual entry: work, a meeting, a blocker or a next step",
 		Long: `Add a manual entry for work Git can't see.
 
+With text, adds one entry. Without, reads one entry per line from stdin.
+
 A line may start with @ (meeting), ! (blocker) or > (next step), and end with
-HH:MM-HH:MM (time range) and #project. The flags win over what the text says.`,
+HH:MM-HH:MM (time range) and #project. The flags apply to every entry and win
+over what the text says.`,
 		Example: `  devtrack add "Support QA with the release"
   devtrack add "@ Sprint planning 10:00-11:00 #shop"
   devtrack add "Waiting for VPN access" --kind blocker --date 2026-12-01`,
@@ -58,7 +64,7 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 	if err != nil {
 		return err
 	}
-	entries, err := readEntries(args)
+	entries, err := readEntries(cmd, args)
 	if err != nil {
 		return err
 	}
@@ -108,21 +114,48 @@ func (o *addOptions) apply(e collector.Entry) collector.Entry {
 	return e
 }
 
-// readEntries parses the entry from args.
-func readEntries(args []string) ([]collector.Entry, error) {
-	if len(args) == 0 {
-		return nil, errors.New("give the text of the entry")
+// readEntries parses the entries from args or stdin.
+func readEntries(cmd *cobra.Command, args []string) ([]collector.Entry, error) {
+	if len(args) > 0 {
+		e, err := collector.ParseEntry(strings.Join(args, " "))
+		if err != nil {
+			return nil, err
+		}
+		return []collector.Entry{e}, nil
 	}
-	e, err := collector.ParseEntry(strings.Join(args, " "))
+	text, err := io.ReadAll(cmd.InOrStdin())
 	if err != nil {
 		return nil, err
 	}
-	return []collector.Entry{e}, nil
+	return parseLines(text)
 }
 
-// parseLines parses each line of text.
+// parseLines parses each line of text that is not empty or a # comment,
+// naming the line of every error. It fails when there is no entry.
 func parseLines(text []byte) ([]collector.Entry, error) {
-	return nil, nil
+	text = bytes.TrimPrefix(text, []byte("\xef\xbb\xbf"))
+	var entries []collector.Entry
+	var errs []error
+	sc := bufio.NewScanner(bytes.NewReader(text))
+	for no := 1; sc.Scan(); no++ {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		e, err := collector.ParseEntry(line)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("line %d: %w", no, err))
+			continue
+		}
+		entries = append(entries, e)
+	}
+	if err := errors.Join(append(errs, sc.Err())...); err != nil {
+		return nil, err
+	}
+	if len(entries) == 0 {
+		return nil, errors.New("no entries to add")
+	}
+	return entries, nil
 }
 
 // notes is what the manual entry commands share: the store, its time zone
