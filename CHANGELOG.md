@@ -1,6 +1,12 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.1.0-rc.1...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.1.0-rc.2...0.x)
+
+## [v0.1.0-rc.2](https://github.com/flockyn/devtrack/compare/v0.1.0-rc.1...v0.1.0-rc.2) - 2026-12-04
+
+* [0.x] Keep checkouts of one commit on different branches apart by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/62
+* [0.x] Skip commits and checkouts made while rebasing by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/63
+* [0.x] Run the tests on Linux only until 1.0 by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/65
 
 ## [v0.1.0-rc.1](https://github.com/flockyn/devtrack/releases/tag/v0.1.0-rc.1) - 2026-12-04
 
