@@ -43,6 +43,22 @@ jobs:
           version: v2.15.0
           install-mode: goinstall
 
+  # The install scripts served from docs/; their behaviour is tested by go test above.
+  scripts:
+    name: Install scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ShellCheck
+        run: shellcheck docs/install.sh
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable PSScriptAnalyzer)) { Install-Module PSScriptAnalyzer -Force -Scope CurrentUser }
+          $findings = Invoke-ScriptAnalyzer -Path docs/install.ps1
+          $findings | Format-List
+          if ($findings) { exit 1 }
+
   # The title becomes the squashed commit and the line in the release notes: "[0.x] Fix …".
   pr-title:
     name: PR title
