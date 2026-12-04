@@ -46,13 +46,23 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 			return err
 		}
 	}
-	if _, err := r.git(ctx, "add", "--", "events"); err != nil {
-		return err
-	}
-	if _, err := r.git(ctx, "commit", "-q", "-m", "Add events through "+through.Format(time.DateOnly)); err != nil {
+	if err := r.commit(ctx, "Add events through "+through.Format(time.DateOnly)); err != nil {
 		return err
 	}
 	return r.push(ctx)
+}
+
+// commit commits the changed day files with message, if any changed.
+func (r *Repo) commit(ctx context.Context, message string) error {
+	changed, err := r.git(ctx, "status", "--porcelain", "--", "events")
+	if err != nil || changed == "" {
+		return err
+	}
+	if _, err := r.git(ctx, "add", "--", "events"); err != nil {
+		return err
+	}
+	_, err = r.git(ctx, "commit", "-q", "-m", message)
+	return err
 }
 
 // pushAttempts is how many times push tries before giving up.

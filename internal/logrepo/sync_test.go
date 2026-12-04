@@ -121,3 +121,15 @@ func TestSyncRebasesOverTheSameDayFromAnotherMachine(t *testing.T) {
 
 	assert.ElementsMatch(t, []string{a.ID, b.ID, c.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
 }
+
+func TestSyncTwicePushesNothingTheSecondTime(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	head := fixtures.Git(t, remote, "rev-parse", "HEAD")
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
+}
