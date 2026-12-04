@@ -158,5 +158,8 @@ func FindConfigFile(dir string) (path string, found bool, err error) {
 
 // RemoveData deletes the data directory and everything in it.
 func (p Paths) RemoveData() error {
+	if err := os.RemoveAll(p.Data); err != nil {
+		return fmt.Errorf("remove data: %w", err)
+	}
 	return nil
 }
