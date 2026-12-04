@@ -165,6 +165,47 @@ func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
 	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{sha, sha, "1"}}), "other identity")
 }
 
+func TestCapturePostMerge(t *testing.T) {
+	root, repo := newRepo(t)
+	git(t, repo, "switch", "-q", "-c", "feature")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Feature work")
+	git(t, repo, "switch", "-q", "main")
+	git(t, repo, "merge", "-q", "--no-ff", "-m", "Merge branch 'feature'", "feature")
+	sha := git(t, repo, "rev-parse", "HEAD")
+
+	evs := capture(t, newCapturer(root), repo, Hook{Name: "post-merge", Args: []string{"0"}})
+	require.Len(t, evs, 1)
+	e := evs[0]
+	assert.Equal(t, event.Merge, e.Type)
+	assert.Equal(t, sha, e.SHA)
+	assert.Equal(t, "main", e.Branch)
+	assert.Equal(t, "Merge branch 'feature'", e.Subject)
+	assert.Equal(t, identity, e.Author)
+	assert.Equal(t, "2026-12-01T10:00:00+07:00", e.Time.Format(time.RFC3339))
+}
+
+func TestCapturePostRewrite(t *testing.T) {
+	root, repo := newRepo(t)
+	old := git(t, repo, "rev-parse", "HEAD")
+	git(t, repo, "commit", "-q", "--amend", "--allow-empty", "-m", "Amended")
+	sha := git(t, repo, "rev-parse", "HEAD")
+	c := newCapturer(root)
+
+	evs := capture(t, c, repo, Hook{Name: "post-rewrite", Args: []string{"amend"}, Stdin: strings.NewReader(old + " " + sha + "\n")})
+	require.Len(t, evs, 1)
+	e := evs[0]
+	assert.Equal(t, event.Rewrite, e.Type)
+	assert.Equal(t, sha, e.SHA)
+	assert.Equal(t, "main", e.Branch)
+	assert.Equal(t, "Amended", e.Subject)
+	assert.Equal(t, "amend", e.Text)
+	assert.Equal(t, identity, e.Author)
+
+	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-rewrite"}), "no command")
+	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
+	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-rewrite", Args: []string{"rebase"}}), "other identity")
+}
+
 func TestStripCredentials(t *testing.T) {
 	tests := map[string]string{
 		"https://user:token@example.com/team/app.git": "https://example.com/team/app.git",
