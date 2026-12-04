@@ -63,6 +63,7 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 	}
 	for i, e := range evs {
 		e.Repo, e.Remote = repo, remote
+		e.Subject, e.Branch, e.Ref = c.Redact.Redact(e.Subject), c.Redact.Redact(e.Branch), c.Redact.Redact(e.Ref)
 		evs[i] = e.Sealed()
 	}
 	return evs, nil
