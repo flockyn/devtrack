@@ -174,12 +174,24 @@ func (r *Repo) push(ctx context.Context) error {
 	}
 }
 
-// clone clones the remote into the repo path unless a repository is there.
+// clone clones the remote into the repo path unless a repository is there,
+// in which case its origin must be the configured remote.
 func (r *Repo) clone(ctx context.Context) error {
 	if _, err := os.Stat(filepath.Join(r.dir, ".git")); err == nil {
+		origin, err := r.git(ctx, "remote", "get-url", "origin")
+		if err != nil {
+			return err
+		}
+		if want := strings.TrimSpace(r.cfg.Remote); strings.TrimSpace(origin) != want {
+			return fmt.Errorf("log repo %s has origin %s, not log_repo.remote %s", r.dir, origin, want)
+		}
 		return nil
 	}
-	_, err := gitx.Run(ctx, nil, "clone", "-q", r.cfg.Remote, r.dir)
+	if _, err := gitx.Run(ctx, nil, "clone", "-q", r.cfg.Remote, r.dir); err != nil {
+		return err
+	}
+	// Git may rewrite a local remote's path; keep it as configured.
+	_, err := r.git(ctx, "remote", "set-url", "origin", strings.TrimSpace(r.cfg.Remote))
 	return err
 }
 
