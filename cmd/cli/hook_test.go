@@ -80,7 +80,7 @@ func TestHookNeverFailsAndLogsErrors(t *testing.T) {
 		"not a repository": func(t *testing.T) []string {
 			useHookRepo(t)
 			require.NoError(t, os.RemoveAll(".git"))
-			return []string{"hook", "pre-push", "origin", "https://example.com/app.git"}
+			return []string{"hook", "post-commit"}
 		},
 		"invalid config": func(t *testing.T) []string {
 			writeConfig(t, useHome(t), "version = 1\ntimezone = \"Nowhere/Land\"\n")
@@ -94,7 +94,7 @@ func TestHookNeverFailsAndLogsErrors(t *testing.T) {
 	for name, setup := range tests {
 		t.Run(name, func(t *testing.T) {
 			args := setup(t)
-			out, err := runInput(t, "refs/heads/main 1234 refs/heads/main 0000\n", args...)
+			out, err := runInput(t, "", args...)
 			require.NoError(t, err)
 			assert.Empty(t, out)
 			assert.NotEmpty(t, hookLog(t))
