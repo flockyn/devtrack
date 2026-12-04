@@ -3,6 +3,7 @@ package schtasks
 import (
 	"context"
 	"encoding/binary"
+	"encoding/csv"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,13 +52,25 @@ func utf16LE(b []byte) []byte {
 	return out
 }
 
-// Installed reports whether the task exists.
+// Installed reports whether the task exists. It looks for the task's name in
+// the CSV task list, whose first column does not depend on the display language.
 func (t Task) Installed(ctx context.Context) (bool, error) {
-	err := t.schtasks(ctx, "/Query", "/TN", name)
-	if notFound(err) {
-		return false, nil
+	out, err := t.Run.Run(ctx, scheduler.Command{Name: "schtasks", Args: []string{"/Query", "/FO", "CSV", "/NH"}})
+	if err != nil {
+		return false, err
 	}
-	return err == nil, err
+	r := csv.NewReader(strings.NewReader(out))
+	r.FieldsPerRecord, r.LazyQuotes = -1, true
+	rows, err := r.ReadAll()
+	if err != nil {
+		return false, fmt.Errorf("read the schtasks task list: %w", err)
+	}
+	for _, row := range rows {
+		if row[0] == `\`+name {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (t Task) schtasks(ctx context.Context, args ...string) error {

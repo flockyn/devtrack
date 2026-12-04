@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	query       = schtasks("/Query", "/TN", "devtrack-daily")
+	list        = schtasks("/Query", "/FO", "CSV", "/NH")
 	remove      = schtasks("/Delete", "/TN", "devtrack-daily", "/F")
 	errNotFound = errors.New("schtasks /Query /TN devtrack-daily: exit status 1: ERROR: The system cannot find the file specified")
 )
@@ -75,15 +75,18 @@ func TestInstallFailsWhenSchtasksFails(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(task.Dir, "devtrack-daily.xml"))
 }
 
-func TestInstalledQueriesTheTask(t *testing.T) {
+func TestInstalledListsTheTasks(t *testing.T) {
 	for name, tt := range map[string]struct {
-		err  error
-		want bool
-	}{"found": {nil, true}, "not found": {errNotFound, false}} {
+		listing string
+		want    bool
+	}{
+		"listed":     {"\"\\Microsoft\\Office\\Update\",\"N/A\",\"Ready\"\r\n\"\\devtrack-daily\",\"07.12.2026 17:00:00\",\"Bereit\"\r\n", true},
+		"not listed": {"\"\\devtrack-daily-old\",\"N/D\",\"Pronto\"\r\n\"\\Planificador\\devtrack-daily\",\"N/D\",\"Listo\"\r\n\"Nom\",\"devtrack-daily\",\"Prêt\"\r\n", false},
+		"empty":      {"", false},
+	} {
 		t.Run(name, func(t *testing.T) {
 			task, run := newTask(t)
-			run.EXPECT().Run(mock.Anything, query).Return("", tt.err).Once()
-
+			run.EXPECT().Run(mock.Anything, list).Return(tt.listing, nil).Once()
 			installed, err := task.Installed(context.Background())
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, installed)
@@ -91,10 +94,9 @@ func TestInstalledQueriesTheTask(t *testing.T) {
 	}
 }
 
-func TestInstalledFailsWhenSchtasksFails(t *testing.T) {
+func TestInstalledFailsWhenTheListingFails(t *testing.T) {
 	task, run := newTask(t)
-	run.EXPECT().Run(mock.Anything, query).Return("", assert.AnError).Once()
-
+	run.EXPECT().Run(mock.Anything, list).Return("", assert.AnError).Once()
 	_, err := task.Installed(context.Background())
 	assert.ErrorIs(t, err, assert.AnError)
 }
