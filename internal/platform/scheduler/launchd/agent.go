@@ -77,3 +77,17 @@ func (a Agent) Installed(context.Context) (bool, error) {
 	}
 	return true, nil
 }
+
+// Remove unloads the agent and deletes its plist; it does nothing when there is none.
+func (a Agent) Remove(ctx context.Context) error {
+	if installed, err := a.Installed(ctx); err != nil || !installed {
+		return err
+	}
+	if err := a.unload(ctx); err != nil {
+		return err
+	}
+	if err := os.Remove(a.path()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove %s: %w", a.path(), err)
+	}
+	return nil
+}

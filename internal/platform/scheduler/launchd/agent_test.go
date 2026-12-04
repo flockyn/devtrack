@@ -119,3 +119,30 @@ func TestInstalledReportsThePlist(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, installed)
 }
+
+func TestRemoveUnloadsTheAgentAndDeletesThePlist(t *testing.T) {
+	for name, err := range map[string]error{"loaded": nil, "not loaded": notLoaded} {
+		t.Run(name, func(t *testing.T) {
+			a, run := newAgent(t)
+			expect(run, call{bootout, notLoaded}, call{bootstrap(a), nil}, call{bootout, err})
+			require.NoError(t, a.Install(context.Background(), weekdays()))
+
+			require.NoError(t, a.Remove(context.Background()))
+			assert.NoFileExists(t, filepath.Join(a.Dir, plistName))
+		})
+	}
+}
+
+func TestRemoveKeepsThePlistWhenBootoutFails(t *testing.T) {
+	a, run := newAgent(t)
+	expect(run, call{bootout, notLoaded}, call{bootstrap(a), nil}, call{bootout, assert.AnError})
+	require.NoError(t, a.Install(context.Background(), weekdays()))
+
+	assert.ErrorIs(t, a.Remove(context.Background()), assert.AnError)
+	assert.FileExists(t, filepath.Join(a.Dir, plistName))
+}
+
+func TestRemoveDoesNothingWhenNotInstalled(t *testing.T) {
+	a, _ := newAgent(t)
+	assert.NoError(t, a.Remove(context.Background()))
+}
