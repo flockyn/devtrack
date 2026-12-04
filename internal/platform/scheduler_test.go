@@ -14,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/cron"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/launchd"
+	"github.com/flockyn/devtrack/internal/platform/scheduler/schtasks"
 	"github.com/flockyn/devtrack/internal/platform/scheduler/systemd"
 	mocks "github.com/flockyn/devtrack/test/mocks/scheduler"
 )
@@ -95,7 +96,16 @@ func TestSchedulerLaunchAgentNeedsAHome(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNoHome)
 }
 
-func TestSchedulerUnsupportedOnWindows(t *testing.T) {
-	_, err := NewScheduler(context.Background(), fakeEnv("windows", "/home/you", nil), mocks.NewMockRunner(t))
-	assert.ErrorIs(t, err, scheduler.ErrUnsupported)
+func TestSchedulerUsesAScheduledTaskOnWindows(t *testing.T) {
+	home := filepath.Join("Users", "you")
+	run := mocks.NewMockRunner(t)
+
+	s, err := NewScheduler(context.Background(), fakeEnv("windows", home, nil), run)
+	require.NoError(t, err)
+	assert.Equal(t, schtasks.Task{Dir: filepath.Join(home, "AppData", "Local", AppName, "state"), Run: run}, s)
+}
+
+func TestSchedulerScheduledTaskNeedsAHome(t *testing.T) {
+	_, err := NewScheduler(context.Background(), fakeEnv("windows", "", nil), mocks.NewMockRunner(t))
+	assert.ErrorIs(t, err, ErrNoHome)
 }
