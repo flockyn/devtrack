@@ -170,3 +170,13 @@ func TestFindConfigFileStatError(t *testing.T) {
 		assert.Equal(t, filepath.Join(notDir, "config"), path)
 	}
 }
+
+func TestRemoveData(t *testing.T) {
+	p := Paths{Data: filepath.Join(t.TempDir(), "data")}
+	require.NoError(t, os.MkdirAll(filepath.Join(p.Data, "events"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(p.Data, "events", "day.jsonl"), []byte("{}\n"), 0o600))
+
+	require.NoError(t, p.RemoveData())
+	assert.NoDirExists(t, p.Data)
+	assert.NoError(t, p.RemoveData(), "removing again is a no-op")
+}

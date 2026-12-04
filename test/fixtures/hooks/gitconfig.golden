@@ -1,0 +1,9 @@
+[user]
+	name = You
+# devtrack:begin
+# Written by "devtrack install"; "devtrack uninstall" removes it.
+[includeIf "gitdir:/home/you/src/"]
+	path = "/home/you/.local/state/devtrack/git/config"
+[includeIf "gitdir/i:C:/Users/you/My \"Repos\"/"]
+	path = "/home/you/.local/state/devtrack/git/config"
+# devtrack:end

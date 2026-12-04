@@ -1,0 +1,51 @@
+#!/bin/sh
+# Written by "devtrack install"; "devtrack uninstall" removes it.
+# Runs the hook Git would run without DevTrack and keeps its exit code.
+hook={{.Name}}
+previous={{.Previous}}
+if [ -n "$previous" ]; then
+	dir=$previous
+elif [ -z "$GIT_DIR" ] && [ -d .git ]; then
+	dir=.git/hooks
+else
+	dir=$(git rev-parse --git-common-dir 2>/dev/null)/hooks
+fi
+{{- if not .Record}}
+if [ -x "$dir/$hook" ]; then
+	exec "$dir/$hook" "$@"
+fi
+{{- if eq .Name "push-to-checkout"}}
+# Without a hook of its own, do what Git does when no push-to-checkout hook exists.
+base=HEAD
+git rev-parse -q --verify HEAD >/dev/null || base=$(git hash-object -t tree /dev/null)
+git update-index -q --ignore-submodules --refresh &&
+	git diff-files --quiet --ignore-submodules -- &&
+	git diff-index --quiet --cached --ignore-submodules "$base" -- &&
+	git read-tree -u -m "$1"
+exit
+{{- else}}
+exit 0
+{{- end}}
+{{- else}}
+devtrack={{.Binary}}
+status=0
+{{- if .Stdin}}
+input=$(cat; echo .)
+input=${input%.}
+if [ -x "$dir/$hook" ]; then
+	printf '%s' "$input" | "$dir/$hook" "$@"
+	status=$?
+fi
+{{- if eq .Name "pre-push"}}
+[ "$status" -eq 0 ] || exit "$status"
+{{- end}}
+printf '%s' "$input" | "$devtrack" hook "$hook" "$@" >/dev/null 2>&1
+{{- else}}
+if [ -x "$dir/$hook" ]; then
+	"$dir/$hook" "$@"
+	status=$?
+fi
+"$devtrack" hook "$hook" "$@" </dev/null >/dev/null 2>&1
+{{- end}}
+exit "$status"
+{{- end}}

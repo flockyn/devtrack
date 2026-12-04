@@ -12,6 +12,9 @@
 // Event store samples live under events/: hand-written day files and the
 // folded result expected from reading them.
 //
+// Hook shim and global Git config goldens live under hooks/; rewrite them with
+// "go test ./internal/hooks -update".
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -28,7 +31,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events
+//go:embed report config events hooks
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -91,6 +94,53 @@ func AssertConfig(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Config(t, path)), string(got))
+}
+
+// Hooks returns the hooks fixture at path, relative to hooks/, such as
+// "post-commit.golden.sh".
+func Hooks(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("hooks/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// AssertHooks compares got with the hooks golden at path, relative to
+// hooks/. With -update it writes got to the golden's source file instead.
+func AssertHooks(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if *update {
+		writeSource(t, "hooks/"+path, got)
+		return
+	}
+	assert.Equal(t, string(Hooks(t, path)), string(got))
+}
+
+// IsolateGit points Git's global config at a file in a new temp home, turns
+// off the system config, sets a commit identity, and returns the global
+// config's path. The file is not created.
+func IsolateGit(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	global := filepath.Join(home, ".gitconfig")
+	for key, value := range map[string]string{
+		"HOME":                home,
+		"USERPROFILE":         home,
+		"XDG_CONFIG_HOME":     filepath.Join(home, ".config"),
+		"GIT_CONFIG_GLOBAL":   global,
+		"GIT_CONFIG_NOSYSTEM": "1",
+		"GIT_AUTHOR_NAME":     "Test",
+		"GIT_AUTHOR_EMAIL":    "test@example.com",
+		"GIT_COMMITTER_NAME":  "Test",
+		"GIT_COMMITTER_EMAIL": "test@example.com",
+	} {
+		t.Setenv(key, value)
+	}
+	for _, key := range []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"} {
+		t.Setenv(key, "")
+		require.NoError(t, os.Unsetenv(key))
+	}
+	return global
 }
 
 // writeSource writes b to the fixture's file in the source tree, found
