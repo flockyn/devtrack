@@ -7,6 +7,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/store"
 )
@@ -39,8 +40,9 @@ var stages = []stage{
 	{"push", (*Daily).push, false},
 }
 
-// Run runs the stages in order, logging each with its duration. It returns
-// an error wrapping ErrPartial when only optional stages failed.
+// Run runs the stages in order, logging each with its duration, and stops
+// after the push in remote mode. It returns an error wrapping ErrPartial when
+// only optional stages failed.
 func (d *Daily) Run(ctx context.Context) error {
 	var partial error
 	for _, s := range stages {
@@ -56,6 +58,9 @@ func (d *Daily) Run(ctx context.Context) error {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
 		partial = fmt.Errorf("%w: %s: %w", ErrPartial, s.name, err)
+	}
+	if d.Mode == config.ModeRemote {
+		d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
 	}
 	return partial
 }

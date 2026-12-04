@@ -120,3 +120,14 @@ func failingHost(t *testing.T) host.Host {
 	h.EXPECT().Changes(mock.Anything, mock.Anything, mock.Anything).Return(nil, errors.New("401 Unauthorized"))
 	return h
 }
+
+func TestDailyInRemoteModeStopsAfterThePush(t *testing.T) {
+	d, log, pushed := newDaily(t)
+	d.Mode = config.ModeRemote
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Len(t, *pushed, 1)
+	assert.Regexp(t, `push: done in \S+\n`+
+		`remote: calling the webhook is not supported yet; stopping after the push\n$`, log.String())
+}
