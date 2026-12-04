@@ -121,7 +121,7 @@ func AssertHooks(t *testing.T, path string, got []byte) {
 // IsolateGit points Git's global config at a file in a new temp home, turns
 // off the system config, sets a commit identity, and returns the global
 // config's path. The file is not created.
-func IsolateGit(t *testing.T) string {
+func IsolateGit(t testing.TB) string {
 	t.Helper()
 	home := t.TempDir()
 	global := filepath.Join(home, ".gitconfig")
@@ -146,7 +146,7 @@ func IsolateGit(t *testing.T) string {
 }
 
 // Git runs git with args in dir and returns its output without surrounding space.
-func Git(t *testing.T, dir string, args ...string) string {
+func Git(t testing.TB, dir string, args ...string) string {
 	t.Helper()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir

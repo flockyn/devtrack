@@ -14,7 +14,7 @@ import (
 
 // useHome points the default config directory at a fresh temporary
 // DEVTRACK_HOME and returns the config file path in it.
-func useHome(t *testing.T) string {
+func useHome(t testing.TB) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("DEVTRACK_HOME", home)

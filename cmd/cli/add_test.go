@@ -66,7 +66,7 @@ func mustLoad(name string) *time.Location {
 
 // useNotes points DEVTRACK_HOME at a temporary directory with a config in
 // Asia/Jakarta plus extra, and returns a store reading the same files.
-func useNotes(t *testing.T, extra string) *store.Store {
+func useNotes(t testing.TB, extra string) *store.Store {
 	t.Helper()
 	path := useHome(t)
 	writeConfig(t, path, "version = 1\ntimezone = \"Asia/Jakarta\"\n"+extra)

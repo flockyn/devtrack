@@ -21,7 +21,7 @@ import (
 // useHookRepo isolates Git, writes a config tracking test@example.com under a
 // new root, creates the repository "app" there with one commit, and changes
 // into it. It returns the store.
-func useHookRepo(t *testing.T) *store.Store {
+func useHookRepo(t testing.TB) *store.Store {
 	t.Helper()
 	fixtures.IsolateGit(t)
 	t.Setenv("GIT_COMMITTER_DATE", "2026-12-01T09:30:00+07:00")
@@ -35,7 +35,7 @@ func useHookRepo(t *testing.T) *store.Store {
 }
 
 // hookLog returns the hook error log in the state dir, or "" when it is missing.
-func hookLog(t *testing.T) string {
+func hookLog(t testing.TB) string {
 	t.Helper()
 	paths, err := platform.DefaultPaths()
 	require.NoError(t, err)
@@ -151,4 +151,16 @@ func TestHookIsHidden(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "\n  install ")
 	assert.NotContains(t, out, "\n  hook ")
+}
+
+func BenchmarkHookPostCommit(b *testing.B) {
+	useHookRepo(b)
+	for b.Loop() {
+		if _, err := run(b, "dev", "hook", "post-commit"); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if log := hookLog(b); log != "" {
+		b.Fatal(log)
+	}
 }
