@@ -64,7 +64,11 @@ func recordHook(cmd *cobra.Command, paths platform.Paths, args []string) error {
 	if len(args) == 0 {
 		return errors.New("no hook name")
 	}
-	cfg, err := loadHookConfig(cmd)
+	h := collector.Hook{Name: args[0], Args: args[1:], Stdin: cmd.InOrStdin()}
+	if !h.Recorded() {
+		return nil
+	}
+	_, cfg, err := loadConfig(cmd)
 	if err != nil {
 		return err
 	}
@@ -76,23 +80,11 @@ func recordHook(cmd *cobra.Command, paths platform.Paths, args []string) error {
 	if err != nil {
 		return err
 	}
-	evs, err := c.Capture(ctx, dir, collector.Hook{Name: args[0], Args: args[1:], Stdin: cmd.InOrStdin()})
+	evs, err := c.Capture(ctx, dir, h)
 	if err != nil || len(evs) == 0 {
 		return err
 	}
 	return store.New(paths, c.Loc).Append(ctx, evs...)
-}
-
-// loadHookConfig loads the config file, which the hooks cannot do without.
-func loadHookConfig(cmd *cobra.Command) (*config.Config, error) {
-	path, found, err := configPath(cmd)
-	if err != nil {
-		return nil, err
-	}
-	if !found {
-		return nil, fmt.Errorf("no config file at %s", path)
-	}
-	return config.Load(path)
 }
 
 // newCapturer returns the capturer for the scope, redaction and zone in cfg.
@@ -109,7 +101,7 @@ func newCapturer(cfg *config.Config) (collector.Capturer, error) {
 			Exclude:    cfg.Collect.Exclude,
 			Aliases:    cfg.Collect.Aliases,
 			Home:       env.Home,
-			FoldCase:   env.GOOS == "darwin" || env.GOOS == "windows",
+			FoldCase:   env.FoldsCase(),
 		},
 		Loc: loc,
 	}

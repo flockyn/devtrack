@@ -31,7 +31,7 @@ type Capturer struct {
 // Capture returns the events hook h records in the repository at dir, or none
 // when the hook, the repository or the identity is not tracked.
 func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Event, error) {
-	if !recorded(h) {
+	if !h.Recorded() {
 		return nil, nil
 	}
 	repo, ok := c.Scope.Repo(dir)
@@ -118,9 +118,9 @@ func pushedRefs(r io.Reader) ([]pushedRef, error) {
 	return refs, nil
 }
 
-// recorded reports whether h is a hook run worth recording, judged by its
+// Recorded reports whether h is a hook run worth recording, judged by its
 // name and arguments alone.
-func recorded(h Hook) bool {
+func (h Hook) Recorded() bool {
 	switch h.Name {
 	case "post-commit", "post-merge":
 		return true
