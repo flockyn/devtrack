@@ -15,6 +15,9 @@ import (
 // ErrNoRoots is returned by Install when no root is given.
 var ErrNoRoots = errors.New("no roots to install hooks for")
 
+// ErrNotInstalled is returned by ShimBinary when a recorded hook's shim is missing.
+var ErrNotInstalled = errors.New("hooks are not installed")
+
 // Installer adds DevTrack's hooks to the repositories under the roots, and removes them.
 type Installer struct {
 	Dir          string // holds the include file and the shims; removed on uninstall
@@ -88,6 +91,11 @@ func (in Installer) Missing(roots []string) ([]string, error) {
 		}
 	}
 	return missing, nil
+}
+
+// ShimBinary returns the binary the installed shims call, with forward slashes.
+func (in Installer) ShimBinary() (string, error) {
+	return "", nil
 }
 
 // Uninstall removes what Install added: the block in the global config and Dir.

@@ -74,6 +74,28 @@ func TestDoctorChecksIncludeIfForEachRoot(t *testing.T) {
 	assert.Contains(t, out, "[pass] includeIf: every root is included in "+global+"\n")
 }
 
+func TestDoctorChecksTheHooksCallThisBinary(t *testing.T) {
+	root, _ := useRoot(t)
+	in, _, err := newInstaller()
+	require.NoError(t, err)
+	out, _ := run(t, "dev", "doctor")
+	assert.Contains(t, out, "[fail] hooks: none in "+in.HooksDir()+"\n       fix: run \"devtrack install\"\n")
+
+	_, err = run(t, "dev", "install")
+	require.NoError(t, err)
+	binary, err := binaryPath()
+	require.NoError(t, err)
+	out, _ = run(t, "dev", "doctor")
+	assert.Contains(t, out, "[pass] hooks: they call "+filepath.ToSlash(binary)+"\n")
+
+	_, err = in.Install(t.Context(), []string{root}, filepath.Join(root, "old", "devtrack"))
+	require.NoError(t, err)
+	out, _ = run(t, "dev", "doctor")
+	assert.Contains(t, out, "[fail] hooks: they call "+filepath.ToSlash(filepath.Join(root, "old", "devtrack"))+
+		", not "+filepath.ToSlash(binary)+"\n"+
+		"       fix: run \"devtrack install\" to point them at this binary\n")
+}
+
 func TestDoctorFailsWithoutRoots(t *testing.T) {
 	path := useDoctor(t, "version = 1\n")
 	out, err := run(t, "dev", "doctor")

@@ -282,6 +282,28 @@ func TestMissingListsRootsWithoutIncludeIf(t *testing.T) {
 	assert.ErrorContains(t, err, "without \"# devtrack:end\"")
 }
 
+func TestShimBinaryReturnsTheBinaryTheShimsCall(t *testing.T) {
+	e := newEnv(t, fixtures.IsolateGit(t))
+	_, err := e.in.ShimBinary()
+	require.ErrorIs(t, err, ErrNotInstalled)
+
+	e.install(t)
+	got, err := e.in.ShimBinary()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.ToSlash(e.binary), got)
+
+	quoted := filepath.Join(filepath.Dir(e.binary), "it's", "devtrack")
+	_, err = e.in.Install(context.Background(), []string{e.root}, quoted)
+	require.NoError(t, err)
+	got, err = e.in.ShimBinary()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.ToSlash(quoted), got)
+
+	require.NoError(t, os.WriteFile(filepath.Join(e.in.HooksDir(), "post-commit"), []byte("#!/bin/sh\n"), 0o755))
+	_, err = e.in.ShimBinary()
+	assert.ErrorContains(t, err, "post-commit")
+}
+
 func TestPreviousHooksPathExpandsHome(t *testing.T) {
 	global := fixtures.IsolateGit(t)
 	e := newEnv(t, global)
