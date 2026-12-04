@@ -82,7 +82,7 @@ scoop install devtrack                       # Windows
 
 `.deb` and `.rpm` packages are attached to every [release](https://github.com/flockyn/devtrack/releases).
 
-**From source** (Go 1.25 or later)
+**From source** (Go 1.27.4 or later)
 
 ```bash
 go install github.com/flockyn/devtrack@latest
