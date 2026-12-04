@@ -55,7 +55,7 @@ build:
 
 dist:
 	@echo "Building for all platforms using GoReleaser (snapshot mode)..."
-	$(GORELEASER) build --snapshot --clean
+	$(GORELEASER) release --snapshot --clean
 
 clean:
 	@echo "Cleaning binaries and dist..."
