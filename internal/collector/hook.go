@@ -43,7 +43,11 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 	case "post-commit":
 		evs, err = c.commit(ctx, dir)
 	case "post-checkout":
-		evs, err = c.checkout(ctx, dir, h.Args[1])
+		evs, err = c.action(ctx, dir, event.Event{Type: event.Checkout})
+	case "post-merge":
+		evs, err = c.action(ctx, dir, event.Event{Type: event.Merge})
+	case "post-rewrite":
+		evs, err = c.action(ctx, dir, event.Event{Type: event.Rewrite, Text: h.Args[0]})
 	}
 	if err != nil || len(evs) == 0 {
 		return nil, err
@@ -63,8 +67,10 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 // name and arguments alone.
 func recorded(h Hook) bool {
 	switch h.Name {
-	case "post-commit":
+	case "post-commit", "post-merge":
 		return true
+	case "post-rewrite":
+		return len(h.Args) > 0
 	case "post-checkout":
 		return len(h.Args) == 3 && h.Args[2] == "1" && strings.Trim(h.Args[0], "0") != ""
 	}
@@ -83,8 +89,9 @@ func (c Capturer) commit(ctx context.Context, dir string) ([]event.Event, error)
 	}}, nil
 }
 
-// checkout returns the switch to the branch at sha when the user is tracked.
-func (c Capturer) checkout(ctx context.Context, dir, sha string) ([]event.Event, error) {
+// action returns e completed with HEAD and done now by the user, when the
+// user is tracked. A checkout leaves out the commit's subject.
+func (c Capturer) action(ctx context.Context, dir string, e event.Event) ([]event.Event, error) {
 	user, err := c.user(ctx, dir)
 	if err != nil || user == "" {
 		return nil, err
@@ -93,7 +100,11 @@ func (c Capturer) checkout(ctx context.Context, dir, sha string) ([]event.Event,
 	if err != nil {
 		return nil, err
 	}
-	return []event.Event{{Type: event.Checkout, Time: c.now(), Branch: head.branch, SHA: sha, Author: user}}, nil
+	e.Time, e.Author, e.Branch, e.SHA = c.now(), user, head.branch, head.sha
+	if e.Type != event.Checkout {
+		e.Subject = head.subject
+	}
+	return []event.Event{e}, nil
 }
 
 // user returns the email Git records as the author in dir, or "" when it is
