@@ -1,0 +1,58 @@
+package cli
+
+import (
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/store"
+)
+
+func newDailyCmd() *cobra.Command {
+	var date string
+	var skipLookup bool
+	cmd := &cobra.Command{
+		Use:   "daily",
+		Short: "Run the day's pipeline: collect, look up changes, push to the log repo",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, cfg, err := loadConfig(cmd)
+			if err != nil {
+				return err
+			}
+			loc, err := cfg.Location()
+			if err != nil {
+				return err
+			}
+			day, err := dayTime(date, loc)
+			if err != nil {
+				return err
+			}
+			paths, err := platform.DefaultPaths()
+			if err != nil {
+				return err
+			}
+			lookup, err := pipeline.NewLookup(cfg, time.Now())
+			if err != nil {
+				return err
+			}
+			lookup.Skip = skipLookup
+			s := store.New(paths, loc)
+			d := &pipeline.Daily{
+				Day:    day,
+				Mode:   cfg.Pipeline.Mode,
+				Store:  s,
+				Lookup: lookup,
+				Push:   logrepo.New(cfg.LogRepo, s, paths.State).Sync,
+				Log:    cmd.ErrOrStderr(),
+			}
+			return d.Run(cmd.Context())
+		},
+	}
+	cmd.Flags().StringVar(&date, "date", "", "day to run, YYYY-MM-DD (default: today)")
+	cmd.Flags().BoolVar(&skipLookup, "skip-lookup", false, "push without looking up merge and pull requests")
+	return cmd
+}
