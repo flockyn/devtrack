@@ -66,7 +66,7 @@ func (in Installer) Install(ctx context.Context, roots []string, binary string) 
 	if err != nil {
 		return Result{}, err
 	}
-	return Result{Conditions: conds, Binary: binary, Previous: previous, Findings: Detect(in.dirs(roots))}, nil
+	return Result{Conditions: conds, Binary: binary, Previous: previous, Findings: in.FindManagers(roots)}, nil
 }
 
 // Missing returns the conditions for roots that the global config does not
@@ -130,7 +130,7 @@ func shimBinary(shim []byte) (string, bool) {
 
 // FindManagers returns the hook managers used in the repositories under roots.
 func (in Installer) FindManagers(roots []string) []Finding {
-	return nil
+	return Detect(in.dirs(roots))
 }
 
 // Uninstall removes what Install added: the block in the global config and Dir.

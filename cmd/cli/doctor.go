@@ -62,6 +62,7 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	d.checkGit()
 	d.checkIncludeIf()
 	d.checkHooks()
+	d.checkManagers()
 	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
 		return err
 	}
@@ -192,6 +193,21 @@ func (d *doctor) checkHooks() {
 			fix+" to point them at this binary")
 	default:
 		d.add("hooks", checkPass, "they call "+called, "")
+	}
+}
+
+// checkManagers warns about each hook manager used under the roots.
+func (d *doctor) checkManagers() {
+	roots, ok := d.roots("hook managers")
+	if !ok {
+		return
+	}
+	found := d.in.FindManagers(roots)
+	for _, f := range found {
+		d.add("hook managers", checkWarn, f.Manager.Name+" in "+f.Repo+": "+f.Manager.Note, "")
+	}
+	if len(found) == 0 {
+		d.add("hook managers", checkPass, "none under the roots", "")
 	}
 }
 
