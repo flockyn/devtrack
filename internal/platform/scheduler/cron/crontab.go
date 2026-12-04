@@ -122,3 +122,9 @@ func (c Crontab) Installed(ctx context.Context) (bool, error) {
 
 // Name says where the run is registered.
 func (Crontab) Name() string { return "the user's crontab" }
+
+// Available reports whether the user's crontab can be read.
+func (c Crontab) Available(ctx context.Context) bool {
+	_, err := c.read(ctx)
+	return err == nil
+}
