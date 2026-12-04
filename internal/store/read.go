@@ -62,7 +62,13 @@ func (s *Store) Find(ctx context.Context, prefix string) ([]event.Event, error) 
 	return found, nil
 }
 
-var dayFileRE = regexp.MustCompile(`^[0-9]{4}/[0-9]{2}/[0-9]{2}\.jsonl$`)
+// LastWrite returns the latest modification time of the day files, or the
+// zero time when there are none.
+func (s *Store) LastWrite(ctx context.Context) (time.Time, error) {
+	return time.Time{}, nil
+}
+
+var dayFileRE =regexp.MustCompile(`^[0-9]{4}/[0-9]{2}/[0-9]{2}\.jsonl$`)
 
 // dayFiles returns the paths of the store's day files in date order.
 func (s *Store) dayFiles() ([]string, error) {

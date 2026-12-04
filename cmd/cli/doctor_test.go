@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -127,6 +128,21 @@ func TestDoctorChecksTheStoreIsWritable(t *testing.T) {
 	assert.Regexp(t, `\[fail\] store: [^\n]*`+regexp.QuoteMeta(paths.Data)+`[^\n]*\n`+
 		`       fix: make sure `+regexp.QuoteMeta(paths.Data)+` and `+regexp.QuoteMeta(paths.State)+
 		` are directories you can write to\n`, out)
+}
+
+func TestDoctorChecksClockAndTimezone(t *testing.T) {
+	s := useNotes(t, "")
+	fixtures.IsolateGit(t)
+	out, _ := run(t, "dev", "doctor")
+	assert.Regexp(t, `\[pass\] clock: now [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} \+0700 in Asia/Jakarta\n`, out)
+
+	_, err := run(t, "dev", "add", "Planning")
+	require.NoError(t, err)
+	later := time.Now().Add(48 * time.Hour)
+	require.NoError(t, os.Chtimes(s.Path(time.Now()), later, later))
+	out, _ = run(t, "dev", "doctor")
+	assert.Regexp(t, `\[warn\] clock: events were written at [^\n]+, later than now \([^\n]+\); `+
+		`the system clock may be behind\n       fix: set the system clock, such as by turning on network time\n`, out)
 }
 
 func TestDoctorFailsWithoutRoots(t *testing.T) {
