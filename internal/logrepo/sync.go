@@ -38,6 +38,9 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 	if err := r.clone(ctx); err != nil {
 		return err
 	}
+	if err := r.unionMerge(ctx); err != nil {
+		return err
+	}
 	for _, day := range days {
 		if err := r.writeDay(ctx, day); err != nil {
 			return err
@@ -80,6 +83,38 @@ func (r *Repo) clone(ctx context.Context) error {
 	}
 	_, err := gitx.Run(ctx, nil, "clone", "-q", r.cfg.Remote, r.cfg.Path)
 	return err
+}
+
+// unionAttr makes Git merge day files by keeping the lines of both sides, so
+// a rebase over another machine's lines never conflicts.
+const unionAttr = "*.jsonl merge=union\n"
+
+// unionMerge adds unionAttr to the repo's local attributes unless it is there.
+func (r *Repo) unionMerge(ctx context.Context) error {
+	path, err := r.git(ctx, "rev-parse", "--git-path", "info/attributes")
+	if err != nil {
+		return err
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(r.cfg.Path, path)
+	}
+	old, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("read git attributes: %w", err)
+	}
+	if bytes.Contains(old, []byte(unionAttr)) {
+		return nil
+	}
+	if len(old) > 0 && old[len(old)-1] != '\n' {
+		old = append(old, '\n')
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create git info dir: %w", err)
+	}
+	if err := os.WriteFile(path, append(old, unionAttr...), 0o644); err != nil {
+		return fmt.Errorf("write git attributes: %w", err)
+	}
+	return nil
 }
 
 // writeDay appends the store's events of day that its file in the repo lacks,
