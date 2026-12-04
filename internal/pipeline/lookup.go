@@ -3,6 +3,8 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"net"
+	"net/url"
 	"slices"
 	"time"
 
@@ -11,8 +13,12 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/output"
 )
 
-// retryEvery is how often an unreachable host is checked again.
-const retryEvery = time.Minute
+// retryEvery is how often an unreachable host is checked again; dialTimeout
+// bounds each check.
+const (
+	retryEvery  = time.Minute
+	dialTimeout = 5 * time.Second
+)
 
 // Target is a configured code host.
 type Target struct {
@@ -29,6 +35,8 @@ type Lookup struct {
 	Deadline time.Time    // when to stop waiting for an unreachable host
 	Asker    output.Asker // asks whether to keep waiting; nil waits unasked
 
+	// Reach, Now and Sleep stand in for the network and the clock; nil uses
+	// a TCP dial and the system clock.
 	Reach func(ctx context.Context, rawURL string) error
 	Now   func() time.Time
 	Sleep func(ctx context.Context, d time.Duration) error
@@ -47,6 +55,7 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 		res.Notes = append(res.Notes, "lookup skipped on request")
 		return res, nil
 	}
+	l.setDefaults()
 	branches := pushedBranches(evs)
 	for _, t := range l.Hosts {
 		if t.VPN {
@@ -66,6 +75,54 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 		res.Changes = append(res.Changes, changes...)
 	}
 	return res, nil
+}
+
+// setDefaults fills in the network and clock funcs left nil.
+func (l *Lookup) setDefaults() {
+	if l.Reach == nil {
+		l.Reach = dial
+	}
+	if l.Now == nil {
+		l.Now = time.Now
+	}
+	if l.Sleep == nil {
+		l.Sleep = sleep
+	}
+}
+
+// dial opens and closes a TCP connection to the host and port of rawURL.
+func dial(ctx context.Context, rawURL string) error {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return err
+	}
+	port := u.Port()
+	if port == "" {
+		port = "443"
+		if u.Scheme == "http" {
+			port = "80"
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, dialTimeout)
+	defer cancel()
+	var d net.Dialer
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(u.Hostname(), port))
+	if err != nil {
+		return err
+	}
+	return conn.Close()
+}
+
+// sleep waits for d, or until ctx is done.
+func sleep(ctx context.Context, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // wait returns once t is reachable, or with a note saying why it was skipped.

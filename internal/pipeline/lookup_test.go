@@ -3,6 +3,7 @@ package pipeline_test
 import (
 	"context"
 	"errors"
+	"net"
 	"testing"
 	"time"
 
@@ -204,4 +205,50 @@ func TestLookupKeepsWaitingWhenTheUserGivesNoAnswer(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
+}
+
+// listen returns the URL of a local TCP listener, and a func that closes it.
+func listen(t *testing.T) (string, func()) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	return "http://" + ln.Addr().String(), func() { _ = ln.Close() }
+}
+
+func TestLookupDialsTheHostToCheckItIsReachable(t *testing.T) {
+	up, _ := listen(t)
+	down, closeDown := listen(t)
+	closeDown()
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
+	l := pipeline.Lookup{
+		Hosts: []pipeline.Target{
+			{Name: "up", URL: up, VPN: true, Host: h},
+			{Name: "down", URL: down, VPN: true, Host: mocks.NewMockHost(t)},
+		},
+		Deadline: time.Now().Add(-time.Minute),
+	}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
+	require.Len(t, got.Notes, 1)
+	assert.Contains(t, got.Notes[0], "down: lookup skipped, not reachable by the wait deadline")
+}
+
+func TestLookupStopsWaitingWhenCancelled(t *testing.T) {
+	down, closeDown := listen(t)
+	closeDown()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	l := pipeline.Lookup{
+		Hosts:    []pipeline.Target{{Name: "down", URL: down, VPN: true, Host: mocks.NewMockHost(t)}},
+		Deadline: time.Now().Add(time.Hour),
+	}
+
+	_, err := l.Run(ctx, day, dayEvents())
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
