@@ -13,6 +13,9 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -116,13 +119,43 @@ func zipped(t *testing.T, name, content string) []byte {
 	return buf.Bytes()
 }
 
-// RunInstaller runs cmd with the installer variables cleared and env added,
-// later values winning, and returns its combined output.
+// RunInstaller runs cmd with the installer variables cleared and the
+// environment changed by env, later values winning and an empty value
+// removing the variable, and returns its combined output.
 func RunInstaller(cmd *exec.Cmd, env ...string) (string, error) {
-	cmd.Env = append(os.Environ(), "DEVTRACK_VERSION=", "DEVTRACK_REPO=", "DEVTRACK_INSTALL_DIR=", "DEVTRACK_DOWNLOAD_URL=")
-	cmd.Env = append(cmd.Env, env...)
+	env = append([]string{"DEVTRACK_VERSION=", "DEVTRACK_REPO=", "DEVTRACK_INSTALL_DIR=", "DEVTRACK_DOWNLOAD_URL="}, env...)
+	cmd.Env = environ(os.Environ(), env)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+// environ applies changes to base and returns it sorted, as Windows expects.
+// Names ignore case on Windows.
+func environ(base, changes []string) []string {
+	key := func(name string) string {
+		if runtime.GOOS == "windows" {
+			return strings.ToUpper(name)
+		}
+		return name
+	}
+	vars := map[string]string{}
+	for _, kv := range append(base, changes...) {
+		name, value, _ := strings.Cut(kv, "=")
+		if name == "" {
+			continue
+		}
+		if value == "" {
+			delete(vars, key(name))
+			continue
+		}
+		vars[key(name)] = kv
+	}
+	env := make([]string, 0, len(vars))
+	for _, kv := range vars {
+		env = append(env, kv)
+	}
+	slices.SortFunc(env, func(a, b string) int { return strings.Compare(key(a), key(b)) })
+	return env
 }
 
 // ReadFile returns the file's content, or "" when it doesn't exist.

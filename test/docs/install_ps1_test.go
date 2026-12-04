@@ -41,6 +41,8 @@ func runPs1(t *testing.T, r *fixtures.Release, env ...string) (dir, out string, 
 		"DEVTRACK_INSTALL_DIR=" + dir,
 		"PROCESSOR_ARCHITECTURE=AMD64",
 		"PROCESSOR_ARCHITEW6432=",
+		// Windows PowerShell can't load the modules of a pwsh that started the tests.
+		"PSModulePath=",
 		"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH"),
 	}, env...)
 	cmd := exec.Command(ps, "-NoProfile", "-NonInteractive", "-Command", "Get-Content -Raw install.ps1 | Invoke-Expression")
