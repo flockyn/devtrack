@@ -95,6 +95,24 @@ func TestCaptureSkipsCommitsByOtherAuthors(t *testing.T) {
 	assert.Empty(t, capture(t, newCapturer(root), repo, Hook{Name: "post-commit"}))
 }
 
+func TestCaptureSkipsReposOutsideRootsOrExcluded(t *testing.T) {
+	root, repo := newRepo(t)
+	assert.Empty(t, capture(t, newCapturer(t.TempDir()), repo, Hook{Name: "post-commit"}))
+
+	c := newCapturer(root)
+	c.Scope.Exclude = []string{filepath.Join(root, "app")}
+	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-commit"}))
+}
+
+func TestCaptureNamesRepoByAlias(t *testing.T) {
+	root, repo := newRepo(t)
+	c := newCapturer(root)
+	c.Scope.Aliases = map[string]string{repo: "shop"}
+	evs := capture(t, c, repo, Hook{Name: "post-commit"})
+	require.Len(t, evs, 1)
+	assert.Equal(t, "shop", evs[0].Repo)
+}
+
 func TestCaptureRecordsRemoteWithoutCredentials(t *testing.T) {
 	root, repo := newRepo(t)
 	git(t, repo, "remote", "add", "origin", "https://user:token@example.com/team/app.git")

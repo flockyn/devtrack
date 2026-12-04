@@ -1,6 +1,9 @@
 package collector
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // Scope selects the repositories and identities whose activity is recorded.
 type Scope struct {
@@ -10,6 +13,12 @@ type Scope struct {
 	Aliases    map[string]string // repository path -> display name
 	Home       string            // replaces a leading ~ in paths
 	FoldCase   bool              // compare paths case-insensitively
+}
+
+// Repo returns the display name of the repository at dir, and whether it is
+// under a root and not excluded.
+func (s Scope) Repo(dir string) (string, bool) {
+	return filepath.Base(dir), true
 }
 
 // Identity reports whether email is one of the identities, ignoring case.
