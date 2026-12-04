@@ -23,7 +23,14 @@ function Install-DevTrack {
     $binDir = if ($env:DEVTRACK_INSTALL_DIR) { $env:DEVTRACK_INSTALL_DIR } else { Join-Path $HOME '.devtrack\bin' }
 
     $base = if ($version -eq 'latest') { "$releases/latest/download" } else { "$releases/download/$version" }
-    $asset = 'devtrack_windows_amd64.zip'
+    # A 32-bit PowerShell on a 64-bit Windows sees the real CPU in PROCESSOR_ARCHITEW6432.
+    $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    $arch = switch ($cpu) {
+        'AMD64' { 'amd64' }
+        'ARM64' { 'arm64' }
+        default { throw "devtrack: unsupported architecture: $cpu" }
+    }
+    $asset = "devtrack_windows_$arch.zip"
 
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('devtrack-' + [guid]::NewGuid())
     New-Item -ItemType Directory -Path $tmp | Out-Null
