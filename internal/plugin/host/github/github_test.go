@@ -2,9 +2,11 @@ package github
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -106,12 +108,25 @@ func hostFor(t *testing.T, handler http.HandlerFunc) *Host {
 	return h
 }
 
+// commit returns the API path of the fixture head commit of pull request n.
+func commit(n int) string {
+	return fmt.Sprintf("%s/commits/0000000000000000000000000000000000abc0%02d", repo, n)
+}
+
 func TestChangesReportsPullRequestsByState(t *testing.T) {
 	h := serve(t, map[string]string{
 		repo + "/pulls?head=team:feature/login":  "pulls_open.json",
 		repo + "/pulls?head=team:fix/typo":       "pulls_merged.json",
 		repo + "/pulls?head=team:spike/cache":    "pulls_closed.json",
 		repo + "/pulls?head=team:feature/export": "pulls_failed.json",
+		commit(12) + "/status":                   "status_open.json",
+		commit(12) + "/check-runs":               "check_runs_open.json",
+		commit(11) + "/status":                   "status_merged.json",
+		commit(11) + "/check-runs":               "check_runs_merged.json",
+		commit(9) + "/status":                    "status_closed.json",
+		commit(9) + "/check-runs":                "check_runs_closed.json",
+		commit(13) + "/status":                   "status_failed.json",
+		commit(13) + "/check-runs":               "check_runs_failed.json",
 	})
 	https := h.base.String() + "/team/app.git"
 	ssh := "git@" + h.base.Hostname() + ":team/app.git"
@@ -127,10 +142,10 @@ func TestChangesReportsPullRequestsByState(t *testing.T) {
 	require.NoError(t, err)
 	const web = "https://github.example.com/team/app/pull/"
 	assert.Equal(t, []host.Change{
-		{Number: 12, Title: "Add login form", State: "open", URL: web + "12"},
-		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11"},
+		{Number: 12, Title: "Add login form", State: "open", URL: web + "12", Pipeline: "pending"},
+		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success"},
 		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9"},
-		{Number: 13, Title: "Export reports as CSV", State: "open", URL: web + "13"},
+		{Number: 13, Title: "Export reports as CSV", State: "open", URL: web + "13", Pipeline: "failure"},
 	}, got)
 }
 
@@ -140,4 +155,23 @@ func TestChangesFailsOnAnErrorStatus(t *testing.T) {
 
 	_, err := h.Changes(context.Background(), day, branches)
 	assert.EqualError(t, err, "github: GET /api/v3/repos/team/app/pulls: 404 Not Found")
+}
+
+func TestChangesCountsAStatusErrorAsAFailure(t *testing.T) {
+	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
+		switch path := r.URL.Path; {
+		case strings.HasSuffix(path, "/pulls"):
+			_, _ = w.Write([]byte(`[{"number": 1, "state": "open", "head": {"sha": "abc"}}]`))
+		case strings.HasSuffix(path, "/status"):
+			_, _ = w.Write([]byte(`{"state": "error", "total_count": 1}`))
+		default:
+			_, _ = w.Write([]byte(`{"check_runs": []}`))
+		}
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	got, err := h.Changes(context.Background(), day, branches)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "failure", got[0].Pipeline)
 }

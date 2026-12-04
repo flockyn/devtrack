@@ -1,0 +1,31 @@
+{
+  "state": "success",
+  "sha": "0000000000000000000000000000000000abc013",
+  "total_count": 1,
+  "statuses": [
+    {
+      "id": 500,
+      "state": "success",
+      "description": "Build passed",
+      "target_url": "https://ci.example.com/build/500",
+      "context": "ci/build",
+      "created_at": "2026-12-03T09:00:00Z",
+      "updated_at": "2026-12-03T09:05:00Z"
+    }
+  ],
+  "repository": {
+    "id": 42,
+    "name": "app",
+    "full_name": "team/app",
+    "private": true,
+    "owner": {
+      "login": "team",
+      "id": 3,
+      "type": "Organization",
+      "html_url": "https://github.example.com/team"
+    },
+    "html_url": "https://github.example.com/team/app",
+    "default_branch": "main"
+  },
+  "url": "https://github.example.com/api/v3/repos/team/app/commits/0000000000000000000000000000000000abc013/status"
+}

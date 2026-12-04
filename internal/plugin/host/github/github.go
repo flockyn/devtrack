@@ -74,7 +74,13 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 			return nil, err
 		}
 		for _, pr := range pulls {
-			out = append(out, host.Change{Number: pr.Number, Title: pr.Title, State: pr.state(), URL: pr.HTMLURL})
+			checks, err := h.checks(ctx, repo, pr.Head.SHA)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, host.Change{
+				Number: pr.Number, Title: pr.Title, State: pr.state(), URL: pr.HTMLURL, Pipeline: checks,
+			})
 		}
 	}
 	return out, nil
@@ -87,6 +93,9 @@ type pullRequest struct {
 	State    string     `json:"state"`
 	HTMLURL  string     `json:"html_url"`
 	MergedAt *time.Time `json:"merged_at"`
+	Head     struct {
+		SHA string `json:"sha"`
+	} `json:"head"`
 }
 
 // state is open, closed, or merged when the pull request was merged.
@@ -95,6 +104,54 @@ func (pr pullRequest) state() string {
 		return "merged"
 	}
 	return pr.State
+}
+
+// failedRun holds the check run conclusions that count as a failure.
+var failedRun = map[string]bool{
+	"failure": true, "timed_out": true, "cancelled": true, "action_required": true, "startup_failure": true,
+}
+
+// checks combines the commit statuses and check runs of sha into failure,
+// pending or success, the first that any of them has; empty when it has none.
+func (h *Host) checks(ctx context.Context, repo, sha string) (string, error) {
+	commit := h.api + "/repos/" + repo + "/commits/" + sha
+	var status struct {
+		State      string `json:"state"`
+		TotalCount int    `json:"total_count"`
+	}
+	if err := h.get(ctx, commit+"/status", &status); err != nil {
+		return "", err
+	}
+	var runs struct {
+		CheckRuns []struct {
+			Status     string `json:"status"`
+			Conclusion string `json:"conclusion"`
+		} `json:"check_runs"`
+	}
+	if err := h.get(ctx, commit+"/check-runs?per_page=100", &runs); err != nil {
+		return "", err
+	}
+	seen := map[string]bool{}
+	if status.State == "error" {
+		status.State = "failure"
+	}
+	seen[status.State] = status.TotalCount > 0
+	for _, r := range runs.CheckRuns {
+		switch {
+		case r.Status != "completed":
+			seen["pending"] = true
+		case failedRun[r.Conclusion]:
+			seen["failure"] = true
+		default:
+			seen["success"] = true
+		}
+	}
+	for _, state := range []string{"failure", "pending", "success"} {
+		if seen[state] {
+			return state, nil
+		}
+	}
+	return "", nil
 }
 
 // get decodes the JSON response to the API request at rawURL into v.
