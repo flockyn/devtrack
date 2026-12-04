@@ -1,0 +1,49 @@
+version    = 2
+timezone   = "Mars/Olympus"
+identities = ["not-an-email"]
+colour     = "blue"
+
+[collect]
+roots = ["~/code"]
+root  = "~/typo"
+
+[collect.redaction]
+patterns = ["("]
+
+[schedule]
+days          = ["mon", "funday"]
+time          = "5pm"
+wait_deadline = "16:00"
+
+[[hosts]]
+type  = "gitlab"
+token = "env:1BAD"
+extra = true
+
+[[hosts]]
+type = "bitbucket"
+
+[llm]
+api_key = "x"
+
+[report]
+format = "/srv/templates/custom"
+
+[pipeline]
+mode = "remote"
+
+[[outputs]]
+type    = "telegram"
+token   = "x"
+chat_id = "not a number"
+
+[[outputs]]
+type          = "gdrive"
+client_id     = "x"
+client_secret = "y"
+format        = "pdf"
+
+[archive]
+grace           = "soon"
+include         = ["logs", "photos"]
+local_retention = -1

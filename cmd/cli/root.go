@@ -8,11 +8,13 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
+
+	"github.com/flockyn/devtrack/internal/platform"
 )
 
 // NewRootCmd returns the root command for the given build version.
 func NewRootCmd(version string) *cobra.Command {
-	return &cobra.Command{
+	root := &cobra.Command{
 		Use:   "devtrack",
 		Short: "Turn your Git activity into a written work log",
 		Long: `DevTrack records your Git activity through hooks, looks up the related merge
@@ -26,6 +28,25 @@ Git repository you own.`,
 			return cmd.Help()
 		},
 	}
+	root.PersistentFlags().String(configFlag, "", "config file (default: the platform config directory)")
+	root.AddCommand(newInitCmd(), newConfigCmd())
+	return root
+}
+
+const configFlag = "config"
+
+// configPath returns the --config path, or the config file in the default
+// config directory, and whether that file exists.
+func configPath(cmd *cobra.Command) (path string, found bool, err error) {
+	if path, _ = cmd.Flags().GetString(configFlag); path != "" {
+		_, err := os.Stat(path)
+		return path, err == nil, nil
+	}
+	paths, err := platform.DefaultPaths()
+	if err != nil {
+		return "", false, err
+	}
+	return paths.ConfigFile()
 }
 
 // Execute runs the root command and returns the process exit code.
