@@ -75,6 +75,18 @@ func TestDayReplayedAppendsDoNotDuplicate(t *testing.T) {
 	assert.Equal(t, []string{b.ComputeID(), a.ComputeID()}, ids(got))
 }
 
+func TestDayKeepsCheckoutsOfOneCommitOnDifferentBranches(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	feat := event.Event{Type: event.Checkout, Time: at(1, 11, 0), Repo: "app", SHA: "abc", Branch: "feat"}
+	main := feat
+	main.Branch = "main"
+	require.NoError(t, s.Append(t.Context(), feat, main))
+	got, err := s.Day(t.Context(), feat.Time)
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.ElementsMatch(t, []string{"feat", "main"}, []string{got[0].Branch, got[1].Branch})
+}
+
 func TestDayUsesStoreZone(t *testing.T) {
 	s := New(testPaths(t), jakarta)
 	late := time.Date(2026, 11, 30, 18, 0, 0, 0, time.UTC) // 01:00 on Dec 1 in WIB
