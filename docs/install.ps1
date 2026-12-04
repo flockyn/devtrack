@@ -66,6 +66,11 @@ function Install-DevTrack {
         Write-Host "Added $binDir to your PATH; restart your terminal to use it." -ForegroundColor Yellow
     }
 
+    # DevTrack's hooks run in the sh that comes with Git for Windows.
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+        Write-Warning 'Git for Windows not found; install it from https://git-scm.com before running devtrack install'
+    }
+
     Write-Host ''
     Write-Host 'Next:'
     Write-Host '  devtrack init      # write the config (readable only by you) and open it'
