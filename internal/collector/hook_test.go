@@ -206,6 +206,48 @@ func TestCapturePostRewrite(t *testing.T) {
 	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-rewrite", Args: []string{"rebase"}}), "other identity")
 }
 
+func TestCapturePrePush(t *testing.T) {
+	root, repo := newRepo(t)
+	sha := git(t, repo, "rev-parse", "HEAD")
+	stdin := "refs/heads/feature/login " + sha + " refs/heads/feature/login " + nullSHA + "\n" +
+		"refs/tags/v1.0.0 " + sha + " refs/tags/v1.0.0 " + nullSHA + "\n" +
+		"(delete) " + nullSHA + " refs/heads/old " + sha + "\n"
+	h := Hook{
+		Name:  "pre-push",
+		Args:  []string{"origin", "https://user:token@example.com/team/app.git"},
+		Stdin: strings.NewReader(stdin),
+	}
+
+	evs := capture(t, newCapturer(root), repo, h)
+	require.Len(t, evs, 2)
+	for _, e := range evs {
+		assert.Equal(t, event.Push, e.Type)
+		assert.Equal(t, sha, e.SHA)
+		assert.Equal(t, "https://example.com/team/app.git", e.Remote)
+		assert.Equal(t, identity, e.Author)
+		assert.Equal(t, "app", e.Repo)
+		assert.Equal(t, "2026-12-01T10:00:00+07:00", e.Time.Format(time.RFC3339))
+	}
+	assert.Equal(t, "feature/login", evs[0].Branch)
+	assert.Equal(t, "refs/heads/feature/login", evs[0].Ref)
+	assert.Empty(t, evs[1].Branch)
+	assert.Equal(t, "refs/tags/v1.0.0", evs[1].Ref)
+	assert.NotEqual(t, evs[0].ID, evs[1].ID)
+}
+
+func TestCapturePrePushSkipsOthers(t *testing.T) {
+	root, repo := newRepo(t)
+	c := newCapturer(root)
+	args := []string{"origin", "https://example.com/team/app.git"}
+	assert.Empty(t, capture(t, c, repo, Hook{Name: "pre-push", Args: args, Stdin: strings.NewReader("")}), "nothing pushed")
+	assert.Empty(t, capture(t, c, repo, Hook{Name: "pre-push", Args: args}), "no stdin")
+
+	sha := git(t, repo, "rev-parse", "HEAD")
+	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
+	line := "refs/heads/main " + sha + " refs/heads/main " + nullSHA + "\n"
+	assert.Empty(t, capture(t, c, repo, Hook{Name: "pre-push", Args: args, Stdin: strings.NewReader(line)}), "other identity")
+}
+
 func TestStripCredentials(t *testing.T) {
 	tests := map[string]string{
 		"https://user:token@example.com/team/app.git": "https://example.com/team/app.git",
