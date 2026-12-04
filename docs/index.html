@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevTrack: your Git activity, written up as a work log</title>
+    <meta name="description" content="DevTrack turns your Git activity into a written work log: hooks record it, an AI writes it up, and you own the log. One binary for Linux, macOS and Windows.">
+    <meta property="og:title" content="DevTrack: your Git activity, written up as a work log">
+    <meta property="og:description" content="Git hooks record what you do, an AI merges each day into a log file in a Git repository you own.">
+    <meta property="og:type" content="website">
+    <link rel="icon" type="image/svg+xml" href="logo.svg">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        body { background-color: #000; }
+        .gradient-text {
+            background: linear-gradient(110deg, #fff 35%, #a5b4fc 65%, #c4b5fd 100%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .glow { background: radial-gradient(ellipse 50% 45% at 50% 0%, rgba(99,102,241,0.22), transparent 70%); }
+    </style>
+</head>
+<body class="text-gray-100 selection:bg-indigo-500/30 font-sans antialiased">
+
+    <div class="pointer-events-none fixed inset-0 -z-10">
+        <div class="absolute inset-x-0 top-0 h-[600px] glow"></div>
+    </div>
+
+    <nav class="sticky top-0 z-50 backdrop-blur-md bg-black/50 border-b border-white/5">
+        <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
+            <a href="#top" class="flex items-center gap-2.5">
+                <img src="logo.svg" alt="DevTrack" class="w-7 h-7">
+                <span class="font-bold tracking-tight">DevTrack</span>
+            </a>
+            <div class="flex items-center gap-4">
+                <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" aria-label="GitHub repository" class="text-gray-400 hover:text-white transition-colors">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.4 9.4 0 0 1 12 6.84c.85 0 1.71.12 2.51.34 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
+                </a>
+                <a href="#install" class="text-sm font-semibold px-4 py-2 rounded-lg bg-white text-black hover:bg-gray-200 transition-colors">Install</a>
+            </div>
+        </div>
+    </nav>
+
+    <main id="top" class="max-w-5xl mx-auto px-6">
+
+        <section class="pt-20 md:pt-28 pb-20 text-center">
+            <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-gray-400 text-xs font-semibold mb-7 tracking-wide">
+                Linux · macOS · Windows · MIT
+            </p>
+            <h1 class="text-5xl md:text-7xl font-extrabold tracking-tighter mb-6 gradient-text leading-[1.05]">
+                Your Git activity,<br class="hidden sm:block"> written up as a work log.
+            </h1>
+            <p class="text-lg md:text-xl text-gray-400 leading-relaxed max-w-2xl mx-auto mb-10">
+                Git hooks record what you do in the folders you choose. Once a day an AI merges it into a log file in a
+                Git repository <span class="text-gray-200">you own</span>, keeping anything you wrote by hand.
+                Metadata only, never source code.
+            </p>
+            <a href="#install" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-black font-semibold hover:bg-gray-200 transition-colors">Get started</a>
+        </section>
+
+        <section id="install" class="scroll-mt-24 mb-28">
+            <div class="text-center mb-14">
+                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Installation</h2>
+                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">One command</p>
+            </div>
+            <div class="max-w-3xl mx-auto space-y-4">
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="text-sm font-bold text-gray-200">macOS / Linux</span>
+                        <span class="text-xs text-gray-600">bash</span>
+                    </div>
+                    <div class="flex items-center bg-black border border-white/5 rounded-xl p-4">
+                        <code id="cmd-unix" class="text-sm font-mono text-indigo-300 truncate mr-4">curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</code>
+                        <button onclick="copy('cmd-unix', this)" class="ml-auto flex-shrink-0 text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-white transition-colors">Copy</button>
+                    </div>
+                </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="text-sm font-bold text-gray-200">Windows</span>
+                        <span class="text-xs text-gray-600">PowerShell</span>
+                    </div>
+                    <div class="flex items-center bg-black border border-white/5 rounded-xl p-4">
+                        <code id="cmd-win" class="text-sm font-mono text-indigo-300 truncate mr-4">iwr https://flockyn.github.io/devtrack/install.ps1 | iex</code>
+                        <button onclick="copy('cmd-win', this)" class="ml-auto flex-shrink-0 text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-white transition-colors">Copy</button>
+                    </div>
+                </div>
+                <p class="p-4 rounded-xl bg-white/[0.03] border border-white/10 text-sm text-gray-400 leading-relaxed">
+                    Both scripts verify the download against the release checksums. Set
+                    <code class="text-indigo-300 font-mono">DEVTRACK_VERSION</code> to install a specific version, or
+                    <code class="text-indigo-300 font-mono">DEVTRACK_INSTALL_DIR</code> to choose the folder.
+                    Prefer a manual install? Grab an archive from the
+                    <a href="https://github.com/flockyn/devtrack/releases" target="_blank" rel="noopener" class="text-indigo-300 hover:text-white underline underline-offset-2">releases page</a>.
+                </p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="border-t border-white/5">
+        <div class="max-w-5xl mx-auto px-6 py-12 flex flex-col md:flex-row justify-between items-center gap-6">
+            <div class="flex items-center gap-2.5">
+                <img src="logo.svg" alt="DevTrack" class="w-6 h-6 opacity-80">
+                <span class="text-sm text-gray-500">DevTrack · MIT License</span>
+            </div>
+            <div class="flex items-center gap-6 text-sm text-gray-500">
+                <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">GitHub</a>
+                <span class="text-gray-800">·</span>
+                <a href="https://github.com/flockyn/devtrack/releases" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">Releases</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Copies a command and shows "Copied!" on the button for two seconds.
+        function copy(id, btn) {
+            const text = document.getElementById(id).innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                if (btn.dataset.busy) return;
+                const original = btn.innerText;
+                btn.dataset.busy = '1';
+                btn.innerText = 'Copied!';
+                setTimeout(() => {
+                    btn.innerText = original;
+                    delete btn.dataset.busy;
+                }, 2000);
+            });
+        }
+    </script>
+</body>
+</html>
