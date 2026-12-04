@@ -143,19 +143,14 @@ func (d *doctor) checkGit() {
 	}
 }
 
-// roots returns the configured roots, or adds a check named name and returns
-// false when there are none to check.
+// roots returns the configured roots, or adds a skipped check named name and
+// returns false when the config did not load.
 func (d *doctor) roots(name string) ([]string, bool) {
-	switch {
-	case d.cfg == nil:
+	if d.cfg == nil {
 		d.add(name, checkWarn, "skipped; the config did not load", "")
-	case len(d.cfg.Collect.Roots) == 0:
-		d.add(name, checkFail, "collect.roots is empty", "add the folders that hold your repositories to "+
-			"collect.roots in "+d.path+", then run \"devtrack install\"")
-	default:
-		return d.cfg.Collect.Roots, true
+		return nil, false
 	}
-	return nil, false
+	return d.cfg.Collect.Roots, true
 }
 
 // checkIncludeIf checks that the global Git config includes the hooks for every root.
@@ -166,6 +161,9 @@ func (d *doctor) checkIncludeIf() {
 	}
 	missing, err := d.in.Missing(roots)
 	switch {
+	case len(roots) == 0:
+		d.add("includeIf", checkFail, "collect.roots is empty", "add the folders that hold your repositories to "+
+			"collect.roots in "+d.path+", then run \"devtrack install\"")
 	case err != nil:
 		d.add("includeIf", checkFail, err.Error(), "")
 	case len(missing) > 0:
