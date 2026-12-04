@@ -64,6 +64,11 @@ func (in Installer) Install(ctx context.Context, roots []string, binary string) 
 	return Result{Conditions: conds, Binary: binary, Previous: previous, Findings: Detect(in.dirs(roots))}, nil
 }
 
+// Uninstall removes what Install added: the block in the global config and Dir.
+func (in Installer) Uninstall() error {
+	return nil
+}
+
 // previousHooksPath returns the core.hooksPath set in the global config,
 // outside DevTrack's block, or else in the system config.
 func (in Installer) previousHooksPath(ctx context.Context) (string, error) {

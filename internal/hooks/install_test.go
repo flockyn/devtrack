@@ -163,6 +163,37 @@ func TestInstallPassesThroughToPreviousHooksPath(t *testing.T) {
 	assert.Equal(t, res.Previous, again.Previous, "DevTrack's own hooksPath is never taken as the previous one")
 }
 
+func TestUninstallRestoresGlobalConfig(t *testing.T) {
+	for name, before := range map[string]*string{
+		"missing":             nil,
+		"trailing newline":    ptr("[user]\n\tname = You\n"),
+		"no trailing newline": ptr("[user]\n\tname = You"),
+		"CRLF":                ptr("[user]\r\n\tname = You\r\n"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			global := fixtures.IsolateGit(t)
+			if before != nil {
+				require.NoError(t, os.WriteFile(global, []byte(*before), 0o644))
+			}
+			e := newEnv(t, global)
+			e.install(t)
+			e.install(t)
+			require.NoError(t, e.in.Uninstall())
+
+			if before == nil {
+				assert.NoFileExists(t, global)
+			} else {
+				got, err := os.ReadFile(global)
+				require.NoError(t, err)
+				assert.Equal(t, *before, string(got), "byte-identical")
+			}
+			assert.NoDirExists(t, e.in.Dir)
+			assert.NoDirExists(t, filepath.Dir(e.in.Dir), "the emptied state directory goes too")
+			require.NoError(t, e.in.Uninstall(), "uninstalling again is a no-op")
+		})
+	}
+}
+
 func TestInstallIsIdempotentAndFollowsMovedBinary(t *testing.T) {
 	global := fixtures.IsolateGit(t)
 	e := newEnv(t, global)
@@ -228,6 +259,7 @@ func TestInstallErrors(t *testing.T) {
 	require.NoError(t, os.WriteFile(e.in.GlobalConfig, []byte("# devtrack:begin\n"), 0o644))
 	_, err = e.in.Install(context.Background(), []string{e.root}, e.binary)
 	require.ErrorContains(t, err, "# devtrack:end")
+	require.Error(t, e.in.Uninstall())
 }
 
 func TestPreviousHooksPathExpandsHome(t *testing.T) {
@@ -238,3 +270,5 @@ func TestPreviousHooksPathExpandsHome(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(e.in.Home, "hooks"), got)
 }
+
+func ptr(s string) *string { return &s }
