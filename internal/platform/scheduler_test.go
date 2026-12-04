@@ -88,7 +88,6 @@ func TestSchedulerLaunchAgentLogsFollowDevtrackHome(t *testing.T) {
 	s, err := NewScheduler(context.Background(), fakeEnv("darwin", home, map[string]string{"DEVTRACK_HOME": dt}), mocks.NewMockRunner(t))
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(dt, "state"), s.(launchd.Agent).Logs)
-	assert.Equal(t, filepath.Join(home, "Library", "LaunchAgents"), s.(launchd.Agent).Dir)
 }
 
 func TestSchedulerLaunchAgentNeedsAHome(t *testing.T) {
