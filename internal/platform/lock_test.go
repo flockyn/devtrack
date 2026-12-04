@@ -162,7 +162,8 @@ func TestLockTimesOut(t *testing.T) {
 	_, err = Lock(ctx, path)
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Contains(t, err.Error(), path)
-	assert.GreaterOrEqual(t, time.Since(start), 50*time.Millisecond)
+	// Windows timers can fire slightly early, so allow some slack.
+	assert.GreaterOrEqual(t, time.Since(start), 40*time.Millisecond)
 
 	require.NoError(t, held.Close())
 	again, err := Lock(t.Context(), path)
