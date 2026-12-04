@@ -87,8 +87,16 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	return failed
 }
 
-func (d *doctor) add(name, status, detail, fix string) {
-	d.checks = append(d.checks, check{Name: name, Status: status, Detail: detail, Fix: fix})
+func (d *doctor) pass(name, detail string) {
+	d.checks = append(d.checks, check{Name: name, Status: checkPass, Detail: detail})
+}
+
+func (d *doctor) warn(name, detail, fix string) {
+	d.checks = append(d.checks, check{Name: name, Status: checkWarn, Detail: detail, Fix: fix})
+}
+
+func (d *doctor) fail(name, detail, fix string) {
+	d.checks = append(d.checks, check{Name: name, Status: checkFail, Detail: detail, Fix: fix})
 }
 
 // err returns an error counting the failed checks, or nil when none failed.
@@ -109,12 +117,12 @@ func (d *doctor) err() error {
 func (d *doctor) checkConfig() {
 	path, found, err := configPath(d.cmd)
 	if err != nil {
-		d.add("config", checkFail, err.Error(), "")
+		d.fail("config", err.Error(), "")
 		return
 	}
 	d.path = path
 	if !found {
-		d.add("config", checkFail, "no config file at "+path, "run \"devtrack init\" to create one")
+		d.fail("config", "no config file at "+path, "run \"devtrack init\" to create one")
 		return
 	}
 	data, err := os.ReadFile(path)
@@ -122,19 +130,19 @@ func (d *doctor) checkConfig() {
 		d.cfg, err = config.Parse(path, data)
 	}
 	if err != nil {
-		d.add("config", checkFail, err.Error(), "edit "+path+", then run \"devtrack config validate\"")
+		d.fail("config", err.Error(), "edit "+path+", then run \"devtrack config validate\"")
 	} else {
-		d.add("config", checkPass, path+" is valid", "")
+		d.pass("config", path+" is valid")
 	}
 	err = platform.CheckPrivateFile(path)
 	var insecure *platform.InsecureFileError
 	switch {
 	case errors.As(err, &insecure):
-		d.add("config permissions", checkFail, insecure.Path+" "+insecure.Problem, insecure.Fix)
+		d.fail("config permissions", insecure.Path+" "+insecure.Problem, insecure.Fix)
 	case err != nil:
-		d.add("config permissions", checkFail, err.Error(), "")
+		d.fail("config permissions", err.Error(), "")
 	default:
-		d.add("config permissions", checkPass, "only you can read "+path, "")
+		d.pass("config permissions", "only you can read "+path)
 	}
 }
 
@@ -143,17 +151,17 @@ func (d *doctor) checkGit() {
 	const fix = "install Git 2.13 or later"
 	v, err := gitx.Version(d.cmd.Context())
 	if err != nil {
-		d.add("git", checkFail, err.Error(), fix)
+		d.fail("git", err.Error(), fix)
 		return
 	}
 	ok, err := gitx.VersionAtLeast(v, 2, 13)
 	switch {
 	case err != nil:
-		d.add("git", checkFail, err.Error(), fix)
+		d.fail("git", err.Error(), fix)
 	case !ok:
-		d.add("git", checkFail, "version "+v+" is too old for includeIf", fix)
+		d.fail("git", "version "+v+" is too old for includeIf", fix)
 	default:
-		d.add("git", checkPass, "version "+v+"; 2.13 or later is needed", "")
+		d.pass("git", "version "+v+"; 2.13 or later is needed")
 	}
 }
 
@@ -161,7 +169,7 @@ func (d *doctor) checkGit() {
 // returns false when the config did not load.
 func (d *doctor) roots(name string) ([]string, bool) {
 	if d.cfg == nil {
-		d.add(name, checkWarn, "skipped; the config did not load", "")
+		d.warn(name, "skipped; the config did not load", "")
 		return nil, false
 	}
 	return d.cfg.Collect.Roots, true
@@ -176,15 +184,15 @@ func (d *doctor) checkIncludeIf() {
 	missing, err := d.in.Missing(roots)
 	switch {
 	case len(roots) == 0:
-		d.add("includeIf", checkFail, "collect.roots is empty", "add the folders that hold your repositories to "+
+		d.fail("includeIf", "collect.roots is empty", "add the folders that hold your repositories to "+
 			"collect.roots in "+d.path+", then run \"devtrack install\"")
 	case err != nil:
-		d.add("includeIf", checkFail, err.Error(), "")
+		d.fail("includeIf", err.Error(), "")
 	case len(missing) > 0:
-		d.add("includeIf", checkFail, fmt.Sprintf(`missing in %s for "%s"`, d.in.GlobalConfig,
+		d.fail("includeIf", fmt.Sprintf(`missing in %s for "%s"`, d.in.GlobalConfig,
 			strings.Join(missing, `", "`)), "run \"devtrack install\"")
 	default:
-		d.add("includeIf", checkPass, "every root is included in "+d.in.GlobalConfig, "")
+		d.pass("includeIf", "every root is included in "+d.in.GlobalConfig)
 	}
 }
 
@@ -193,22 +201,22 @@ func (d *doctor) checkHooks() {
 	const fix = "run \"devtrack install\""
 	called, err := d.in.ShimBinary()
 	if errors.Is(err, hooks.ErrNotInstalled) {
-		d.add("hooks", checkFail, "none in "+d.in.HooksDir(), fix)
+		d.fail("hooks", "none in "+d.in.HooksDir(), fix)
 		return
 	}
 	if err != nil {
-		d.add("hooks", checkFail, err.Error(), fix)
+		d.fail("hooks", err.Error(), fix)
 		return
 	}
 	binary, err := binaryPath()
 	switch {
 	case err != nil:
-		d.add("hooks", checkFail, err.Error(), "")
+		d.fail("hooks", err.Error(), "")
 	case called != filepath.ToSlash(binary):
-		d.add("hooks", checkFail, "they call "+called+", not "+filepath.ToSlash(binary),
+		d.fail("hooks", "they call "+called+", not "+filepath.ToSlash(binary),
 			fix+" to point them at this binary")
 	default:
-		d.add("hooks", checkPass, "they call "+called, "")
+		d.pass("hooks", "they call "+called)
 	}
 }
 
@@ -220,10 +228,10 @@ func (d *doctor) checkManagers() {
 	}
 	found := d.in.FindManagers(roots)
 	for _, f := range found {
-		d.add("hook managers", checkWarn, f.Manager.Name+" in "+f.Repo+": "+f.Manager.Note, "")
+		d.warn("hook managers", f.Manager.Name+" in "+f.Repo+": "+f.Manager.Note, "")
 	}
 	if len(found) == 0 {
-		d.add("hook managers", checkPass, "none under the roots", "")
+		d.pass("hook managers", "none under the roots")
 	}
 }
 
@@ -231,11 +239,11 @@ func (d *doctor) checkManagers() {
 func (d *doctor) checkStore() {
 	err := store.New(d.paths, nil).CheckWritable(d.cmd.Context())
 	if err != nil {
-		d.add("store", checkFail, err.Error(), "make sure "+d.paths.Data+" and "+d.paths.State+
+		d.fail("store", err.Error(), "make sure "+d.paths.Data+" and "+d.paths.State+
 			" are directories you can write to")
 		return
 	}
-	d.add("store", checkPass, filepath.Join(d.paths.Data, store.EventsDir)+" is writable", "")
+	d.pass("store", filepath.Join(d.paths.Data, store.EventsDir)+" is writable")
 }
 
 // clockSkew is how far past now the store's last write may be before doctor
@@ -255,13 +263,13 @@ func (d *doctor) checkClock() {
 	last, err := store.New(d.paths, loc).LastWrite(d.cmd.Context())
 	switch {
 	case err != nil:
-		d.add("clock", checkWarn, "cannot read the store: "+err.Error(), "")
+		d.warn("clock", "cannot read the store: "+err.Error(), "")
 	case last.After(now.Add(clockSkew)):
-		d.add("clock", checkWarn, fmt.Sprintf("events were written at %s, later than now (%s); "+
+		d.warn("clock", fmt.Sprintf("events were written at %s, later than now (%s); "+
 			"the system clock may be behind", last.In(loc).Format(clockLayout), now.Format(clockLayout)),
 			"set the system clock, such as by turning on network time")
 	default:
-		d.add("clock", checkPass, "now "+now.Format(clockLayout)+" in "+zone, "")
+		d.pass("clock", "now "+now.Format(clockLayout)+" in "+zone)
 	}
 }
 
