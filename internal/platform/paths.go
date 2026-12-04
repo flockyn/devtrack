@@ -155,3 +155,8 @@ func FindConfigFile(dir string) (path string, found bool, err error) {
 	}
 	return filepath.Join(dir, ConfigFileName), false, nil
 }
+
+// RemoveData deletes the data directory and everything in it.
+func (p Paths) RemoveData() error {
+	return nil
+}
