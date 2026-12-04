@@ -69,8 +69,8 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 		}
 		owner, _, _ := strings.Cut(repo, "/")
 		query := url.Values{"head": {owner + ":" + b.Name}, "state": {"all"}, "per_page": {"100"}}
-		var pulls []pullRequest
-		if err := h.get(ctx, h.api+"/repos/"+repo+"/pulls?"+query.Encode(), &pulls); err != nil {
+		pulls, err := h.pulls(ctx, h.api+"/repos/"+repo+"/pulls?"+query.Encode())
+		if err != nil {
 			return nil, err
 		}
 		for _, pr := range pulls {
@@ -119,7 +119,7 @@ func (h *Host) checks(ctx context.Context, repo, sha string) (string, error) {
 		State      string `json:"state"`
 		TotalCount int    `json:"total_count"`
 	}
-	if err := h.get(ctx, commit+"/status", &status); err != nil {
+	if _, err := h.get(ctx, commit+"/status", &status); err != nil {
 		return "", err
 	}
 	var runs struct {
@@ -128,7 +128,7 @@ func (h *Host) checks(ctx context.Context, repo, sha string) (string, error) {
 			Conclusion string `json:"conclusion"`
 		} `json:"check_runs"`
 	}
-	if err := h.get(ctx, commit+"/check-runs?per_page=100", &runs); err != nil {
+	if _, err := h.get(ctx, commit+"/check-runs?per_page=100", &runs); err != nil {
 		return "", err
 	}
 	seen := map[string]bool{}
@@ -154,21 +154,47 @@ func (h *Host) checks(ctx context.Context, repo, sha string) (string, error) {
 	return "", nil
 }
 
-// get decodes the JSON response to the API request at rawURL into v.
-func (h *Host) get(ctx context.Context, rawURL string, v any) error {
+// pulls returns the pull requests listed at rawURL, page by page.
+func (h *Host) pulls(ctx context.Context, rawURL string) ([]pullRequest, error) {
+	var all []pullRequest
+	for next := rawURL; next != ""; {
+		var items []pullRequest
+		var err error
+		if next, err = h.get(ctx, next, &items); err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+	}
+	return all, nil
+}
+
+// get decodes the JSON response to the API request at rawURL into v, and
+// returns the URL of the next page, empty on the last page.
+func (h *Host) get(ctx context.Context, rawURL string, v any) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+h.token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("github: %w", err)
+		return "", fmt.Errorf("github: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("github: GET %s: %s", req.URL.Path, resp.Status)
+		return "", fmt.Errorf("github: GET %s: %s", req.URL.Path, resp.Status)
 	}
-	return json.NewDecoder(resp.Body).Decode(v)
+	return nextLink(resp.Header.Get("Link")), json.NewDecoder(resp.Body).Decode(v)
+}
+
+// nextLink returns the rel="next" URL of a Link header, or empty.
+func nextLink(header string) string {
+	for _, link := range strings.Split(header, ",") {
+		target, params, _ := strings.Cut(link, ";")
+		if strings.Contains(params, `rel="next"`) {
+			return strings.Trim(strings.TrimSpace(target), "<>")
+		}
+	}
+	return ""
 }

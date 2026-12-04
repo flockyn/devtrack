@@ -175,3 +175,23 @@ func TestChangesCountsAStatusErrorAsAFailure(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, "failure", got[0].Pipeline)
 }
+
+func TestChangesFollowsPages(t *testing.T) {
+	h := serve(t, map[string]string{
+		repo + "/pulls?head=team:feature/login":        "pulls_open.json",
+		repo + "/pulls?head=team:feature/login&page=2": "pulls_merged.json",
+		commit(12) + "/status":                         "status_open.json",
+		commit(12) + "/check-runs":                     "check_runs_open.json",
+		commit(11) + "/status":                         "status_merged.json",
+		commit(11) + "/check-runs":                     "check_runs_merged.json",
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "feature/login"}}
+
+	got, err := h.Changes(context.Background(), day, branches)
+	require.NoError(t, err)
+	var numbers []int
+	for _, c := range got {
+		numbers = append(numbers, c.Number)
+	}
+	assert.Equal(t, []int{12, 11}, numbers)
+}
