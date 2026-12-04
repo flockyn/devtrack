@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# commit-file <path> <message>: commits the file as it is in the working tree to $GITHUB_REF_NAME through GitHub's
+# API (createCommitOnBranch), which GitHub signs, so the commit shows as Verified; a git push from the runner would
+# not be signed. Then moves the checkout to that commit. Needs GH_TOKEN with contents: write.
+set -euo pipefail
+path=$1 message=$2
+: "${GITHUB_REPOSITORY:?}" "${GITHUB_REF_NAME:?}"
+# shellcheck disable=SC2016 # GraphQL's own
+query='mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }'
+jq -n --arg query "$query" --arg repo "$GITHUB_REPOSITORY" --arg branch "$GITHUB_REF_NAME" \
+  --arg head "$(git rev-parse HEAD)" --arg message "$message" --arg path "$path" --arg contents "$(base64 -w0 "$path")" \
+  '{query: $query, variables: {input: {
+    branch: {repositoryNameWithOwner: $repo, branchName: $branch},
+    expectedHeadOid: $head,
+    message: {headline: $message},
+    fileChanges: {additions: [{path: $path, contents: $contents}]}}}}' |
+  gh api graphql --input - --jq '.data.createCommitOnBranch.commit.oid'
+git fetch -q origin "$GITHUB_REF_NAME"
+git reset -q --hard FETCH_HEAD

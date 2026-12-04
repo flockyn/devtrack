@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+version: 2
+
+builds:
+  - main: .
+    binary: devtrack
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+
+# The install scripts download these names: devtrack_<os>_<arch>.tar.gz, .zip on Windows.
+archives:
+  - formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    name_template: "devtrack_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+# The release workflow writes the notes and passes them with --release-notes.
+changelog:
+  disable: true
+
+# A version with a suffix (v0.1.0-rc.1) is a prerelease. The workflow sets MAKE_LATEST=false unless the version is
+# the highest stable one, so a patch on an older branch doesn't become latest.
+release:
+  prerelease: auto
+  make_latest: '{{ envOrDefault "MAKE_LATEST" "true" }}'
