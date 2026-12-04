@@ -38,6 +38,14 @@ function Install-DevTrack {
         Write-Host 'Installing DevTrack...' -ForegroundColor Cyan
         Write-Host "Fetching $asset ($version)..."
         Invoke-WebRequest -UseBasicParsing -Uri "$base/$asset" -OutFile (Join-Path $tmp $asset)
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/checksums.txt" -OutFile (Join-Path $tmp 'checksums.txt')
+
+        $line = Get-Content (Join-Path $tmp 'checksums.txt') | Where-Object { ($_ -split '\s+')[1] -eq $asset }
+        if (-not $line) { throw "devtrack: $asset is not listed in checksums.txt" }
+        $expected = ($line -split '\s+')[0].ToLower()
+        $actual = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLower()
+        if ($expected -ne $actual) { throw "devtrack: checksum mismatch for $asset (expected $expected, got $actual)" }
+        Write-Host 'Checksum verified'
 
         Expand-Archive -Force -Path (Join-Path $tmp $asset) -DestinationPath $tmp
         New-Item -ItemType Directory -Force -Path $binDir | Out-Null
