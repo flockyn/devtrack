@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 
@@ -44,4 +45,12 @@ func TestBuildRejectsWrongType(t *testing.T) {
 
 	_, err := Build[fmt.Stringer](kind, config.Section{"type": "hello"})
 	assert.EqualError(t, err, `type "hello" does not build a fmt.Stringer`)
+}
+
+func TestBuildReturnsFactoryError(t *testing.T) {
+	const kind config.Kind = "failing"
+	Register(kind, "broken", config.Spec{}, func(config.Section) (any, error) { return nil, errors.New("no token") })
+
+	_, err := Build[greeter](kind, config.Section{"type": "broken"})
+	assert.EqualError(t, err, "no token")
 }
