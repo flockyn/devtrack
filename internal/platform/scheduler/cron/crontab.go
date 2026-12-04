@@ -1,0 +1,79 @@
+package cron
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/flockyn/devtrack/internal/platform/scheduler"
+)
+
+// marker ends DevTrack's own crontab line.
+const marker = " # devtrack:daily"
+
+// Crontab schedules the daily run with a line in the user's crontab.
+type Crontab struct {
+	Run   scheduler.Runner // runs crontab
+	Local *time.Location   // the zone cron runs in; nil means time.Local
+}
+
+// Install adds the line, replacing an earlier one.
+func (c Crontab) Install(ctx context.Context, s scheduler.Schedule) error {
+	line, err := c.line(s)
+	if err != nil {
+		return err
+	}
+	lines, err := c.read(ctx)
+	if err != nil {
+		return err
+	}
+	return c.write(ctx, append(others(lines), line))
+}
+
+// line returns the crontab line that runs s.
+func (c Crontab) line(s scheduler.Schedule) (string, error) {
+	hour, minute, err := s.Clock()
+	if err != nil {
+		return "", err
+	}
+	var days []int
+	for _, d := range s.Days {
+		days = append(days, int(scheduler.Weekdays[d]))
+	}
+	slices.Sort(days)
+	list := make([]string, len(days))
+	for i, d := range days {
+		list[i] = strconv.Itoa(d)
+	}
+	return fmt.Sprintf("%d %d * * %s %s daily%s",
+		minute, hour, strings.Join(list, ","), shellQuote(s.Binary), marker), nil
+}
+
+func (c Crontab) read(ctx context.Context) ([]string, error) {
+	out, err := c.Run.Run(ctx, scheduler.Command{Name: "crontab", Args: []string{"-l"}})
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(strings.TrimRight(out, "\n"), "\n"), nil
+}
+
+func (c Crontab) write(ctx context.Context, lines []string) error {
+	content := strings.Join(lines, "\n") + "\n"
+	_, err := c.Run.Run(ctx, scheduler.Command{Name: "crontab", Args: []string{"-"}, Stdin: content})
+	return err
+}
+
+// others returns the lines that are not DevTrack's.
+func others(lines []string) []string {
+	return slices.DeleteFunc(slices.Clone(lines), func(l string) bool {
+		return strings.HasSuffix(l, marker)
+	})
+}
+
+// shellQuote quotes s as one POSIX shell word, with cron's % escaped.
+func shellQuote(s string) string {
+	return "'" + strings.NewReplacer("'", `'\''`, "%", `\%`).Replace(s) + "'"
+}
