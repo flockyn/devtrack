@@ -69,6 +69,14 @@ func TestComputeIDIgnoresDescriptiveFields(t *testing.T) {
 	assert.Equal(t, base.ID, e.ComputeID())
 }
 
+func TestComputeIDOfCheckoutDependsOnBranch(t *testing.T) {
+	a := commit()
+	a.Type = Checkout
+	b := a
+	b.Branch = "feat"
+	assert.NotEqual(t, a.ComputeID(), b.ComputeID())
+}
+
 func TestComputeIDSeparatesFields(t *testing.T) {
 	a := Event{Type: Commit, Repo: "ab", SHA: "c", Time: time.Unix(0, 0)}
 	b := Event{Type: Commit, Repo: "a", SHA: "bc", Time: time.Unix(0, 0)}

@@ -81,11 +81,15 @@ func (t Type) IsCorrection() bool {
 }
 
 // ComputeID returns the deterministic id: a hash of the type, repo, SHA, ref,
-// target, note text and the time in UTC. Equal inputs always give equal ids.
+// target, note kind and text, the time in UTC, and for a checkout its branch.
+// Equal inputs always give equal ids.
 func (e Event) ComputeID() string {
 	parts := []string{
 		string(e.Type), e.Repo, e.SHA, e.Ref, e.Target, e.Kind, e.Text,
 		e.Time.UTC().Format(time.RFC3339Nano),
+	}
+	if e.Type == Checkout {
+		parts = append(parts, e.Branch)
 	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(sum[:])[:idLen]
