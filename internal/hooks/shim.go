@@ -35,7 +35,23 @@ func Shim(name, binary, previous string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// parseShim returns the binary a shim calls, from its devtrack= line.
+func parseShim(shim []byte) (string, bool) {
+	for line := range strings.Lines(string(shim)) {
+		if quoted, ok := strings.CutPrefix(strings.TrimRight(line, "\r\n"), "devtrack="); ok {
+			return shellUnquote(quoted), true
+		}
+	}
+	return "", false
+}
+
 // shellQuote quotes s as one POSIX shell word.
 func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// shellUnquote reverses shellQuote.
+func shellUnquote(s string) string {
+	s = strings.TrimSuffix(strings.TrimPrefix(s, "'"), "'")
+	return strings.ReplaceAll(s, `'\''`, "'")
 }

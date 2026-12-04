@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,4 +47,47 @@ func TestShellQuote(t *testing.T) {
 	assert.Equal(t, "''", shellQuote(""))
 	assert.Equal(t, "'a b'", shellQuote("a b"))
 	assert.Equal(t, `'it'\''s'`, shellQuote("it's"))
+}
+
+func TestParseShim(t *testing.T) {
+	shim := func(binary string) string {
+		got, err := Shim("post-commit", binary, "")
+		require.NoError(t, err)
+		return string(got)
+	}
+	passThrough, err := Shim("pre-commit", "/usr/local/bin/devtrack", "/etc/git/hooks")
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name, shim, want string
+		ok               bool
+	}{
+		{"normal", shim("/usr/local/bin/devtrack"), "/usr/local/bin/devtrack", true},
+		{"single quote", shim("/opt/it's/devtrack"), "/opt/it's/devtrack", true},
+		{"spaces", shim("C:/Program Files/dev track/devtrack.exe"), "C:/Program Files/dev track/devtrack.exe", true},
+		{"crlf", strings.ReplaceAll(shim("C:/Program Files/it's/devtrack.exe"), "\n", "\r\n"), "C:/Program Files/it's/devtrack.exe", true},
+		{"foreign hook", "#!/bin/sh\nexec lint-staged\n", "", false},
+		{"pass-through shim", string(passThrough), "", false},
+		{"empty", "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := parseShim([]byte(tc.shim))
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestShellUnquote(t *testing.T) {
+	for _, s := range []string{
+		"/usr/local/bin/devtrack",
+		"C:/Program Files/devtrack.exe",
+		"it's",
+		"'it's' 'quoted''",
+		"$HOME/$(devtrack)",
+		`C:\Users\you\devtrack.exe`,
+		"",
+	} {
+		assert.Equal(t, s, shellUnquote(shellQuote(s)), s)
+	}
 }

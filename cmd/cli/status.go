@@ -44,18 +44,10 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	if asJSON, _ := cmd.Flags().GetBool(jsonFlag); asJSON {
 		return writeJSON(cmd.OutOrStdout(), st)
 	}
-	p := &installPrinter{w: cmd.OutOrStdout()}
+	p := &printer{w: cmd.OutOrStdout()}
 	p.printf("Events today:       %d\n", st.Today)
-	p.printf("Since last push:    %d (%s)\n", st.SinceLastPush, timeOr(st.LastPush, n.loc, "nothing pushed yet"))
-	p.printf("Last daily run:     %s\n", timeOr(st.LastDailyRun, n.loc, "never"))
-	p.printf("Next scheduled run: %s\n", timeOr(st.NextRun, n.loc, "not scheduled"))
+	p.printf("Since last push:    %d (nothing pushed yet)\n", st.SinceLastPush)
+	p.printf("Last daily run:     never\n")
+	p.printf("Next scheduled run: not scheduled\n")
 	return p.err
-}
-
-// timeOr formats t in loc, or returns none when t is nil.
-func timeOr(t *time.Time, loc *time.Location, none string) string {
-	if t == nil {
-		return none
-	}
-	return t.In(loc).Format("2006-01-02 15:04")
 }

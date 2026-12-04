@@ -65,7 +65,7 @@ func runInstall(cmd *cobra.Command, _ []string) error {
 }
 
 func printInstall(w io.Writer, in hooks.Installer, res hooks.Result) error {
-	p := &installPrinter{w: w}
+	p := &printer{w: w}
 	p.printf("Added to %s:\n", in.GlobalConfig)
 	for _, c := range res.Conditions {
 		p.printf("  includeIf %q\n", c)
@@ -88,7 +88,7 @@ func runUninstall(cmd *cobra.Command, keepData bool) error {
 	if err := in.Uninstall(); err != nil {
 		return err
 	}
-	p := &installPrinter{w: cmd.OutOrStdout()}
+	p := &printer{w: cmd.OutOrStdout()}
 	p.printf("Removed DevTrack's hooks and its lines in %s\n", in.GlobalConfig)
 	if keepData {
 		p.printf("Kept recorded data in %s\n", paths.Data)
@@ -131,13 +131,13 @@ func binaryPath() (string, error) {
 	return os.Executable()
 }
 
-// installPrinter writes lines and keeps the first error.
-type installPrinter struct {
+// printer writes lines and keeps the first error.
+type printer struct {
 	w   io.Writer
 	err error
 }
 
-func (p *installPrinter) printf(format string, args ...any) {
+func (p *printer) printf(format string, args ...any) {
 	if p.err == nil {
 		_, p.err = fmt.Fprintf(p.w, format, args...)
 	}

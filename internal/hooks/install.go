@@ -105,7 +105,7 @@ func (in Installer) ShimBinary() (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("read %s hook: %w", name, err)
 		}
-		b, ok := shimBinary(shim)
+		b, ok := parseShim(shim)
 		if !ok {
 			return "", fmt.Errorf("the %s hook does not call devtrack", name)
 		}
@@ -115,17 +115,6 @@ func (in Installer) ShimBinary() (string, error) {
 		binary = b
 	}
 	return binary, nil
-}
-
-// shimBinary returns the binary set in a shim's devtrack= line.
-func shimBinary(shim []byte) (string, bool) {
-	for line := range strings.Lines(string(shim)) {
-		if quoted, ok := strings.CutPrefix(strings.TrimRight(line, "\r\n"), "devtrack="); ok {
-			quoted = strings.TrimSuffix(strings.TrimPrefix(quoted, "'"), "'")
-			return strings.ReplaceAll(quoted, `'\''`, "'"), true
-		}
-	}
-	return "", false
 }
 
 // FindManagers returns the hook managers used in the repositories under roots.

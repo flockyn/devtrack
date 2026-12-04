@@ -181,11 +181,13 @@ func (d *doctor) checkIncludeIf() {
 	if !ok {
 		return
 	}
-	missing, err := d.in.Missing(roots)
-	switch {
-	case len(roots) == 0:
+	if len(roots) == 0 {
 		d.fail("includeIf", "collect.roots is empty", "add the folders that hold your repositories to "+
 			"collect.roots in "+d.path+", then run \"devtrack install\"")
+		return
+	}
+	missing, err := d.in.Missing(roots)
+	switch {
 	case err != nil:
 		d.fail("includeIf", err.Error(), "")
 	case len(missing) > 0:
@@ -255,9 +257,8 @@ const clockSkew = time.Minute
 func (d *doctor) checkClock() {
 	loc, zone := time.Local, "the system time zone"
 	if d.cfg != nil && d.cfg.Timezone != "" {
-		if l, err := d.cfg.Location(); err == nil {
-			loc, zone = l, d.cfg.Timezone
-		}
+		loc, _ = d.cfg.Location() // a loaded config has a valid zone
+		zone = d.cfg.Timezone
 	}
 	now := time.Now().In(loc)
 	last, err := store.New(d.paths, loc).LastWrite(d.cmd.Context())
@@ -285,7 +286,7 @@ func writeJSON(w io.Writer, v any) error {
 
 // writeChecks writes one line per check, then its fix on the next line.
 func writeChecks(w io.Writer, checks []check) error {
-	p := &installPrinter{w: w}
+	p := &printer{w: w}
 	for _, c := range checks {
 		p.printf("[%s] %s: %s\n", c.Status, c.Name, c.Detail)
 		if c.Fix != "" {
