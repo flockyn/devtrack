@@ -3,6 +3,7 @@ package pipeline_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -70,4 +71,20 @@ func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
 
 	assert.Equal(t, []host.Change{change}, d.Found.Changes)
 	assert.Contains(t, log.String(), "lookup: change #12 merged: Fix login "+change.URL+"\n")
+}
+
+func TestDailyPushesEvenWhenTheLookupFails(t *testing.T) {
+	d, log, pushed := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Changes(mock.Anything, d.Day, mock.Anything).Return(nil, errors.New("401 Unauthorized"))
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}}}
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	assert.EqualError(t, err, "partly failed: lookup: 401 Unauthorized")
+	assert.Equal(t, []time.Time{d.Day}, *pushed)
+	assert.Equal(t, []string{"lookup failed: 401 Unauthorized"}, d.Found.Notes)
+	assert.Regexp(t, `lookup: failed after \S+: 401 Unauthorized\npush: done in`, log.String())
 }
