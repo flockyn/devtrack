@@ -17,6 +17,7 @@ var registry = struct {
 // Register sets the spec and factory for the plugin called name in sections
 // of kind, replacing any earlier one.
 func Register(kind config.Kind, name string, spec config.Spec, build Factory) {
+	config.Register(kind, name, spec)
 	registry.Lock()
 	defer registry.Unlock()
 	if registry.factories[kind] == nil {

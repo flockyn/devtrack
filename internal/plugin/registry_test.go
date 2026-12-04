@@ -21,3 +21,13 @@ func TestBuildMakesTheSelectedPlugin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, greeter{name: "world"}, got)
 }
+
+func TestRegisterSetsTheConfigSpec(t *testing.T) {
+	const kind config.Kind = "spec"
+	spec := config.Spec{Required: []string{"who"}}
+	Register(kind, "hello", spec, func(config.Section) (any, error) { return greeter{}, nil })
+
+	got, ok := config.Lookup(kind, "hello")
+	require.True(t, ok, "config validation knows the plugin")
+	assert.Equal(t, spec.Required, got.Required)
+}
