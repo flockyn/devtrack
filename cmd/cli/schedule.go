@@ -40,3 +40,19 @@ func installSchedule(cmd *cobra.Command, cfg *config.Config, binary string) erro
 		s.Name(), strings.Join(sched.Days, ", "), sched.Time, loc)
 	return p.err
 }
+
+// removeSchedule removes the daily run where this system can schedule it.
+func removeSchedule(ctx context.Context, p *printer) error {
+	s, err := newScheduler(ctx)
+	if errors.Is(err, scheduler.ErrUnsupported) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.Remove(ctx); err != nil {
+		return err
+	}
+	p.printf("Removed the daily run from %s\n", s.Name())
+	return nil
+}

@@ -34,7 +34,7 @@ func newUninstallCmd() *cobra.Command {
 	var keepData bool
 	cmd := &cobra.Command{
 		Use:   "uninstall",
-		Short: "Remove what install added to the global Git config, and the hooks",
+		Short: "Remove what install added to the global Git config, the hooks and the schedule",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runUninstall(cmd, keepData)
@@ -96,6 +96,9 @@ func runUninstall(cmd *cobra.Command, keepData bool) error {
 	}
 	p := &printer{w: cmd.OutOrStdout()}
 	p.printf("Removed DevTrack's hooks and its lines in %s\n", in.GlobalConfig)
+	if err := removeSchedule(cmd.Context(), p); err != nil {
+		return err
+	}
 	if keepData {
 		p.printf("Kept recorded data in %s\n", paths.Data)
 		return p.err

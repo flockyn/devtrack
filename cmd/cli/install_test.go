@@ -77,6 +77,16 @@ func TestInstallWorksWhereSchedulingIsNotSupported(t *testing.T) {
 	assert.Contains(t, out, "Not scheduled: scheduling is not supported on this system yet; run devtrack daily yourself\n")
 }
 
+func TestUninstallRemovesTheSchedule(t *testing.T) {
+	useRoot(t)
+	s := useScheduler(t)
+	s.EXPECT().Remove(mock.Anything).Return(nil).Once()
+
+	out, err := run(t, "dev", "uninstall")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Removed the daily run from the test scheduler\n")
+}
+
 func TestUninstallCanDeleteData(t *testing.T) {
 	useRoot(t)
 	data := filepath.Join(os.Getenv("DEVTRACK_HOME"), "data")
