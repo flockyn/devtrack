@@ -1,6 +1,12 @@
 package launchd
 
 import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
@@ -17,3 +23,43 @@ type Agent struct {
 	Local *time.Location   // the zone launchd runs in; nil means time.Local
 	Run   scheduler.Runner // runs launchctl
 }
+
+// Install writes the plist and loads the agent, unloading an earlier one first.
+func (a Agent) Install(ctx context.Context, s scheduler.Schedule) error {
+	plist, err := a.Plist(s)
+	if err != nil {
+		return err
+	}
+	for _, dir := range []string{a.Dir, a.Logs} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return fmt.Errorf("create %s: %w", dir, err)
+		}
+	}
+	if err := a.unload(ctx); err != nil {
+		return err
+	}
+	if err := os.WriteFile(a.path(), plist, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", a.path(), err)
+	}
+	return a.launchctl(ctx, "bootstrap", a.domain(), a.path())
+}
+
+// unload boots the agent out of the user's domain; it is fine if it is not loaded.
+func (a Agent) unload(ctx context.Context) error {
+	err := a.launchctl(ctx, "bootout", a.domain()+"/"+label)
+	if err != nil && (strings.Contains(err.Error(), "No such process") ||
+		strings.Contains(err.Error(), "Could not find specified service")) {
+		return nil
+	}
+	return err
+}
+
+func (a Agent) launchctl(ctx context.Context, args ...string) error {
+	_, err := a.Run.Run(ctx, scheduler.Command{Name: "launchctl", Args: args})
+	return err
+}
+
+// domain is the user's GUI launchd domain, such as gui/501.
+func (a Agent) domain() string { return "gui/" + strconv.Itoa(a.UID) }
+
+func (a Agent) path() string { return filepath.Join(a.Dir, label+".plist") }
