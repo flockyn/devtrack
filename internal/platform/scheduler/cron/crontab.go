@@ -48,8 +48,8 @@ func (c Crontab) line(s scheduler.Schedule) (string, error) {
 	moved := at.In(local)
 	shift := int(dateOf(moved).Sub(dateOf(at)).Hours() / 24)
 	var days []int
-	for _, d := range s.Days {
-		days = append(days, (int(scheduler.Weekdays[d])+shift+7)%7)
+	for _, d := range s.Weekdays() {
+		days = append(days, (int(d)+shift+7)%7)
 	}
 	slices.Sort(days)
 	list := make([]string, len(days))
@@ -88,9 +88,12 @@ func (c Crontab) write(ctx context.Context, lines []string) error {
 
 // others returns the lines that are not DevTrack's.
 func others(lines []string) []string {
-	return slices.DeleteFunc(slices.Clone(lines), func(l string) bool {
-		return strings.HasSuffix(l, marker)
-	})
+	return slices.DeleteFunc(slices.Clone(lines), ours)
+}
+
+// ours reports whether line is DevTrack's.
+func ours(line string) bool {
+	return strings.HasSuffix(line, marker)
 }
 
 // shellQuote quotes s as one POSIX shell word, with cron's % escaped.
@@ -117,7 +120,7 @@ func (c Crontab) Installed(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return len(others(lines)) < len(lines), nil
+	return slices.ContainsFunc(lines, ours), nil
 }
 
 // Name says where the run is registered.

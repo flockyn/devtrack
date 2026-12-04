@@ -33,11 +33,9 @@ func NewScheduler(ctx context.Context, env Env, run scheduler.Runner) (scheduler
 
 // userUnitDir returns systemd's user unit directory under the XDG config home.
 func userUnitDir(env Env) (string, error) {
-	if v := env.get("XDG_CONFIG_HOME"); filepath.IsAbs(v) {
-		return filepath.Join(v, "systemd", "user"), nil
+	base, err := xdgBase(env, "XDG_CONFIG_HOME", ".config")
+	if err != nil {
+		return "", err
 	}
-	if env.Home == "" {
-		return "", ErrNoHome
-	}
-	return filepath.Join(env.Home, ".config", "systemd", "user"), nil
+	return filepath.Join(base, "systemd", "user"), nil
 }

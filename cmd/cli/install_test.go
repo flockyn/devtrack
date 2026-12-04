@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/hooks"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -54,7 +55,7 @@ func TestInstallAndUninstall(t *testing.T) {
 
 func TestInstallSchedulesTheDailyRun(t *testing.T) {
 	root, _ := useRoot(t)
-	writeConfig(t, filepath.Join(os.Getenv("DEVTRACK_HOME"), "config", "config"), "version = 1\n"+
+	writeConfig(t, filepath.Join(os.Getenv("DEVTRACK_HOME"), "config", platform.ConfigFileName), "version = 1\n"+
 		"timezone = \"Asia/Jakarta\"\n[collect]\nroots = ["+strconv.Quote(root)+"]\n"+
 		"[schedule]\ndays = [\"sat\"]\ntime = \"07:30\"\n")
 	s := useScheduler(t)

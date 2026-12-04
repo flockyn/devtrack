@@ -13,8 +13,8 @@ import (
 
 // Unit file names.
 const (
-	ServiceName = "devtrack-daily.service"
-	TimerName   = "devtrack-daily.timer"
+	serviceName = "devtrack-daily.service"
+	timerName   = "devtrack-daily.timer"
 )
 
 // Timer schedules the daily run with a systemd user timer.
@@ -32,7 +32,7 @@ func (t Timer) Install(ctx context.Context, s scheduler.Schedule) error {
 	if err := os.MkdirAll(t.Dir, 0o755); err != nil {
 		return fmt.Errorf("create unit directory: %w", err)
 	}
-	for name, b := range map[string][]byte{ServiceName: service, TimerName: timer} {
+	for name, b := range map[string][]byte{serviceName: service, timerName: timer} {
 		if err := os.WriteFile(filepath.Join(t.Dir, name), b, 0o644); err != nil {
 			return fmt.Errorf("write %s: %w", name, err)
 		}
@@ -40,7 +40,7 @@ func (t Timer) Install(ctx context.Context, s scheduler.Schedule) error {
 	if err := t.systemctl(ctx, "daemon-reload"); err != nil {
 		return err
 	}
-	return t.systemctl(ctx, "enable", "--now", TimerName)
+	return t.systemctl(ctx, "enable", "--now", timerName)
 }
 
 func (t Timer) systemctl(ctx context.Context, args ...string) error {
@@ -53,10 +53,10 @@ func (t Timer) Remove(ctx context.Context) error {
 	if installed, err := t.Installed(ctx); err != nil || !installed {
 		return err
 	}
-	if err := t.systemctl(ctx, "disable", "--now", TimerName); err != nil {
+	if err := t.systemctl(ctx, "disable", "--now", timerName); err != nil {
 		return err
 	}
-	for _, name := range []string{TimerName, ServiceName} {
+	for _, name := range []string{timerName, serviceName} {
 		if err := os.Remove(filepath.Join(t.Dir, name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("remove %s: %w", name, err)
 		}
@@ -66,15 +66,15 @@ func (t Timer) Remove(ctx context.Context) error {
 
 // Installed reports whether the timer unit exists.
 func (t Timer) Installed(context.Context) (bool, error) {
-	_, err := os.Stat(filepath.Join(t.Dir, TimerName))
+	_, err := os.Stat(filepath.Join(t.Dir, timerName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("look for %s: %w", TimerName, err)
+		return false, fmt.Errorf("look for %s: %w", timerName, err)
 	}
 	return true, nil
 }
 
 // Name says where the run is registered.
-func (Timer) Name() string { return "the systemd user timer " + TimerName }
+func (Timer) Name() string { return "the systemd user timer " + timerName }
