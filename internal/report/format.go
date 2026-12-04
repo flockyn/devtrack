@@ -18,8 +18,8 @@ const (
 
 // Template file names inside a format's directory.
 const (
-	FileTemplate = "file.md.tmpl" // renders a new report file from a Period
-	DayTemplate  = "day.md.tmpl"  // renders one day's section from a DayView
+	FileTemplate = "file.md.tmpl"
+	DayTemplate  = "day.md.tmpl"
 )
 
 //go:embed templates
@@ -37,10 +37,9 @@ type Format struct {
 	day      *template.Template
 }
 
-// LoadFormat loads the templates of the named format. Each template is read
-// from override at "<name>/file.md.tmpl" and "<name>/day.md.tmpl" when present
-// (override may be nil), else from the built-in templates. A custom name works
-// when override has both templates.
+// LoadFormat loads the named format, reading each template from
+// "<name>/<template>" in override (which may be nil) before the built-in ones.
+// It returns ErrUnknownFormat when a template is found in neither.
 func LoadFormat(name string, override fs.FS) (*Format, error) {
 	if name == "" || !fs.ValidPath(name) {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownFormat, name)
@@ -99,8 +98,7 @@ func (f *Format) RenderDay(day Day) ([]byte, error) {
 	return execute(f.day, day.View())
 }
 
-// execute renders tmpl and ends the output with exactly one newline, so
-// templates need not manage trailing blank lines.
+// execute renders tmpl and ends the output with exactly one newline.
 func execute(tmpl *template.Template, data any) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := tmpl.Execute(&buf, data); err != nil {

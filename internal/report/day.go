@@ -48,7 +48,7 @@ type Change struct {
 	Number int    // request number; 0 for a plain branch
 	Branch string // used as the label when Number is 0
 	URL    string
-	State  string // from data only: merged, opened, pipeline failed, in progress, ...
+	State  string // merged, opened, pipeline failed, in progress, ...
 }
 
 // Task is a piece of repo work: a group of related branches and commits.
@@ -69,8 +69,8 @@ type Day struct {
 	Next     []Entry
 }
 
-// DayView is the data a day-section template renders. Lists hold finished
-// one-line Markdown snippets so templates only decide where each kind goes.
+// DayView is the data a day template renders. Its lists hold finished
+// one-line Markdown snippets.
 type DayView struct {
 	Period
 	Day      Day        // the raw data, for templates that need more

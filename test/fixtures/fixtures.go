@@ -1,6 +1,6 @@
-// Package fixtures holds shared, package-agnostic test helpers and sample data
-// used across the suite. It deliberately imports no project packages so any
-// test (white-box included) can use it without an import cycle.
+// Package fixtures holds shared test helpers and sample data. It imports no
+// project packages, so any test, white-box included, can use it without an
+// import cycle.
 //
 // Report goldens live under report/<format>/ and are embedded, so tests read
 // them without depending on the working directory. To rewrite the goldens
