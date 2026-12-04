@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -71,10 +72,19 @@ func runDoctor(cmd *cobra.Command, _ []string) error {
 	d.checkManagers()
 	d.checkStore()
 	d.checkClock()
-	if err := writeChecks(cmd.OutOrStdout(), d.checks); err != nil {
+	failed := d.err()
+	if asJSON, _ := cmd.Flags().GetBool(jsonFlag); asJSON {
+		err = writeJSON(cmd.OutOrStdout(), struct {
+			OK     bool    `json:"ok"`
+			Checks []check `json:"checks"`
+		}{OK: failed == nil, Checks: d.checks})
+	} else {
+		err = writeChecks(cmd.OutOrStdout(), d.checks)
+	}
+	if err != nil {
 		return err
 	}
-	return d.err()
+	return failed
 }
 
 func (d *doctor) add(name, status, detail, fix string) {
@@ -257,6 +267,13 @@ func (d *doctor) checkClock() {
 
 // clockLayout formats times in doctor's clock check.
 const clockLayout = "2006-01-02 15:04 -0700"
+
+// writeJSON writes v as indented JSON.
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
 
 // writeChecks writes one line per check, then its fix on the next line.
 func writeChecks(w io.Writer, checks []check) error {
