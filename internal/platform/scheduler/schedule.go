@@ -1,0 +1,51 @@
+package scheduler
+
+import (
+	"fmt"
+	"time"
+)
+
+// Weekdays maps the configured day names to their weekdays.
+var Weekdays = map[string]time.Weekday{
+	"sun": time.Sunday, "mon": time.Monday, "tue": time.Tuesday, "wed": time.Wednesday,
+	"thu": time.Thursday, "fri": time.Friday, "sat": time.Saturday,
+}
+
+// Schedule is when the daily run happens and the binary it calls.
+type Schedule struct {
+	Days     []string       // mon … sun
+	Time     string         // HH:MM in Location
+	Location *time.Location // the configured time zone
+	Binary   string         // absolute path of devtrack
+}
+
+// Clock returns the hour and minute of s.Time.
+func (s Schedule) Clock() (hour, minute int, err error) {
+	t, err := time.Parse("15:04", s.Time)
+	if err != nil {
+		return 0, 0, fmt.Errorf("schedule time %q is not HH:MM", s.Time)
+	}
+	return t.Hour(), t.Minute(), nil
+}
+
+// Next returns the first run strictly after now.
+func (s Schedule) Next(now time.Time) (time.Time, error) {
+	hour, minute, err := s.Clock()
+	if err != nil {
+		return time.Time{}, err
+	}
+	on := map[time.Weekday]bool{}
+	for _, d := range s.Days {
+		if wd, ok := Weekdays[d]; ok {
+			on[wd] = true
+		}
+	}
+	local := now.In(s.Location)
+	for i := range 8 {
+		run := time.Date(local.Year(), local.Month(), local.Day()+i, hour, minute, 0, 0, s.Location)
+		if on[run.Weekday()] && run.After(now) {
+			return run, nil
+		}
+	}
+	return time.Time{}, fmt.Errorf("schedule has no valid day in %v", s.Days)
+}
