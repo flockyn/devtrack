@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -18,9 +19,17 @@ import (
 	"github.com/flockyn/devtrack/internal/store"
 )
 
+const addTemplate = `# One entry per line; empty lines and lines starting with # are ignored.
+# Start a line with @ for a meeting, ! for a blocker or > for a next step;
+# anything else is work. End it with HH:MM-HH:MM for a time range and
+# #project for a project, such as:
+#
+#   @ Sprint planning 10:00-11:00 #shop
+`
+
 type addOptions struct {
 	editor    bool
-	kind     string
+	kind      string
 	timeRange string
 	project   string
 	date      string
@@ -33,14 +42,16 @@ func newAddCmd() *cobra.Command {
 		Short: "Add a manual entry: work, a meeting, a blocker or a next step",
 		Long: `Add a manual entry for work Git can't see.
 
-With text, adds one entry. Without, reads one entry per line from stdin.
+With text, adds one entry. Without, reads one entry per line from stdin when
+it is piped, else opens $VISUAL or $EDITOR on a short template.
 
 A line may start with @ (meeting), ! (blocker) or > (next step), and end with
 HH:MM-HH:MM (time range) and #project. The flags apply to every entry and win
 over what the text says.`,
 		Example: `  devtrack add "Support QA with the release"
   devtrack add "@ Sprint planning 10:00-11:00 #shop"
-  devtrack add "Waiting for VPN access" --kind blocker --date 2026-12-01`,
+  devtrack add "Waiting for VPN access" --kind blocker --date 2026-12-01
+  devtrack add --editor`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runAdd(cmd, args, o)
 		},
@@ -55,6 +66,9 @@ over what the text says.`,
 }
 
 func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
+	if o.editor && len(args) > 0 {
+		return errors.New("give the text or --editor, not both")
+	}
 	if err := o.check(); err != nil {
 		return err
 	}
@@ -66,7 +80,7 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 	if err != nil {
 		return err
 	}
-	entries, err := readEntries(cmd, args)
+	entries, err := readEntries(cmd, args, o.editor)
 	if err != nil {
 		return err
 	}
@@ -116,8 +130,8 @@ func (o *addOptions) apply(e collector.Entry) collector.Entry {
 	return e
 }
 
-// readEntries parses the entries from args or stdin.
-func readEntries(cmd *cobra.Command, args []string) ([]collector.Entry, error) {
+// readEntries parses the entries from args, the editor or piped stdin.
+func readEntries(cmd *cobra.Command, args []string, editor bool) ([]collector.Entry, error) {
 	if len(args) > 0 {
 		e, err := collector.ParseEntry(strings.Join(args, " "))
 		if err != nil {
@@ -125,11 +139,35 @@ func readEntries(cmd *cobra.Command, args []string) ([]collector.Entry, error) {
 		}
 		return []collector.Entry{e}, nil
 	}
-	text, err := io.ReadAll(cmd.InOrStdin())
+	var text []byte
+	var err error
+	if editor || isTerminal(cmd.InOrStdin()) {
+		text, err = editEntries(cmd)
+	} else {
+		text, err = io.ReadAll(cmd.InOrStdin())
+	}
 	if err != nil {
 		return nil, err
 	}
 	return parseLines(text)
+}
+
+// editEntries opens the entry template in the editor and returns the result.
+func editEntries(cmd *cobra.Command) (_ []byte, err error) {
+	f, err := os.CreateTemp("", "devtrack-add-*.txt")
+	if err != nil {
+		return nil, fmt.Errorf("create entry file: %w", err)
+	}
+	path := f.Name()
+	defer func() { err = errors.Join(err, os.Remove(path)) }()
+	_, err = f.WriteString(addTemplate)
+	if err = errors.Join(err, f.Close()); err != nil {
+		return nil, fmt.Errorf("write entry file: %w", err)
+	}
+	if err := runEditor(cmd, path); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
 }
 
 // parseLines parses each line of text that is not empty or a # comment,
@@ -162,7 +200,12 @@ func parseLines(text []byte) ([]collector.Entry, error) {
 
 // isTerminal reports whether r is an interactive terminal.
 func isTerminal(r io.Reader) bool {
-	return false
+	f, ok := r.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // notes is what the manual entry commands share: the store, its time zone
