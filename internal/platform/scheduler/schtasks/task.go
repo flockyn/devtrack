@@ -78,17 +78,13 @@ func (t Task) schtasks(ctx context.Context, args ...string) error {
 	return err
 }
 
-// notFound reports whether err says the task does not exist.
-func notFound(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "cannot find")
-}
-
 // Remove deletes the task; it does nothing when there is none.
 func (t Task) Remove(ctx context.Context) error {
-	if err := t.schtasks(ctx, "/Delete", "/TN", name, "/F"); !notFound(err) {
+	installed, err := t.Installed(ctx)
+	if err != nil || !installed {
 		return err
 	}
-	return nil
+	return t.schtasks(ctx, "/Delete", "/TN", name, "/F")
 }
 
 // Name says where the run is registered.

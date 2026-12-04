@@ -3,7 +3,6 @@ package schtasks
 import (
 	"context"
 	"encoding/binary"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,9 +18,9 @@ import (
 )
 
 var (
-	list        = schtasks("/Query", "/FO", "CSV", "/NH")
-	remove      = schtasks("/Delete", "/TN", "devtrack-daily", "/F")
-	errNotFound = errors.New("schtasks /Query /TN devtrack-daily: exit status 1: ERROR: The system cannot find the file specified")
+	list   = schtasks("/Query", "/FO", "CSV", "/NH")
+	remove = schtasks("/Delete", "/TN", "devtrack-daily", "/F")
+	listed = "\"\\devtrack-daily\",\"07.12.2026 17:00:00\",\"Bereit\"\r\n"
 )
 
 func schtasks(args ...string) scheduler.Command {
@@ -101,21 +100,29 @@ func TestInstalledFailsWhenTheListingFails(t *testing.T) {
 	assert.ErrorIs(t, err, assert.AnError)
 }
 
-func TestRemoveDeletesTheTask(t *testing.T) {
-	for name, err := range map[string]error{"found": nil, "not found": errNotFound} {
-		t.Run(name, func(t *testing.T) {
-			task, run := newTask(t)
-			run.EXPECT().Run(mock.Anything, remove).Return("", err).Once()
+func TestRemoveDeletesAnInstalledTask(t *testing.T) {
+	task, run := newTask(t)
+	run.EXPECT().Run(mock.Anything, list).Return(listed, nil).Once()
+	run.EXPECT().Run(mock.Anything, remove).Return("SUCCESS: The scheduled task \"devtrack-daily\" was successfully deleted.\n", nil).Once()
+	assert.NoError(t, task.Remove(context.Background()))
+}
 
-			assert.NoError(t, task.Remove(context.Background()))
-		})
-	}
+func TestRemoveSkipsAMissingTask(t *testing.T) {
+	task, run := newTask(t)
+	run.EXPECT().Run(mock.Anything, list).Return("\"\\Microsoft\\Office\\Update\",\"N/D\",\"Pronto\"\r\n", nil).Once()
+	assert.NoError(t, task.Remove(context.Background()))
+}
+
+func TestRemoveFailsWhenTheListingFails(t *testing.T) {
+	task, run := newTask(t)
+	run.EXPECT().Run(mock.Anything, list).Return("", assert.AnError).Once()
+	assert.ErrorIs(t, task.Remove(context.Background()), assert.AnError)
 }
 
 func TestRemoveFailsWhenSchtasksFails(t *testing.T) {
 	task, run := newTask(t)
+	run.EXPECT().Run(mock.Anything, list).Return(listed, nil).Once()
 	run.EXPECT().Run(mock.Anything, remove).Return("", assert.AnError).Once()
-
 	assert.ErrorIs(t, task.Remove(context.Background()), assert.AnError)
 }
 
