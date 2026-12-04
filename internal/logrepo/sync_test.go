@@ -213,3 +213,44 @@ func TestSyncWithNoEventsPushesNothing(t *testing.T) {
 
 	assert.Empty(t, fixtures.Git(t, remote, "for-each-ref"))
 }
+
+// commitFile writes content to name in the clone at dir and commits it.
+func commitFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644))
+	fixtures.Git(t, dir, "add", name)
+	fixtures.Git(t, dir, "commit", "-q", "-m", "edit "+name)
+}
+
+func TestSyncAbortsARebaseThatConflicts(t *testing.T) {
+	remote := newRemote(t)
+	server := filepath.Join(t.TempDir(), "server")
+	fixtures.Git(t, t.TempDir(), "clone", "-q", remote, server)
+	commitFile(t, server, "README.md", "log\n")
+	fixtures.Git(t, server, "push", "-q", "origin", "HEAD")
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	commitFile(t, m.cfg.Path, "README.md", "mine\n")
+	fixtures.Git(t, server, "pull", "-q", "origin", fixtures.Git(t, server, "symbolic-ref", "--short", "HEAD"))
+	commitFile(t, server, "README.md", "theirs\n")
+	fixtures.Git(t, server, "push", "-q", "origin", "HEAD")
+	b := note("b", at(2, 9))
+	require.NoError(t, m.store.Append(t.Context(), b))
+
+	require.Error(t, m.repo.Sync(t.Context(), at(2, 18)))
+
+	gitDir := filepath.Join(m.cfg.Path, ".git")
+	assert.NoDirExists(t, filepath.Join(gitDir, "rebase-merge"))
+	assert.NoDirExists(t, filepath.Join(gitDir, "rebase-apply"))
+	checkpoint, err := m.repo.checkpoint()
+	require.NoError(t, err)
+	assert.True(t, checkpoint.Equal(at(1, 18)), "the checkpoint stays at %v, got %v", at(1, 18), checkpoint)
+
+	commitFile(t, server, "README.md", "mine\n")
+	fixtures.Git(t, server, "push", "-q", "origin", "HEAD")
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(2, 18)))
+
+	assert.Equal(t, []string{b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/02.jsonl")))
+}

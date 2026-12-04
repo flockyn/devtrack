@@ -7,8 +7,9 @@
 // pushes, and on a rejected push rebases on the remote and tries again. Day
 // files are marked merge=union in the clone's local attributes, so a rebase
 // over another machine's lines of the same day never conflicts; readers drop
-// repeated ids. Files named DD.remote.jsonl belong to remote mode and are
-// never written.
+// repeated ids. A rebase that conflicts on any other file is aborted and the
+// sync fails. Files named DD.remote.jsonl belong to remote mode and are never
+// written.
 //
 // After a successful push the given day is recorded as the checkpoint in the
 // state dir. The checkpoint day is read again on the next sync, so events

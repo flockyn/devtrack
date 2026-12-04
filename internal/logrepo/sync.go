@@ -108,7 +108,7 @@ func (r *Repo) commit(ctx context.Context, message string) error {
 const pushAttempts = 3
 
 // push pushes the current branch, rebasing it on the remote's and trying
-// again when the push fails.
+// again when the push fails. A rebase that fails is aborted.
 func (r *Repo) push(ctx context.Context) error {
 	branch, err := r.git(ctx, "symbolic-ref", "--short", "HEAD")
 	if err != nil {
@@ -120,7 +120,8 @@ func (r *Repo) push(ctx context.Context) error {
 			return err
 		}
 		if _, err := r.git(ctx, "pull", "-q", "--rebase", "origin", branch); err != nil {
-			return err
+			_, abortErr := r.git(ctx, "rebase", "--abort")
+			return errors.Join(err, abortErr)
 		}
 	}
 }
