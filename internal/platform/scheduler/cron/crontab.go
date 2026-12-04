@@ -110,3 +110,15 @@ func (c Crontab) Remove(ctx context.Context) error {
 	}
 	return c.write(ctx, kept)
 }
+
+// Installed reports whether the crontab has the line.
+func (c Crontab) Installed(ctx context.Context) (bool, error) {
+	lines, err := c.read(ctx)
+	if err != nil {
+		return false, err
+	}
+	return len(others(lines)) < len(lines), nil
+}
+
+// Name says where the run is registered.
+func (Crontab) Name() string { return "the user's crontab" }

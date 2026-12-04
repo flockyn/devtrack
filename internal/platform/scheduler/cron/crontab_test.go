@@ -105,3 +105,21 @@ func TestRemoveLeavesACrontabWithoutItsLineAlone(t *testing.T) {
 	run.EXPECT().Run(mock.Anything, list).Return(other, nil).Once()
 	require.NoError(t, c.Remove(context.Background()))
 }
+
+func TestInstalledLooksForItsOwnLine(t *testing.T) {
+	c, run := newCrontab(t)
+	run.EXPECT().Run(mock.Anything, list).Return(other, nil).Once()
+	run.EXPECT().Run(mock.Anything, list).Return(other+entry, nil).Once()
+
+	installed, err := c.Installed(context.Background())
+	require.NoError(t, err)
+	assert.False(t, installed)
+	installed, err = c.Installed(context.Background())
+	require.NoError(t, err)
+	assert.True(t, installed)
+}
+
+func TestCrontabIsAScheduler(t *testing.T) {
+	var s scheduler.Scheduler = Crontab{}
+	assert.Equal(t, "the user's crontab", s.Name())
+}
