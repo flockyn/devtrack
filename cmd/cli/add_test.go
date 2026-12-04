@@ -162,6 +162,15 @@ func TestAddKeepsTextWhenRedactionDisabled(t *testing.T) {
 	assert.Equal(t, "Call customer-42", day(t, s, "2026-12-01")[0].Text)
 }
 
+func TestAddWithoutConfigUsesDefaults(t *testing.T) {
+	useHome(t)
+	_, err := run(t, "dev", "add", "Works without a config", "--date", "2026-12-01")
+	require.NoError(t, err)
+	out, err := run(t, "dev", "list", "--date", "2026-12-01")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Works without a config")
+}
+
 func TestAddRejectsMissingConfigFlagFile(t *testing.T) {
 	useHome(t)
 	missing := filepath.Join(t.TempDir(), "nope.toml")

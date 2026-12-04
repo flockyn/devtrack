@@ -4,11 +4,27 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/flockyn/devtrack/internal/event"
 )
 
 // shortIDLen is the number of id characters list shows.
 const shortIDLen = 8
+
+func newListCmd() *cobra.Command {
+	var date string
+	cmd := &cobra.Command{
+		Use:   "list",
+		Short: "Show a day's manual entries and Git events with their ids",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&date, "date", "", "day to show, YYYY-MM-DD (default: today)")
+	return cmd
+}
 
 // shortID returns the leading characters of id that list shows.
 func shortID(id string) string {
