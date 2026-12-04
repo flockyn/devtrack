@@ -2,7 +2,9 @@ package launchd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -63,3 +65,15 @@ func (a Agent) launchctl(ctx context.Context, args ...string) error {
 func (a Agent) domain() string { return "gui/" + strconv.Itoa(a.UID) }
 
 func (a Agent) path() string { return filepath.Join(a.Dir, label+".plist") }
+
+// Installed reports whether the agent's plist exists.
+func (a Agent) Installed(context.Context) (bool, error) {
+	_, err := os.Stat(a.path())
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("look for %s: %w", a.path(), err)
+	}
+	return true, nil
+}

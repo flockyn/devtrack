@@ -106,3 +106,16 @@ func TestInstallStopsWhenLaunchctlFails(t *testing.T) {
 		assert.ErrorIs(t, a.Install(context.Background(), weekdays()), assert.AnError)
 	})
 }
+
+func TestInstalledReportsThePlist(t *testing.T) {
+	a, run := newAgent(t)
+	installed, err := a.Installed(context.Background())
+	require.NoError(t, err)
+	assert.False(t, installed)
+
+	expect(run, call{bootout, notLoaded}, call{bootstrap(a), nil})
+	require.NoError(t, a.Install(context.Background(), weekdays()))
+	installed, err = a.Installed(context.Background())
+	require.NoError(t, err)
+	assert.True(t, installed)
+}
