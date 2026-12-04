@@ -121,6 +121,50 @@ func TestCaptureRecordsRemoteWithoutCredentials(t *testing.T) {
 	assert.Equal(t, "https://example.com/team/app.git", evs[0].Remote)
 }
 
+const nullSHA = "0000000000000000000000000000000000000000"
+
+func TestCapturePostCheckoutRecordsBranchSwitches(t *testing.T) {
+	root, repo := newRepo(t)
+	prev := git(t, repo, "rev-parse", "HEAD")
+	git(t, repo, "switch", "-q", "-c", "feature/login")
+	git(t, repo, "commit", "-q", "--allow-empty", "-m", "Work")
+	next := git(t, repo, "rev-parse", "HEAD")
+	c := newCapturer(root)
+
+	evs := capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{prev, next, "1"}})
+	require.Len(t, evs, 1)
+	e := evs[0]
+	assert.Equal(t, event.Checkout, e.Type)
+	assert.Equal(t, next, e.SHA)
+	assert.Equal(t, "feature/login", e.Branch)
+	assert.Equal(t, identity, e.Author)
+	assert.Equal(t, "app", e.Repo)
+	assert.Equal(t, "2026-12-01T10:00:00+07:00", e.Time.Format(time.RFC3339))
+	assert.Empty(t, e.Subject)
+
+	git(t, repo, "switch", "-q", "--detach")
+	evs = capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{next, next, "1"}})
+	require.Len(t, evs, 1)
+	assert.Empty(t, evs[0].Branch, "detached HEAD")
+}
+
+func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
+	root, repo := newRepo(t)
+	sha := git(t, repo, "rev-parse", "HEAD")
+	c := newCapturer(root)
+	tests := map[string][]string{
+		"file checkout": {sha, sha, "0"},
+		"clone":         {nullSHA, sha, "1"},
+		"no arguments":  nil,
+	}
+	for name, args := range tests {
+		assert.Empty(t, capture(t, c, repo, Hook{Name: "post-checkout", Args: args}), name)
+	}
+
+	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
+	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{sha, sha, "1"}}), "other identity")
+}
+
 func TestStripCredentials(t *testing.T) {
 	tests := map[string]string{
 		"https://user:token@example.com/team/app.git": "https://example.com/team/app.git",
