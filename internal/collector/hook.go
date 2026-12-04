@@ -225,25 +225,53 @@ func readHead(ctx context.Context, dir string) (commit, error) {
 }
 
 // rebasing reports whether a rebase is in progress in dir at head: HEAD is
-// detached and Git keeps a rebase folder.
+// detached and Git keeps a rebase folder, or HEAD's last move was a rebase's
+// first checkout, made before the apply backend writes its folder.
 func rebasing(ctx context.Context, dir string, head commit) (bool, error) {
 	if head.branch != "" {
 		return false, nil
 	}
-	out, err := gitx.Run(ctx, nil, "-C", dir, "rev-parse", "--git-path", "rebase-merge", "--git-path", "rebase-apply")
+	out, err := gitx.Run(ctx, nil, "-C", dir, "rev-parse",
+		"--git-path", "rebase-merge", "--git-path", "rebase-apply", "--git-path", "logs/HEAD")
 	if err != nil {
 		return false, err
 	}
-	for p := range strings.Lines(out) {
-		p = strings.TrimRight(p, "\r\n")
-		if !filepath.IsAbs(p) {
+	paths := strings.Split(out, "\n")
+	if len(paths) != 3 {
+		return false, fmt.Errorf("read rebase state: unexpected output %q", out)
+	}
+	for i, p := range paths {
+		if p = strings.TrimSuffix(p, "\r"); !filepath.IsAbs(p) {
 			p = filepath.Join(dir, p)
 		}
+		paths[i] = p
+	}
+	for _, p := range paths[:2] {
 		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
 			return true, nil
 		}
 	}
-	return false, nil
+	return strings.Contains(lastLine(paths[2]), " (start): checkout "), nil
+}
+
+// lastLine returns the last line of the file at path, read from its last
+// 4 KiB, or "" when it cannot be read.
+func lastLine(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return ""
+	}
+	buf := make([]byte, min(fi.Size(), 4096))
+	if _, err := f.ReadAt(buf, fi.Size()-int64(len(buf))); err != nil {
+		return ""
+	}
+	text := strings.TrimRight(string(buf), "\r\n")
+	return text[strings.LastIndexByte(text, '\n')+1:]
 }
 
 // headBranch returns the branch HEAD points to in a ref decoration, or "" when

@@ -102,6 +102,14 @@ func installHooks(t *testing.T, repo string) func() []event.Event {
 	}
 }
 
+// commitFile commits a new file name in repo, with name as the subject.
+func commitFile(t *testing.T, repo, name string) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(repo, name), []byte(name+"\n"), 0o644))
+	fixtures.Git(t, repo, "add", name)
+	fixtures.Git(t, repo, "commit", "-q", "-m", name)
+}
+
 // kinds returns each event's type and branch, such as "commit feat".
 func kinds(evs []event.Event) []string {
 	var out []string
@@ -245,26 +253,32 @@ func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
 }
 
 func TestCaptureRecordsOnlyTheRewriteOfARebase(t *testing.T) {
-	_, repo := newRepo(t)
-	recorded := installHooks(t, repo)
-	fixtures.Git(t, repo, "switch", "-q", "-c", "feat")
-	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "One")
-	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Two")
-	fixtures.Git(t, repo, "switch", "-q", "main")
-	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Main work")
-	fixtures.Git(t, repo, "switch", "-q", "feat")
-	assert.Equal(t, []string{"checkout feat", "commit feat", "commit feat", "checkout main", "commit main", "checkout feat"}, kinds(recorded()))
+	for backend, rebase := range map[string][]string{
+		"merge": {"rebase", "-q", "main"},
+		"apply": {"rebase", "-q", "--apply", "main"},
+	} {
+		t.Run(backend, func(t *testing.T) {
+			_, repo := newRepo(t)
+			recorded := installHooks(t, repo)
+			fixtures.Git(t, repo, "switch", "-q", "-c", "feat")
+			commitFile(t, repo, "one")
+			commitFile(t, repo, "two")
+			fixtures.Git(t, repo, "switch", "-q", "main")
+			commitFile(t, repo, "main")
+			fixtures.Git(t, repo, "switch", "-q", "feat")
+			assert.Equal(t, []string{"checkout feat", "commit feat", "commit feat", "checkout main", "commit main", "checkout feat"}, kinds(recorded()))
 
-	fixtures.Git(t, repo, "rebase", "-q", "main")
-	evs := recorded()
-	assert.Equal(t, []string{"rewrite feat"}, kinds(evs))
-	if len(evs) == 1 {
-		assert.Equal(t, "rebase", evs[0].Text)
+			fixtures.Git(t, repo, rebase...)
+			evs := recorded()
+			require.Len(t, evs, 1, kinds(evs))
+			assert.Equal(t, event.Rewrite, evs[0].Type)
+			assert.Equal(t, "rebase", evs[0].Text)
+
+			fixtures.Git(t, repo, "switch", "-q", "--detach")
+			fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Detached")
+			assert.Equal(t, []string{"checkout", "commit"}, kinds(recorded()))
+		})
 	}
-
-	fixtures.Git(t, repo, "switch", "-q", "--detach")
-	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Detached")
-	assert.Equal(t, []string{"checkout", "commit"}, kinds(recorded()))
 }
 
 func TestCapturePostMerge(t *testing.T) {
