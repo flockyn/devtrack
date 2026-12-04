@@ -79,7 +79,9 @@ func TestHookNeverFailsAndLogsErrors(t *testing.T) {
 	tests := map[string]func(t *testing.T) []string{
 		"not a repository": func(t *testing.T) []string {
 			useHookRepo(t)
-			require.NoError(t, os.RemoveAll(".git"))
+			plain := filepath.Join("..", "plain")
+			require.NoError(t, os.Mkdir(plain, 0o755))
+			t.Chdir(plain)
 			return []string{"hook", "post-commit"}
 		},
 		"invalid config": func(t *testing.T) []string {
