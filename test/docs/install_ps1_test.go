@@ -58,3 +58,18 @@ func TestInstallPs1InstallsLatestRelease(t *testing.T) {
 	assert.Equal(t, "latest", fixtures.ReadFile(t, filepath.Join(dir, "devtrack.exe")))
 	assert.Contains(t, out, "devtrack init")
 }
+
+func TestInstallPs1InstallsPinnedVersion(t *testing.T) {
+	for _, version := range []string{"v1.2.3", "1.2.3"} {
+		t.Run(version, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "latest", "windows", "amd64", "latest")
+			r.Publish(t, "v1.2.3", "windows", "amd64", "pinned")
+
+			dir, out, err := runPs1(t, r, "DEVTRACK_VERSION="+version)
+
+			require.NoError(t, err, out)
+			assert.Equal(t, "pinned", fixtures.ReadFile(t, filepath.Join(dir, "devtrack.exe")))
+		})
+	}
+}
