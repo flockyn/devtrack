@@ -17,8 +17,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/test/fixtures"
@@ -72,7 +74,8 @@ type reportCase struct {
 	format   string
 	language string
 	day      string
-	local    []string // events/ fixtures the workstation pushed, in DD.jsonl
+	local    []string // fixtures the workstation pushed, in DD.jsonl: events/ ones, or n8n/ ones with that prefix
+	changes  string   // n8n fixture of the requests the lookup found, in DD.changes.json
 	remote   []string // n8n/ fixtures of /add notes, in DD.remote.jsonl
 	existing string   // n8n fixture holding the report file, if any
 	answers  []answer
@@ -107,7 +110,11 @@ func dayLines(t *testing.T, b []byte, day string) []byte {
 func eventFiles(t *testing.T, c reportCase) (local, remote []byte) {
 	t.Helper()
 	for _, path := range c.local {
-		local = append(local, dayLines(t, fixtures.Events(t, path), c.day)...)
+		b := fixtures.Events
+		if rest, ok := strings.CutPrefix(path, "n8n/"); ok {
+			b, path = fixtures.N8nFile, rest
+		}
+		local = append(local, dayLines(t, b(t, path), c.day)...)
 	}
 	for _, path := range c.remote {
 		remote = append(remote, dayLines(t, fixtures.N8nFile(t, path), c.day)...)
@@ -133,6 +140,31 @@ func writeFile(t *testing.T, dir, rel string, b []byte) {
 	path := filepath.Join(dir, filepath.FromSlash(rel))
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, b, 0o644))
+}
+
+// lookupResult returns the requests of c's change records as the lookup
+// found them, in the order devtrack recorded them.
+func lookupResult(t *testing.T, c reportCase) []host.Change {
+	t.Helper()
+	if c.changes == "" {
+		return nil
+	}
+	var f struct {
+		V       int              `json:"v"`
+		Day     string           `json:"day"`
+		Changes []logrepo.Change `json:"changes"`
+	}
+	require.NoError(t, json.Unmarshal(fixtures.N8nFile(t, c.changes), &f))
+	require.Equal(t, 1, f.V)
+	require.Equal(t, c.day, f.Day)
+	var out []host.Change
+	for _, r := range f.Changes {
+		out = append(out, host.Change{
+			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline,
+			Branch: host.Branch{Remote: r.Remote, Name: r.Branch},
+		})
+	}
+	return out
 }
 
 // localMode merges the day as devtrack daily does in local mode, from the
@@ -163,7 +195,7 @@ func localMode(t *testing.T, c reportCase) (pipeline.Summary, *scripted, map[str
 		require.NoError(t, err)
 		writeFile(t, rep.Dir, name, fixtures.N8nFile(t, c.existing))
 	}
-	sum, err := rep.Merge(context.Background(), pipeline.BuildDay(date, evs, nil))
+	sum, err := rep.Merge(context.Background(), pipeline.BuildDay(date, evs, lookupResult(t, c)))
 	require.NoError(t, err)
 	settings, err := rep.Settings()
 	require.NoError(t, err)
@@ -171,7 +203,8 @@ func localMode(t *testing.T, c reportCase) (pipeline.Summary, *scripted, map[str
 }
 
 // logRepo returns a log repo as devtrack pushes it in remote mode for c: the
-// day's events files, the settings in .devtrack/ and the existing report.
+// day's events and change records files, the settings in .devtrack/ and the
+// existing report.
 func logRepo(t *testing.T, c reportCase, settings map[string][]byte, reportPath string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -182,6 +215,9 @@ func logRepo(t *testing.T, c reportCase, settings map[string][]byte, reportPath 
 	}
 	if remote != nil {
 		writeFile(t, dir, base+".remote.jsonl", remote)
+	}
+	if c.changes != "" {
+		writeFile(t, dir, base+".changes.json", fixtures.N8nFile(t, c.changes))
 	}
 	for name, b := range settings {
 		writeFile(t, dir, ".devtrack/"+name, b)
@@ -227,6 +263,7 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
 	local, remote := []string{"day.input.jsonl"}, []string{"add.golden.jsonl"}
+	requests := []string{"n8n/changes.events.jsonl"}
 	cases := []reportCase{
 		{name: "new weekly file", format: "weekly-days", day: "2026-12-01", local: local, remote: remote, answers: []answer{titled}},
 		{name: "daily file in another language", format: "daily", language: "Bahasa Indonesia", day: "2026-12-01",
@@ -241,6 +278,14 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			remote: remote, existing: "report.input.md", answers: []answer{dataOnly}},
 		{name: "last day inserted before a setext heading", format: "weekly-days", day: "2026-12-04",
 			remote: remote, existing: "report.input.md", answers: []answer{dataOnly}},
+		// Requests merged, opened with failed or running checks, one whose URL
+		// is on no repo's remote, a branch with no request and a skipped host.
+		{name: "requests with statuses and links", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", existing: "report.input.md", answers: []answer{keepAll}},
+		{name: "requests in a daily file", format: "daily", language: "Bahasa Indonesia", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{unknownURL, keepAll}},
+		{name: "requests kept by the fallback", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{failing}, fallback: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -319,6 +364,27 @@ func TestLoadDayRefusesWhatItCannotRender(t *testing.T) {
 				Nodes: withConfig(dir),
 			})
 			assert.NotEmpty(t, res.Error)
+		})
+	}
+}
+
+func TestLoadDayRefusesChangeRecordsItCannotRead(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	for name, b := range map[string]string{
+		"another version": `{"v":2,"day":"2026-12-03","changes":[]}`,
+		"not JSON":        `{"v":1,`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := reportCase{day: "2026-12-03", local: []string{"n8n/changes.events.jsonl"}}
+			dir := logRepo(t, c, settings(t, "weekly-days"), "")
+			writeFile(t, dir, "events/2026/12/03.changes.json", []byte(b))
+			res := tryCode(t, w, "Load day", codeRun{
+				Items: []map[string]any{{"day": c.day}},
+				Nodes: withConfig(dir),
+			})
+			assert.Contains(t, res.Error, "change records")
 		})
 	}
 }
