@@ -24,14 +24,20 @@ type Updater struct {
 	GOARCH  string
 }
 
-// Result is the version updated from and to; they are equal when no update was needed.
+// Result is the version updated from and to; they are equal when no update
+// was needed. Manager is the command to run instead when a package manager
+// installed the binary.
 type Result struct {
 	From, To string
+	Manager  string
 }
 
 // Run replaces Exe with the newest release it may update to.
 func (u Updater) Run(ctx context.Context) (Result, error) {
 	RemoveOld(u.Exe)
+	if cmd := Manager(u.Exe); cmd != "" {
+		return Result{From: version(u.Current), Manager: cmd}, nil
+	}
 	releases, err := u.releases(ctx)
 	if err != nil {
 		return Result{}, err
