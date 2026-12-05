@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -8,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
 
+	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/internal/update"
 )
 
@@ -27,7 +29,8 @@ func newUpdateCmd() *cobra.Command {
 		Long: `Downloads the newest release in the installed major version, checks it against
 the release's checksums.txt and replaces the binary in place, so the Git hooks
 keep calling it. --major also takes a newer major version. A prerelease build
-also takes prereleases. Set GITHUB_TOKEN to raise GitHub's rate limit.`,
+also takes prereleases. The bot's service, when devtrack install runs it, is
+restarted on the new binary. Set GITHUB_TOKEN to raise GitHub's rate limit.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runUpdate(cmd, major)
@@ -59,12 +62,44 @@ func runUpdate(cmd *cobra.Command, major bool) error {
 		p.printf("A package manager installed devtrack; update it with: %s\n", res.Manager)
 	case res.From != res.To:
 		p.printf("Updated devtrack from %s to %s\n", res.From, res.To)
+		if p.err == nil {
+			return restartBot(cmd)
+		}
 	case major:
 		p.printf("devtrack %s is the newest release\n", res.From)
 	default:
 		p.printf("devtrack %s is the newest %s release; devtrack update --major also takes a newer major\n",
 			res.From, semver.Major(res.From))
 	}
+	return p.err
+}
+
+// restartBot runs the bot's service on the new binary when devtrack install
+// would run it. Removing it first stops a Windows task, which a rerun leaves running.
+func restartBot(cmd *cobra.Command) error {
+	_, cfg, err := loadConfig(cmd)
+	if err != nil || !wantsBot(cfg) {
+		return nil //nolint:nilerr // without a valid config there is no bot to restart
+	}
+	s, err := newService(cmd.Context())
+	if errors.Is(err, scheduler.ErrUnsupported) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	binary, err := binaryPath()
+	if err != nil {
+		return err
+	}
+	if err := s.Remove(cmd.Context()); err != nil {
+		return err
+	}
+	if err := s.Install(cmd.Context(), binary); err != nil {
+		return err
+	}
+	p := &printer{w: cmd.OutOrStdout()}
+	p.printf("Restarted devtrack bot with %s\n", s.Name())
 	return p.err
 }
 

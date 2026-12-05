@@ -8,8 +8,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -17,6 +19,7 @@ import (
 // installed binary holding content, and returns both.
 func useUpdate(t *testing.T, content string) (*fixtures.Release, string) {
 	t.Helper()
+	useHome(t)
 	r := fixtures.NewRelease(t)
 	t.Setenv(updateURLEnv, r.URL)
 	t.Setenv("GITHUB_TOKEN", "")
@@ -75,6 +78,39 @@ func TestUpdateSaysWhenUpToDate(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "devtrack v1.0.0 is the newest release\n", out)
+}
+
+func TestUpdateRestartsTheBotOnTheNewBinary(t *testing.T) {
+	r, _ := useUpdate(t, "old")
+	writeConfig(t, filepath.Join(os.Getenv("DEVTRACK_HOME"), "config", platform.ConfigFileName),
+		"version = 1\n"+telegramConfig)
+	r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+	s := useService(t)
+	binary, err := binaryPath()
+	require.NoError(t, err)
+	removed := s.EXPECT().Remove(mock.Anything).Return(nil).Once()
+	s.EXPECT().Install(mock.Anything, binary).Return(nil).Once().NotBefore(removed)
+
+	out, err := run(t, "0.1.0", "update")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Updated devtrack from v0.1.0 to v0.2.0\nRestarted devtrack bot with the test service\n", out)
+
+	out, err = run(t, "0.2.0", "update")
+
+	require.NoError(t, err)
+	assert.NotContains(t, out, "devtrack bot", "an up-to-date binary leaves the bot alone")
+}
+
+func TestUpdateLeavesTheBotAloneWithoutATelegramOutput(t *testing.T) {
+	r, _ := useUpdate(t, "old")
+	r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+	useService(t) // fails on any Remove or Install call
+
+	out, err := run(t, "0.1.0", "update")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Updated devtrack from v0.1.0 to v0.2.0\n", out)
 }
 
 func TestUpdatePrintsThePackageManagerCommand(t *testing.T) {

@@ -79,7 +79,7 @@ var newService = func(ctx context.Context) (scheduler.Service, error) {
 // installBot keeps the bot running in local mode with a Telegram output, or
 // says why it could not.
 func installBot(cmd *cobra.Command, cfg *config.Config, binary string) error {
-	if cfg.Pipeline.Mode != config.ModeLocal || outputOfType(cfg, "telegram") == nil {
+	if !wantsBot(cfg) {
 		return nil
 	}
 	p := &printer{w: cmd.OutOrStdout()}
@@ -96,6 +96,11 @@ func installBot(cmd *cobra.Command, cfg *config.Config, binary string) error {
 	}
 	p.printf("Started devtrack bot with %s\n", s.Name())
 	return p.err
+}
+
+// wantsBot reports whether cfg runs the bot: local mode with a Telegram output.
+func wantsBot(cfg *config.Config) bool {
+	return cfg.Pipeline.Mode == config.ModeLocal && outputOfType(cfg, "telegram") != nil
 }
 
 // removeBot removes the bot's service where this system can run one.
