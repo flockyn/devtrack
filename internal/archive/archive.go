@@ -49,7 +49,11 @@ func (a *Archiver) Run(ctx context.Context, year int, now time.Time) (Plan, erro
 	if err != nil || len(p.Files) == 0 {
 		return p, err
 	}
-	b, err := zipFiles(a.Dir, p.Files)
+	zipFn := a.zip
+	if zipFn == nil {
+		zipFn = zipFiles
+	}
+	b, err := zipFn(a.Dir, p.Files)
 	if err != nil {
 		return p, err
 	}
@@ -61,7 +65,7 @@ func (a *Archiver) Run(ctx context.Context, year int, now time.Time) (Plan, erro
 		return p, fmt.Errorf("archive: %w", err)
 	}
 	if err := verify(zipPath, a.Dir, p.Files); err != nil {
-		return p, err
+		return p, errors.Join(err, os.Remove(zipPath))
 	}
 	if err := a.remove(p.Remove); err != nil {
 		return p, err

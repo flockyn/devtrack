@@ -103,3 +103,22 @@ func TestRunArchivesTheYearAndRemovesTheOriginals(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(a.Dir, "logs", "2025"))
 	assert.NoDirExists(t, filepath.Join(a.Dir, "events", "2025"))
 }
+
+func TestRunKeepsTheOriginalsWhenTheZipIsCorrupt(t *testing.T) {
+	remote, a := newArchiver(t)
+	a.zip = func(dir string, files []string) ([]byte, error) {
+		b, err := zipFiles(dir, files)
+		require.NoError(t, err)
+		corrupt(t, b, files[0])
+		return b, nil
+	}
+
+	_, err := a.Run(t.Context(), 2025, january)
+
+	require.ErrorIs(t, err, ErrCorrupt)
+	for _, f := range archived2025 {
+		assert.FileExists(t, filepath.Join(a.Dir, filepath.FromSlash(f)))
+	}
+	assert.NoFileExists(t, filepath.Join(a.Dir, "archive", "2025.zip"), "a later run tries again")
+	assert.Equal(t, "seed", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
+}
