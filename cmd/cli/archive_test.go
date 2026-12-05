@@ -96,3 +96,30 @@ func TestDailyArchivesThePreviousYearOnceDue(t *testing.T) {
 	assert.Contains(t, out, "archive: 3 files of 2025 in archive/2025.zip\n")
 	assert.Equal(t, "chore: archive 2025", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 }
+
+// touch2025 marks the local file of 2025-12-01 as changed after the last sync.
+func touch2025(t *testing.T) string {
+	t.Helper()
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	day := store.New(paths, jakarta).Path(time.Date(2025, 12, 1, 0, 0, 0, 0, jakarta))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(day, later, later))
+	return day
+}
+
+func TestDailyNeverPushesTheDaysOfAnArchivedYearAgain(t *testing.T) {
+	remote := useLogRepo(t, "")
+	pushed2025(t)
+	touch2025(t)
+	_, err := run(t, "dev", "daily", "--date", "2026-12-05", "--skip-lookup")
+	require.NoError(t, err)
+	require.Contains(t, fixtures.Git(t, remote, "log", "--format=%s"), "chore: archive 2025")
+	_, err = run(t, "dev", "add", "Plan the week", "--date", "2026-12-05")
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-05", "--skip-lookup")
+
+	require.NoError(t, err)
+	assert.NotContains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), "events/2025/")
+}

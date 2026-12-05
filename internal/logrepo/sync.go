@@ -21,8 +21,9 @@ import (
 
 // Repo syncs a store's events with a log repository.
 type Repo struct {
-	Settings map[string][]byte // published under .devtrack/ by path on each sync
-	Changes  *Changes          // written with the next Write; nil writes none
+	Settings map[string][]byte   // published under .devtrack/ by path on each sync
+	Changes  *Changes            // written with the next Write; nil writes none
+	Archived func(year int) bool // whether year is archived, so its days are left out; nil archives none
 
 	cfg   config.LogRepo
 	store *store.Store
@@ -126,7 +127,8 @@ func (r *Repo) Commit(ctx context.Context, message string, files ...File) error 
 const fileTimeSlack = 2 * time.Second
 
 // days returns the store days through the day of through that are on or
-// after the checkpoint day, or whose file changed since the last sync.
+// after the checkpoint day, or whose file changed since the last sync,
+// leaving out the archived years.
 func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]time.Time, error) {
 	all, err := r.store.Days(ctx, time.Time{}, through)
 	if err != nil {
@@ -134,6 +136,9 @@ func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]ti
 	}
 	var days []time.Time
 	for _, day := range all {
+		if r.Archived != nil && r.Archived(day.Year()) {
+			continue
+		}
 		due, err := r.due(cp, day)
 		if err != nil {
 			return nil, err
