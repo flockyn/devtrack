@@ -11,7 +11,6 @@ import (
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
-
 // newOutput starts a fake Google, signs in to it and returns the output of a
 // gdrive section with folder and format.
 func newOutput(t *testing.T, folder, format string) (*fixtures.GDrive, *GDrive) {
@@ -62,4 +61,19 @@ func TestPublishUpdatesTheWeeksFileOnTheSecondRun(t *testing.T) {
 		ID: "file3", Name: "2026_W01_Dec_29-Jan_02.md", MimeType: "text/markdown", Parents: []string{"file2"},
 		Content: []byte("# Monday\n\n# Tuesday\n"), Updates: 1,
 	}, files[2])
+}
+
+func TestPublishCreatesTheFileAgainWhenItWasDeleted(t *testing.T) {
+	f, g := newOutput(t, "Activity", "md")
+	require.NoError(t, g.Publish(t.Context(), week("# Monday\n")))
+	f.Delete("file2")
+
+	require.NoError(t, g.Publish(t.Context(), week("# Tuesday\n")))
+	require.NoError(t, g.Publish(t.Context(), week("# Wednesday\n")))
+
+	files := f.Files()
+	require.Len(t, files, 2)
+	assert.Equal(t, "file3", files[1].ID)
+	assert.Equal(t, "# Wednesday\n", string(files[1].Content))
+	assert.Equal(t, 1, files[1].Updates, "the new id is stored")
 }

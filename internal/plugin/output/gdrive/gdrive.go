@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -54,7 +56,7 @@ func New(s config.Section) (*GDrive, error) {
 const filesFile = "gdrive-files.json"
 
 // Publish updates the report period's file by the id stored at its first
-// upload, or creates it in the folder.
+// upload, or creates it in the folder when there is none or it is gone.
 func (g *GDrive) Publish(ctx context.Context, r output.Report) error {
 	d, err := g.drive(ctx)
 	if err != nil {
@@ -73,7 +75,10 @@ func (g *GDrive) Publish(ctx context.Context, r output.Report) error {
 	ids := g.loadIDs()
 	key := path.Join(folder, meta.Name)
 	if id, ok := ids[key]; ok {
-		return d.update(ctx, id, meta, content)
+		var gone *apiError
+		if err := d.update(ctx, id, meta, content); !errors.As(err, &gone) || gone.Status != http.StatusNotFound {
+			return err
+		}
 	}
 	parent, err := d.folder(ctx, folder)
 	if err != nil {
