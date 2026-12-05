@@ -88,6 +88,11 @@ func (d *drive) create(ctx context.Context, meta file, content []byte) (string, 
 	return made.ID, err
 }
 
+// update replaces the content of the file with id.
+func (d *drive) update(ctx context.Context, id string, meta file, content []byte) error {
+	return d.upload(ctx, http.MethodPatch, "/upload/drive/v3/files/"+url.PathEscape(id), meta, content, &file{})
+}
+
 // upload sends meta and content as one multipart upload.
 func (d *drive) upload(ctx context.Context, method, path string, meta file, content []byte, out any) error {
 	var body bytes.Buffer

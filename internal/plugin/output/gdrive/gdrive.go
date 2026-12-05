@@ -49,7 +49,12 @@ func New(s config.Section) (*GDrive, error) {
 	}, nil
 }
 
-// Publish creates the report period's file in the folder.
+// filesFile maps each uploaded file's folder/name to its Drive id, in the
+// state dir.
+const filesFile = "gdrive-files.json"
+
+// Publish updates the report period's file by the id stored at its first
+// upload, or creates it in the folder.
 func (g *GDrive) Publish(ctx context.Context, r output.Report) error {
 	d, err := g.drive(ctx)
 	if err != nil {
@@ -61,17 +66,41 @@ func (g *GDrive) Publish(ctx context.Context, r output.Report) error {
 			return fmt.Errorf("gdrive folder: %w", err)
 		}
 	}
-	parent, err := d.folder(ctx, folder)
-	if err != nil {
-		return err
-	}
 	meta, content, err := g.file(r)
 	if err != nil {
 		return err
 	}
+	ids := g.loadIDs()
+	key := path.Join(folder, meta.Name)
+	if id, ok := ids[key]; ok {
+		return d.update(ctx, id, meta, content)
+	}
+	parent, err := d.folder(ctx, folder)
+	if err != nil {
+		return err
+	}
 	meta.Parents = []string{parent}
-	_, err = d.create(ctx, meta, content)
-	return err
+	if ids[key], err = d.create(ctx, meta, content); err != nil {
+		return err
+	}
+	return g.saveIDs(ids)
+}
+
+// loadIDs reads the stored file ids; a missing or broken file stores none.
+func (g *GDrive) loadIDs() map[string]string {
+	ids := map[string]string{}
+	if b, err := os.ReadFile(filepath.Join(g.state, filesFile)); err == nil {
+		_ = json.Unmarshal(b, &ids)
+	}
+	return ids
+}
+
+func (g *GDrive) saveIDs(ids map[string]string) error {
+	b, err := json.MarshalIndent(ids, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(g.state, filesFile), b, 0o600)
 }
 
 // file returns the Drive metadata and content of r in the output's format.

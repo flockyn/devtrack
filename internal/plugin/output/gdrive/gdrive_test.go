@@ -49,3 +49,17 @@ func TestPublishCreatesTheWeeksDocxInTheFolder(t *testing.T) {
 	assert.Equal(t, []string{"file2"}, doc.Parents)
 	assert.Contains(t, string(fixtures.DocxPart(t, doc.Content, "word/document.xml")), "Weekly Activity Log")
 }
+
+func TestPublishUpdatesTheWeeksFileOnTheSecondRun(t *testing.T) {
+	f, g := newOutput(t, "Activity/{{.ISOYear}}", "md")
+	require.NoError(t, g.Publish(t.Context(), week("# Monday\n")))
+
+	require.NoError(t, g.Publish(t.Context(), week("# Monday\n\n# Tuesday\n")))
+
+	files := f.Files()
+	require.Len(t, files, 3, "no second folder or file")
+	assert.Equal(t, fixtures.GDriveFile{
+		ID: "file3", Name: "2026_W01_Dec_29-Jan_02.md", MimeType: "text/markdown", Parents: []string{"file2"},
+		Content: []byte("# Monday\n\n# Tuesday\n"), Updates: 1,
+	}, files[2])
+}
