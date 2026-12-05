@@ -27,6 +27,8 @@ type Deps struct {
 	Status  func(ctx context.Context, day time.Time) (string, error)          // the day is not used
 	Remove  func(ctx context.Context, target event.Event) error               // removes a manual entry
 	Save    func(ctx context.Context, day time.Time, e collector.Entry) error // adds the form's entry
+	// Projects returns the known repos and aliases the form suggests.
+	Projects func(ctx context.Context) ([]string, error)
 }
 
 // Model is the Today view.
@@ -125,6 +127,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.note = errNote(msg.err)
 		}
 		return m, m.load()
+	case projectsMsg:
+		if m.form != nil {
+			m.form.inputs[fieldProject].SetSuggestions(msg)
+		}
 	case savedMsg:
 		if msg.err != nil {
 			m.note = errNote(msg.err)
@@ -165,7 +171,11 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.sel = max(0, min(m.sel+1, len(m.events)-1))
 	case "a":
 		m.form, m.note = newForm(m.day, event.Event{}), ""
-		return m, nil
+		ctx, projects := m.ctx, m.deps.Projects
+		return m, func() tea.Msg {
+			names, _ := projects(ctx) // an error only leaves the form without suggestions
+			return projectsMsg(names)
+		}
 	case "i":
 		m.adding, m.note = true, ""
 		return m, m.input.Focus()
@@ -229,6 +239,9 @@ func (m Model) onPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// projectsMsg is the known projects the form suggests.
+type projectsMsg []string
+
 // savedMsg is the outcome of saving the form.
 type savedMsg struct{ err error }
 
@@ -238,7 +251,9 @@ func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEsc:
 		m.form, m.note = nil, ""
 		return m, nil
-	case tea.KeyTab, tea.KeyDown:
+	case tea.KeyTab:
+		return m, m.form.tab(msg)
+	case tea.KeyDown:
 		return m, m.form.move(1)
 	case tea.KeyShiftTab, tea.KeyUp:
 		return m, m.form.move(-1)

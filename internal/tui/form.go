@@ -37,6 +37,7 @@ func newForm(day time.Time, e event.Event) *form {
 		in := textinput.New()
 		in.Prompt = fmt.Sprintf("%-9s", label)
 		in.Cursor.SetMode(cursor.CursorStatic)
+		in.ShowSuggestions = true
 		f.inputs[i] = in
 	}
 	kind := e.Kind
@@ -44,6 +45,7 @@ func newForm(day time.Time, e event.Event) *form {
 		kind = collector.KindWork
 	}
 	f.inputs[fieldKind].SetValue(kind)
+	f.inputs[fieldKind].SetSuggestions(collector.Kinds)
 	f.inputs[fieldText].SetValue(e.Text)
 	if e.TimeFrom != "" {
 		f.inputs[fieldTime].SetValue(e.TimeFrom + "-" + e.TimeTo)
@@ -54,6 +56,16 @@ func newForm(day time.Time, e event.Event) *form {
 	f.inputs[fieldDate].Placeholder = "YYYY-MM-DD"
 	f.inputs[fieldText].Focus()
 	return f
+}
+
+// tab completes the focused field from its suggestions, or else moves to
+// the next field.
+func (f *form) tab(msg tea.KeyMsg) tea.Cmd {
+	in := &f.inputs[f.focus]
+	if s := in.CurrentSuggestion(); s != "" && s != in.Value() {
+		return f.update(msg)
+	}
+	return f.move(1)
 }
 
 // move focuses the field n fields away, wrapping around.

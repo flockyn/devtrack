@@ -55,6 +55,7 @@ func (f *fake) deps() Deps {
 		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
 		},
+		Projects: func(context.Context) ([]string, error) { return []string{"app", "shop"}, nil },
 		Remove: func(_ context.Context, target event.Event) error {
 			f.removed = append(f.removed, target.ID)
 			d := target.Time.Format(time.DateOnly)

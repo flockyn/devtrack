@@ -68,3 +68,14 @@ func TestFormRefusesAnInvalidEntryAndStaysOpen(t *testing.T) {
 		})
 	}
 }
+
+func TestTabCompletesTheKindAndAKnownProject(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("a")), "Planning")
+	m = typeText(t, press(t, m, key("up"), clear), "me")
+	m = press(t, m, key("tab"))
+	m = typeText(t, press(t, m, key("tab"), key("tab"), key("tab")), "sh")
+	m = press(t, m, key("tab"), key("enter"))
+
+	assert.Equal(t, []string{"2026-12-01 meeting|Planning|-|shop"}, f.saved)
+}
