@@ -112,10 +112,11 @@ func touch2025(t *testing.T) string {
 func TestDailyNeverPushesTheDaysOfAnArchivedYearAgain(t *testing.T) {
 	remote := useLogRepo(t, "")
 	pushed2025(t)
-	touch2025(t)
+	local := touch2025(t)
 	_, err := run(t, "dev", "daily", "--date", "2026-12-05", "--skip-lookup")
 	require.NoError(t, err)
 	require.Contains(t, fixtures.Git(t, remote, "log", "--format=%s"), "chore: archive 2025")
+	assert.NoFileExists(t, local, "the zip holds it; local_retention is 0")
 	_, err = run(t, "dev", "add", "Plan the week", "--date", "2026-12-05")
 	require.NoError(t, err)
 
