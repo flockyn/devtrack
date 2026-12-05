@@ -55,3 +55,19 @@ func TestBuildMakesAFileOutputUnderTheHomeFolder(t *testing.T) {
 
 	assert.FileExists(t, filepath.Join(home, "worklog", "2026-12-01.md"))
 }
+
+func TestPublishReplacesAnOlderCopyAndLeavesNoTemporaryFile(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "2026-12-01.md"), []byte("old\n"), 0o600))
+	o, err := file.New(config.Section{"type": "file", "path": dir})
+	require.NoError(t, err)
+
+	require.NoError(t, o.Publish(t.Context(), report))
+
+	got, err := os.ReadFile(filepath.Join(dir, "2026-12-01.md"))
+	require.NoError(t, err)
+	assert.Equal(t, report.Content, got)
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1)
+}
