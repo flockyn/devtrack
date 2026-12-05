@@ -31,15 +31,16 @@ func init() {
 	})
 }
 
-// timeout bounds each Bot API call; it is longer than a long poll.
-const timeout = time.Minute
+// requestTimeout bounds each Bot API call, besides a long poll's wait.
+const requestTimeout = 10 * time.Second
 
 // Telegram sends the report to a chat through a bot.
 type Telegram struct {
-	api    string // base URL of the bot's API, with the token
-	chatID int64
-	client *http.Client
-	offset int // the next update to read
+	api     string // base URL of the bot's API, with the token
+	chatID  int64
+	client  *http.Client
+	offset  int           // the next update to read
+	timeout time.Duration // bounds each call, besides a long poll's wait
 }
 
 // New makes a Telegram output from a valid [[outputs]] section.
@@ -49,7 +50,7 @@ func New(s config.Section) (*Telegram, error) {
 		return nil, fmt.Errorf("telegram token: %w", err)
 	}
 	base := strings.TrimSuffix(cmp.Or(s.String("base_url"), "https://api.telegram.org"), "/")
-	return &Telegram{api: base + "/bot" + token, chatID: s.Int("chat_id"), client: &http.Client{Timeout: timeout}}, nil
+	return &Telegram{api: base + "/bot" + token, chatID: s.Int("chat_id"), client: &http.Client{}, timeout: requestTimeout}, nil
 }
 
 // Publish sends the day's section.
@@ -123,6 +124,12 @@ func cut(s string, limit int) (string, string) {
 
 // call posts in as JSON to the Bot API method and returns its result.
 func (t *Telegram) call(ctx context.Context, method string, in any) (json.RawMessage, error) {
+	limit := t.timeout
+	if method == "getUpdates" {
+		limit += longPoll
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	body, err := json.Marshal(in)
 	if err != nil {
 		return nil, err

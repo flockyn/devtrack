@@ -150,3 +150,21 @@ func TestPublishWithoutASectionSendsNothing(t *testing.T) {
 
 	assert.Empty(t, f.Sent())
 }
+
+func TestAlertGivesUpOnASilentAPIAfterTheRequestTimeout(t *testing.T) {
+	done := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(done) })
+	tg, err := New(config.Section{"type": "telegram", "token": token, "chat_id": int64(42), "base_url": srv.URL})
+	require.NoError(t, err)
+	tg.timeout = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	start := time.Now()
+
+	err = tg.Alert(ctx, "devtrack daily 2026-03-02: push: offline")
+
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), time.Second)
+}

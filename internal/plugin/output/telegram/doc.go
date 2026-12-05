@@ -12,6 +12,7 @@
 // The output is also an output.Asker. KeepWaiting sends the question about an
 // unreachable VPN host with Keep waiting and Skip buttons, then long-polls
 // getUpdates for a press on that message until the context's deadline, and
-// answers the press. Errors never show the token, which is part of each
+// answers the press. Each call gives up after 10 seconds, besides a long
+// poll's wait. Errors never show the token, which is part of each
 // request's URL.
 package telegram
