@@ -3,15 +3,21 @@ package pipeline
 import (
 	"cmp"
 	"fmt"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	_ "github.com/flockyn/devtrack/internal/plugin/host/github" // registers the plugin
 	_ "github.com/flockyn/devtrack/internal/plugin/host/gitlab" // registers the plugin
-	_ "github.com/flockyn/devtrack/internal/plugin/llm/ollama"  // registers the plugin
-	_ "github.com/flockyn/devtrack/internal/plugin/llm/openai"  // registers the plugin
+	"github.com/flockyn/devtrack/internal/plugin/llm"
+	_ "github.com/flockyn/devtrack/internal/plugin/llm/anthropic" // registers the plugin
+	_ "github.com/flockyn/devtrack/internal/plugin/llm/ollama"    // registers the plugin
+	_ "github.com/flockyn/devtrack/internal/plugin/llm/openai"    // registers the plugin
+	"github.com/flockyn/devtrack/internal/report"
 )
 
 // NewLookup makes the lookup of the hosts in cfg, waiting for unreachable
@@ -38,4 +44,41 @@ func NewLookup(cfg *config.Config, now time.Time) (Lookup, error) {
 		})
 	}
 	return l, nil
+}
+
+// NewMerger makes the day merger from the report and llm sections of cfg.
+// Without an llm section it always uses the plain list.
+func NewMerger(cfg *config.Config) (report.Merger, error) {
+	var m report.Merger
+	var err error
+	if m.Format, err = loadFormat(cfg.Report.Format); err != nil {
+		return m, err
+	}
+	prompt := cfg.Report.Prompt
+	if prompt != report.DefaultPrompt {
+		if prompt, err = platform.ExpandHome(prompt, platform.SystemEnv().Home); err != nil {
+			return m, fmt.Errorf("report.prompt %w", err)
+		}
+	}
+	if m.Prompt, err = report.LoadPrompt(prompt); err != nil {
+		return m, err
+	}
+	if cfg.LLM == nil {
+		return m, nil
+	}
+	m.Language = cfg.LLM.String("language")
+	m.LLM, err = plugin.Build[llm.LLM](config.KindLLM, cfg.LLM)
+	return m, err
+}
+
+// loadFormat loads a built-in format by name, or a template directory.
+func loadFormat(name string) (*report.Format, error) {
+	if name == report.FormatWeeklyDays || name == report.FormatDaily {
+		return report.LoadFormat(name, nil)
+	}
+	dir, err := platform.ExpandHome(name, platform.SystemEnv().Home)
+	if err != nil {
+		return nil, fmt.Errorf("report.format %w", err)
+	}
+	return report.LoadFormat(filepath.Base(dir), os.DirFS(filepath.Dir(dir)))
 }

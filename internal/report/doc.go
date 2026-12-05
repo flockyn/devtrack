@@ -39,4 +39,20 @@
 // level. A missing day is inserted in date order. Everything outside the
 // section, including hand-written text and headings inside code blocks, is
 // kept byte for byte.
+//
+// # Merging
+//
+// [Merger] merges a day into its existing section with an LLM. The day's data
+// rendered by the day template is the plain list; the LLM gets the prompt
+// (the built-in templates/prompt.md, or a file from [LoadPrompt]) as system
+// prompt, and the current section and the plain list as user prompt.
+//
+// [Validate] checks the answer: it must start with the day's heading, keep
+// every hand-written line (a line of the current section that is not in the
+// plain list and holds none of its URLs, compared without list marker and
+// extra spaces), keep every URL of the plain list and add no URL that is in
+// neither section. A rejected answer is asked for once more with the problems
+// appended; a second rejection, an LLM error or no LLM at all gives
+// [Fallback]: the hand-written lines, then the plain list. The fallback
+// passes validation and is stable when run again.
 package report

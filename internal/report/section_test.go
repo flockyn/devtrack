@@ -168,3 +168,13 @@ func TestApplyDayTemplateWithoutHeading(t *testing.T) {
 	_, err = f.Apply(nil, Day{Date: date(2025, 12, 5), Work: []Entry{{Text: "x"}}})
 	assert.ErrorIs(t, err, ErrNoHeading)
 }
+
+func TestFindSection(t *testing.T) {
+	doc := fixtures.Report(t, "weekly-days/hand_edited.input.md")
+
+	assert.Equal(t, "## Friday - Dec_05\n\n- Item from an earlier run\n\n\n",
+		string(findSection(doc, []byte("## Friday - Dec_05\n- new\n"))))
+	assert.Equal(t, "## Wednesday - Dec_03\n", string(findSection(doc, []byte("## Wednesday - Dec_03\n"))))
+	assert.Nil(t, findSection(doc, []byte("## Thursday - Dec_04\n")))
+	assert.Nil(t, findSection(doc, []byte("no heading\n")))
+}
