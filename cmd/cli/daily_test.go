@@ -11,6 +11,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/webhook"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -121,8 +122,9 @@ func TestDailyCommitsTheEventsTheSettingsAndTheReportInOneCommit(t *testing.T) {
 		"## Tuesday - Dec_01\n\n- Review backlog\n")
 }
 
-func TestDailyInRemoteModeCommitsTheEventsAndTheSettings(t *testing.T) {
-	remote := useLogRepo(t, "[pipeline]\nmode = 'remote'\n[pipeline.remote]\nwebhook = 'https://hooks.example.com/devtrack'\nsecret = 'secret'\n")
+func TestDailyInRemoteModeCommitsTheEventsAndTheSettingsThenCallsTheWebhook(t *testing.T) {
+	n := fixtures.NewN8n(t, webhook.SignatureHeader, func(b []byte) string { return webhook.Sign("secret", b) })
+	remote := useLogRepo(t, "[pipeline]\nmode = 'remote'\n[pipeline.remote]\nwebhook = '"+n.Webhook()+"'\nsecret = 'secret'\n")
 	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
 	require.NoError(t, err)
 
@@ -131,6 +133,8 @@ func TestDailyInRemoteModeCommitsTheEventsAndTheSettings(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
 	assert.Contains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), ".devtrack/report.toml")
+	require.Len(t, n.Received(), 1)
+	assert.Contains(t, string(n.Received()[0]), `"day":"2026-12-01"`)
 }
 
 func TestDailySendsTheDaysSectionToTelegram(t *testing.T) {

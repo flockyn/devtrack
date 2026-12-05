@@ -25,6 +25,7 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	remotemode "github.com/flockyn/devtrack/internal/remote"
 	"github.com/flockyn/devtrack/internal/store"
+	"github.com/flockyn/devtrack/internal/webhook"
 	"github.com/flockyn/devtrack/test/fixtures"
 	outputs "github.com/flockyn/devtrack/test/mocks/output"
 )
@@ -206,9 +207,9 @@ func TestDailyInRemoteModeCallsTheWebhookAfterThePush(t *testing.T) {
 func TestDailyInRemoteModeFailsWhenTheWebhookFails(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.Mode = config.ModeRemote
-	d.Notify = func(context.Context, remotemode.Payload) error { return errors.New("webhook: 401 Unauthorized") }
+	d.Notify = func(context.Context, remotemode.Payload) error { return errors.New("401 Unauthorized") }
 
-	require.EqualError(t, d.Run(t.Context()), "webhook: webhook: 401 Unauthorized")
+	require.EqualError(t, d.Run(t.Context()), "webhook: 401 Unauthorized")
 }
 
 func TestLockFailsAtOnceWhileAnotherRunHoldsIt(t *testing.T) {
@@ -391,4 +392,53 @@ func TestDailySendsTheReportToTheConfiguredWebhookAndFileOutputs(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, filepath.Base(d.Summary.Path)))
 	require.NoError(t, err)
 	assert.Equal(t, d.Summary.Doc, got)
+}
+
+func TestDailyInRemoteModeSkipsOnTheDecisionEndpointAndCallsTheSignedWebhook(t *testing.T) {
+	d, _, pushed := newDaily(t)
+	d.Mode = config.ModeRemote
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Repo: "api", Remote: remote, Branch: "feature"}.Sealed()))
+	n := fixtures.NewN8n(t, webhook.SignatureHeader, func(b []byte) string { return webhook.Sign("s3cret", b) })
+	n.Decide("skip")
+	tg := fixtures.NewTelegram(t, "123456:test-token")
+	d.Lookup = pipeline.Lookup{
+		Hosts:    []pipeline.Target{vpnHost(owning(t))},
+		Deadline: time.Now().Add(time.Hour),
+		Reach:    func(context.Context, string) error { return errors.New("no route to host") },
+		Sleep: func(ctx context.Context, _ time.Duration) error {
+			select {
+			case <-ctx.Done(): // the answer ends the sleep
+				return ctx.Err()
+			case <-time.After(5 * time.Second):
+				return errors.New("no answer while waiting")
+			}
+		},
+	}
+	cfg := config.Default()
+	cfg.Pipeline = config.Pipeline{Mode: config.ModeRemote, Remote: config.Remote{Webhook: n.Webhook(), Secret: "s3cret"}}
+	cfg.Outputs = []config.Section{{"type": "telegram", "token": "123456:test-token", "chat_id": int64(42), "base_url": tg.URL}}
+	require.NoError(t, d.UseOutputs(&cfg))
+	require.NoError(t, d.UseRemote(&cfg))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	note := "gitlab: lookup skipped by the user, not reachable: no route to host"
+	assert.Equal(t, []string{note}, d.Found.Notes)
+	assert.Equal(t, []string{"date=2026-03-02"}, n.Polls())
+	assert.Empty(t, tg.Sent(), "asked through n8n, not Telegram")
+	assert.Equal(t, []time.Time{d.Day}, *pushed)
+	require.Len(t, n.Received(), 1)
+	assert.JSONEq(t, `{"v":1,"day":"2026-03-02","events":2,"repos":[{"name":"api","branches":["feature"]}],"lookup":{"changes":0,"notes":["`+note+`"]}}`,
+		string(n.Received()[0]))
+}
+
+func TestUseRemoteInLocalModeLeavesTheRunAlone(t *testing.T) {
+	d, _, _ := newDaily(t)
+	cfg := config.Default()
+	cfg.Pipeline.Remote = config.Remote{Webhook: "https://n8n.example.com/webhook/devtrack/daily"}
+
+	require.NoError(t, d.UseRemote(&cfg))
+
+	assert.Nil(t, d.Notify)
+	assert.Nil(t, d.Lookup.Asker)
 }

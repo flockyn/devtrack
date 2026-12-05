@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -52,35 +52,35 @@ func (c Client) Notify(ctx context.Context, p Payload) error {
 		Payload
 	}{Version, p})
 	if err != nil {
-		return fmt.Errorf("webhook: %w", err)
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Webhook, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("webhook: %w", err)
+		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	return c.do(req, body, "webhook", nil)
+	return c.do(req, body, nil)
 }
 
 // do sends req signed over signed, failing on any status but 2xx, and
 // decodes a JSON reply into out when set.
-func (c Client) do(req *http.Request, signed []byte, name string, out any) error {
+func (c Client) do(req *http.Request, signed []byte, out any) error {
 	if c.Secret != "" {
 		req.Header.Set(webhook.SignatureHeader, webhook.Sign(c.Secret, signed))
 	}
 	resp, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s: %s", name, resp.Status)
+		return errors.New(resp.Status)
 	}
 	if out == nil {
 		return nil
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return err
 	}
 	return nil
 }
@@ -119,5 +119,5 @@ func (d Decisions) skip(ctx context.Context) bool {
 	var answer struct {
 		Decision string `json:"decision"`
 	}
-	return d.do(req, []byte(q), "decision", &answer) == nil && answer.Decision == "skip"
+	return d.do(req, []byte(q), &answer) == nil && answer.Decision == "skip"
 }

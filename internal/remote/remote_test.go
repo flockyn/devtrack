@@ -48,7 +48,7 @@ func TestNotifyFailsWhenTheReceiverRejectsTheSignature(t *testing.T) {
 
 	err := c.Notify(t.Context(), payload)
 
-	require.EqualError(t, err, "webhook: 401 Unauthorized")
+	require.EqualError(t, err, "401 Unauthorized")
 	assert.Empty(t, n.Received())
 }
 

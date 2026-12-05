@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/output/gitrepo"
 	_ "github.com/flockyn/devtrack/internal/plugin/output/telegram" // registers the plugin
 	_ "github.com/flockyn/devtrack/internal/plugin/output/webhook"  // registers the plugin
+	"github.com/flockyn/devtrack/internal/remote"
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -139,5 +141,27 @@ func (d *Daily) UseOutputs(cfg *config.Config) error {
 			d.Lookup.Asker = a
 		}
 	}
+	return nil
+}
+
+// UseRemote makes a remote mode run call the pipeline.remote webhook and
+// ask through its decision endpoint, the sibling path "decision" of the
+// webhook, instead of any output. It leaves a local mode run alone.
+func (d *Daily) UseRemote(cfg *config.Config) error {
+	if cfg.Pipeline.Mode != config.ModeRemote {
+		return nil
+	}
+	secret, err := cfg.Pipeline.Remote.Secret.Resolve()
+	if err != nil {
+		return fmt.Errorf("pipeline.remote.secret: %w", err)
+	}
+	hook, err := url.Parse(cfg.Pipeline.Remote.Webhook)
+	if err != nil {
+		return fmt.Errorf("pipeline.remote.webhook: %w", err)
+	}
+	c := remote.Client{Webhook: hook.String(), Secret: secret}
+	d.Notify = c.Notify
+	decision := hook.ResolveReference(&url.URL{Path: "decision"})
+	d.Lookup.Asker = remote.Decisions{Client: c, URL: decision.String(), Day: d.Day, Every: time.Minute}
 	return nil
 }
