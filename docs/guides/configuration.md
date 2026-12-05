@@ -161,7 +161,7 @@ The year-end archive. See [Year-end archive](#year-end-archive) below.
 | `include` | `["logs", "events"]` | What goes in: `logs` (report files, by ISO year) and `events` (day files, by calendar year). |
 | `remove_originals` | `true` | Delete the archived files from the log repo once the zip is verified. Git history keeps them. |
 | `send_to_outputs` | `true` | Hand the zip to outputs that take it: `gdrive` uploads it, `telegram` sends a one-line summary. |
-| `local_retention` | `0` | Days to keep the local copies of pushed events of archived years; `0` deletes them. Unpushed days always stay. |
+| `local_retention` | `0` | Days to keep the local copies of events of archived years once the log repo has them; `0` deletes them. Unpushed days always stay. |
 
 ### `[[hosts]]`
 
@@ -281,6 +281,17 @@ devtrack archive --year 2025
 
 The zip is reopened and every file checked against its original's SHA-256 before anything is removed. The commit is
 `chore: archive <year>`. A year whose zip exists is left alone.
+
+The zip is then the only copy of the year. The event sync leaves its days out, so they never come back under
+`events/<year>/`. Adding, editing or removing a note on one of its days is refused, as is `devtrack daily --date` on
+one of them:
+
+```text
+2025 is archived in archive/2025.zip; notes for it can no longer change
+```
+
+The local copies of the year's days go once the log repo holds them and they are older than `local_retention` days;
+the daily run deletes the ones that outlive it later.
 
 ## Changing the report
 

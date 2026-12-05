@@ -39,7 +39,7 @@ printf '%s\n' "@ Standup 09:30-09:45" "> Review the API change" | devtrack add
 ```
 
 `--kind`, `--time`, `--project` and `--date` apply to every entry and win over what the text says. Without `--date`
-the entry is for today.
+the entry is for today. A day of a year already archived in the log repo takes no new, edited or removed entries.
 
 To see and remove entries:
 
