@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -43,11 +44,51 @@ func runTUI(cmd *cobra.Command, version string) error {
 // from e, and prints the entry it adds.
 func runAddForm(cmd *cobra.Command, n *notes, e event.Event) error {
 	w := &tuiWiring{cmd: cmd, notes: n}
-	deps := tui.Deps{Save: w.save, Projects: w.projects}
-	ctx := cmd.Context()
+	ctx, cancel := context.WithCancel(cmd.Context())
+	var calls inFlight
+	deps := tui.Deps{
+		Save: func(ctx context.Context, day time.Time, e collector.Entry) error {
+			return calls.do(func() error { return w.save(ctx, day, e) })
+		},
+		Projects: func(ctx context.Context, day time.Time) (names []string, err error) {
+			err = calls.do(func() error { names, err = w.projects(ctx, day); return err })
+			return names, err
+		},
+	}
 	_, err := tea.NewProgram(tui.New(ctx, deps, e.Time).OnlyForm(e), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	cancel()
+	calls.wait()
 	return errors.Join(err, printAdded(cmd.OutOrStdout(), n.loc, w.added))
+}
+
+// inFlight tracks the calls a Bubble Tea program runs in the background,
+// which it does not wait for when it quits.
+type inFlight struct {
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
+}
+
+// do runs fn, or returns context.Canceled once wait has begun.
+func (f *inFlight) do(fn func() error) error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return context.Canceled
+	}
+	f.wg.Add(1)
+	f.mu.Unlock()
+	defer f.wg.Done()
+	return fn()
+}
+
+// wait stops new calls and waits for the running ones to return.
+func (f *inFlight) wait() {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
+	f.wg.Wait()
 }
 
 // tuiDeps wires the TUI to the store, the shared entry parser and the
