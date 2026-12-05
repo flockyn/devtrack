@@ -31,7 +31,7 @@
 // error reply.
 //
 // [NewTelegram] starts a fake Telegram Bot API that records sent messages
-// and serves button presses to getUpdates.
+// and serves button presses and user messages to getUpdates.
 //
 // Scheduler unit goldens live under scheduler/<backend>/; rewrite them with
 // "go test ./internal/platform/scheduler/... -update".
