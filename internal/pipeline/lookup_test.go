@@ -258,3 +258,21 @@ func TestLookupDoesNotAskAHostWithNoBranchesOfItsOwn(t *testing.T) {
 	assert.Empty(t, got.Changes)
 	assert.Empty(t, got.Notes)
 }
+
+func TestLookupHandsEachHostOnlyItsOwnBranches(t *testing.T) {
+	const other = "git@github.example.com:team/site.git"
+	evs := append(dayEvents(), event.Event{Type: event.Push, Remote: other, Branch: "docs"})
+	gitlab, github := mocks.NewMockHost(t), mocks.NewMockHost(t)
+	gitlab.EXPECT().Owns(mock.Anything).RunAndReturn(func(r string) bool { return r == remote })
+	github.EXPECT().Owns(mock.Anything).RunAndReturn(func(r string) bool { return r == other })
+	gitlab.EXPECT().Changes(mock.Anything, day, []host.Branch{{Remote: remote, Name: "feature"}, {Remote: remote, Name: "fix"}}).
+		Return([]host.Change{{Number: 1}}, nil)
+	github.EXPECT().Changes(mock.Anything, day, []host.Branch{{Remote: other, Name: "docs"}}).
+		Return([]host.Change{{Number: 2}}, nil)
+	l := pipeline.Lookup{Hosts: []pipeline.Target{{Host: gitlab}, {Host: github}}}
+
+	got, err := l.Run(context.Background(), day, evs)
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 1}, {Number: 2}}, got.Changes)
+}

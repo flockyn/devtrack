@@ -58,8 +58,8 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 	l.setDefaults()
 	branches := pushedBranches(evs)
 	for _, t := range l.Hosts {
-		owned := func(b host.Branch) bool { return t.Host.Owns(b.Remote) }
-		if !slices.ContainsFunc(branches, owned) {
+		own := ownBranches(t.Host, branches)
+		if len(own) == 0 {
 			continue
 		}
 		if t.VPN {
@@ -72,7 +72,7 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 				continue
 			}
 		}
-		changes, err := t.Host.Changes(ctx, day, branches)
+		changes, err := t.Host.Changes(ctx, day, own)
 		if err != nil {
 			return res, err
 		}
@@ -168,6 +168,17 @@ func pushedBranches(evs []event.Event) []host.Branch {
 	for _, e := range evs {
 		b := host.Branch{Remote: e.Remote, Name: e.Branch}
 		if b.Remote != "" && b.Name != "" && !slices.Contains(out, b) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// ownBranches returns the branches whose remote is on h.
+func ownBranches(h host.Host, branches []host.Branch) []host.Branch {
+	var out []host.Branch
+	for _, b := range branches {
+		if h.Owns(b.Remote) {
 			out = append(out, b)
 		}
 	}
