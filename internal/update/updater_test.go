@@ -97,3 +97,33 @@ func TestRunSendsTheToken(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "Bearer secret", r.Auth())
 }
+
+func TestRunOnWindowsMovesTheRunningBinaryAside(t *testing.T) {
+	r := fixtures.NewRelease(t)
+	r.Publish(t, "v0.2.0", "windows", "amd64", "new")
+	exe := filepath.Join(t.TempDir(), "devtrack.exe")
+	require.NoError(t, os.WriteFile(exe, []byte("old"), 0o755))
+	u := updater(r, exe, "0.1.0")
+	u.GOOS, u.GOARCH = "windows", "amd64"
+
+	_, err := u.Run(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "new", fixtures.ReadFile(t, exe))
+	assert.Equal(t, "old", fixtures.ReadFile(t, exe+".old"), "Windows cannot replace a running binary")
+
+	RemoveOld(exe)
+	assert.NoFileExists(t, exe+".old")
+}
+
+func TestRunRemovesTheOldBinary(t *testing.T) {
+	r := fixtures.NewRelease(t)
+	r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+	exe := installed(t, "current")
+	require.NoError(t, os.WriteFile(exe+".old", []byte("old"), 0o755))
+
+	_, err := updater(r, exe, "0.2.0").Run(context.Background())
+
+	require.NoError(t, err)
+	assert.NoFileExists(t, exe+".old")
+}

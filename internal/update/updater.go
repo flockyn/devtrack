@@ -31,6 +31,7 @@ type Result struct {
 
 // Run replaces Exe with the newest release it may update to.
 func (u Updater) Run(ctx context.Context) (Result, error) {
+	RemoveOld(u.Exe)
 	releases, err := u.releases(ctx)
 	if err != nil {
 		return Result{}, err
@@ -43,7 +44,7 @@ func (u Updater) Run(ctx context.Context) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if err := replace(u.Exe, binary); err != nil {
+	if err := replace(u.Exe, binary, u.GOOS); err != nil {
 		return Result{}, err
 	}
 	return Result{From: version(u.Current), To: rel.Tag}, nil
@@ -136,7 +137,8 @@ func verify(archive, sums []byte, name string) error {
 }
 
 // replace puts binary at exe through a temporary file next to it and a rename.
-func replace(exe string, binary []byte) error {
+// Windows cannot replace a running binary, so there exe is first moved aside.
+func replace(exe string, binary []byte, goos string) error {
 	info, err := os.Stat(exe)
 	if err != nil {
 		return err
@@ -156,5 +158,20 @@ func replace(exe string, binary []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), exe)
+	if goos != "windows" {
+		return os.Rename(tmp.Name(), exe)
+	}
+	if err := os.Rename(exe, exe+".old"); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), exe); err != nil {
+		_ = os.Rename(exe+".old", exe)
+		return err
+	}
+	return nil
+}
+
+// RemoveOld removes the binary a Windows update moved aside, if any.
+func RemoveOld(exe string) {
+	_ = os.Remove(exe + ".old")
 }
