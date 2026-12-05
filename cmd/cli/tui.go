@@ -39,13 +39,13 @@ func runTUI(cmd *cobra.Command, version string) error {
 	return err
 }
 
-// runAddForm runs the TUI form for one entry on day, filled from e, and
-// prints the entry it adds.
-func runAddForm(cmd *cobra.Command, n *notes, day time.Time, e event.Event) error {
+// runAddForm runs the TUI form for one entry on the day of e.Time, filled
+// from e, and prints the entry it adds.
+func runAddForm(cmd *cobra.Command, n *notes, e event.Event) error {
 	w := &tuiWiring{cmd: cmd, notes: n}
 	deps := tui.Deps{Save: w.save, Projects: w.projects}
 	ctx := cmd.Context()
-	_, err := tea.NewProgram(tui.NewForm(ctx, deps, day, e), tea.WithContext(ctx),
+	_, err := tea.NewProgram(tui.New(ctx, deps, e.Time).OnlyForm(e), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
 	return errors.Join(err, printAdded(cmd.OutOrStdout(), n.loc, w.added))
 }

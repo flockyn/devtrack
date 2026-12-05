@@ -12,7 +12,7 @@
 // preview, the log of a daily run for the day and the status in a panel that
 // esc closes; ? lists the keys and q quits.
 //
-// NewForm is the form alone, for "devtrack add": saving or esc quits it.
+// OnlyForm is the form alone, for "devtrack add": saving or esc quits it.
 //
 // The view reads and runs nothing itself. Its Deps are functions the caller
 // wires to the store, the entry parser and the pipeline, so tests drive the

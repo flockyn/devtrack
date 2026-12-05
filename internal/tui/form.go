@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -129,10 +128,9 @@ func (f *form) view() string {
 	return b.String()
 }
 
-// NewForm returns the entry form alone, filled from e and dated day.
-// Saving it or esc quits.
-func NewForm(ctx context.Context, deps Deps, day time.Time, e event.Event) Model {
-	m := New(ctx, deps, day)
-	m.form, m.formOnly = newForm(day, e), true
+// OnlyForm returns m showing the entry form alone, filled from e and dated
+// m's day. Saving it or esc quits.
+func (m Model) OnlyForm(e event.Event) Model {
+	m.form, m.formOnly = newForm(m.day, e), true
 	return m
 }

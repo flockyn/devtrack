@@ -243,7 +243,7 @@ func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
 	n, err := openNotes(cmd)
 	require.NoError(t, err)
 
-	require.NoError(t, runAddForm(cmd, n, tuesday, event.Event{Kind: "meeting"}))
+	require.NoError(t, runAddForm(cmd, n, event.Event{Time: tuesday, Kind: "meeting"}))
 
 	evs := day(t, s, "2026-12-01")
 	require.Len(t, evs, 1)

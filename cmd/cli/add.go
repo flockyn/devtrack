@@ -83,7 +83,7 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 	}
 	if len(args) == 0 && !o.editor && stdinIsTerminal(cmd.InOrStdin()) {
 		e := o.apply(collector.Entry{})
-		return openAddForm(cmd, n, at, event.Event{Kind: e.Kind, TimeFrom: e.TimeFrom, TimeTo: e.TimeTo, Project: e.Project})
+		return openAddForm(cmd, n, event.Event{Time: at, Kind: e.Kind, TimeFrom: e.TimeFrom, TimeTo: e.TimeTo, Project: e.Project})
 	}
 	entries, err := readEntries(cmd, args, o.editor)
 	if err != nil {
@@ -213,9 +213,9 @@ func parseLines(text []byte) ([]collector.Entry, error) {
 // tests replace it.
 var stdinIsTerminal = isTerminal
 
-// openAddForm opens the TUI form for one entry on day, filled from e; tests
-// replace it. It is set in init, as the form's wiring builds the root.
-var openAddForm func(cmd *cobra.Command, n *notes, day time.Time, e event.Event) error
+// openAddForm opens the TUI form for one entry on the day of e.Time, filled
+// from e; tests replace it. It is set in init, as the wiring builds the root.
+var openAddForm func(cmd *cobra.Command, n *notes, e event.Event) error
 
 // isTerminal reports whether stream, a reader or a writer, is an
 // interactive terminal.

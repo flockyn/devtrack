@@ -78,7 +78,7 @@ func TestTabCompletesTheKindAndAKnownProject(t *testing.T) {
 	m = typeText(t, press(t, m, key("up"), clear), "me")
 	m = press(t, m, key("tab"))
 	m = typeText(t, press(t, m, key("tab"), key("tab"), key("tab")), "sh")
-	m = press(t, m, key("tab"), key("enter"))
+	press(t, m, key("tab"), key("enter"))
 
 	assert.Equal(t, []string{"2026-12-01 meeting|Planning|-|shop"}, f.saved)
 }
@@ -109,11 +109,11 @@ func TestERefusesAGitEvent(t *testing.T) {
 // newFormModel returns a form-only model on tuesday over f, filled from e.
 func newFormModel(t *testing.T, f *fake, e event.Event) Model {
 	t.Helper()
-	m := NewForm(context.Background(), f.deps(), tuesday, e).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	m := New(context.Background(), f.deps(), tuesday).OnlyForm(e).WithRenderer(lipgloss.NewRenderer(io.Discard))
 	return do(t, m, m.Init())
 }
 
-func TestNewFormSavesAndQuits(t *testing.T) {
+func TestOnlyFormSavesAndQuits(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
 	m := typeText(t, newFormModel(t, f, event.Event{Kind: "meeting", Project: "app"}), "Planning")
 	require.Contains(t, m.View(), "Kind     meeting")
@@ -127,7 +127,7 @@ func TestNewFormSavesAndQuits(t *testing.T) {
 	assert.Empty(t, next.(Model).View(), "nothing is left on the screen")
 }
 
-func TestNewFormEscQuitsWithoutSaving(t *testing.T) {
+func TestOnlyFormEscQuitsWithoutSaving(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
 	_, cmd := newFormModel(t, f, event.Event{}).Update(key("esc"))
 
