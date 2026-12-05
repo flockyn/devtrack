@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/archive"
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -22,7 +23,10 @@ func newArchiveCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "archive",
 		Short: "Zip a finished year of the log repo and remove the originals",
-		Args:  cobra.NoArgs,
+		Long: `Zip a finished year of the log repo and remove the originals. It first
+pushes the local days the log repo does not have yet, as daily would; the
+dry run pushes nothing.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, cfg, err := loadConfig(cmd)
 			if err != nil {
@@ -42,18 +46,24 @@ func newArchiveCmd() *cobra.Command {
 			}
 			defer func() { _ = l.Close() }()
 			s := store.New(paths, loc)
-			a, err := pipeline.NewArchiver(cfg, logrepo.New(cfg.LogRepo, s, paths.State), s)
+			repo := logrepo.New(cfg.LogRepo, s, paths.State)
+			a, err := pipeline.NewArchiver(cfg, repo, s)
 			if err != nil {
 				return err
 			}
 			if a.Outputs, err = pipeline.NewOutputs(cfg, cmd.ErrOrStderr()); err != nil {
 				return err
 			}
+			now := time.Now().In(loc)
 			run, show := a.Run, archived
 			if dryRun {
 				run, show = a.Plan, planned
+			} else if err := useSettings(cfg, repo); err != nil {
+				return err
+			} else if err := repo.Sync(cmd.Context(), now); err != nil { // so the zip holds every local day
+				return err
 			}
-			p, err := run(cmd.Context(), year, time.Now().In(loc))
+			p, err := run(cmd.Context(), year, now)
 			out := cmd.OutOrStdout()
 			switch {
 			case errors.Is(err, archive.ErrArchived):
@@ -70,6 +80,16 @@ func newArchiveCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "list what would be archived and removed, and change nothing")
 	_ = cmd.MarkFlagRequired("year")
 	return cmd
+}
+
+// useSettings gives repo the settings that daily publishes with the events.
+func useSettings(cfg *config.Config, repo *logrepo.Repo) error {
+	rep, err := pipeline.NewReporter(cfg)
+	if err != nil {
+		return err
+	}
+	repo.Settings, err = rep.Settings()
+	return err
 }
 
 // planned says what archiving would write, remove and delete.

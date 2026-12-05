@@ -4,8 +4,8 @@
 // files are logs/<year>/ and events/<year>/, as include lists them: report
 // files sit under their ISO year, so the week of Monday 29 December 2025 is
 // archived with 2026, and day files under their calendar year, remote mode
-// files included. The zip's path is the name pattern rendered for the year,
-// archive/<year>.zip by default.
+// files, change records and generated lines included. The zip's path is the
+// name pattern rendered for the year, archive/<year>.zip by default.
 //
 // [Archiver.Run] pulls the log repo, zips the year's files and writes the
 // zip, then reopens it and checks that it holds exactly those files, each
