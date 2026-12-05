@@ -1,0 +1,399 @@
+{
+  "name": "DevTrack VPN decision",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "devtrack/decision",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e3fb57c8-0a80-4c6c-ac6c-990f020c33e3",
+      "name": "Decision poll",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c507f24d-2488-4437-a183-0dd6b8ab43fb"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "devtrack/decision",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "aa28e25a-1061-4fa3-af9b-77f830b9bd16",
+      "name": "Decision answer",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        180
+      ],
+      "webhookId": "bdb1af09-80f9-428a-a795-9abc5156d335"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "0289ae88-9d72-4126-a120-c0b9f0f97432",
+              "name": "config.secret",
+              "value": "={{ $env.DEVTRACK_WEBHOOK_SECRET }}",
+              "type": "string"
+            },
+            {
+              "id": "7f2ae950-a1bd-45f8-ae3e-2ee4ff928485",
+              "name": "config.timezone",
+              "value": "={{ $env.DEVTRACK_TIMEZONE || $env.GENERIC_TIMEZONE || 'UTC' }}",
+              "type": "string"
+            },
+            {
+              "id": "34dcf9d4-bce3-4bfb-a551-e890b665d03a",
+              "name": "config.chatId",
+              "value": "={{ $env.DEVTRACK_TELEGRAM_CHAT_ID }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "includeBinary": true,
+          "dotNotation": true
+        }
+      },
+      "id": "23725367-dd90-4610-a009-737cf7df5e11",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "572a237a-58ea-419f-aa63-6824f5326b36",
+              "name": "config.secret",
+              "value": "={{ $env.DEVTRACK_WEBHOOK_SECRET }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "includeBinary": true,
+          "dotNotation": true
+        }
+      },
+      "id": "8a380bf8-cbc5-47e9-ac8d-76bdc9d824eb",
+      "name": "Config (answer)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Checks the X-DevTrack-Signature header of a decision poll: a GET has no\n// body, so devtrack signs the raw query string, \"date=YYYY-MM-DD\".\nconst crypto = require('crypto');\nconst item = $input.first();\nconst secret = String(item.json.config.secret || '');\nconst header = String((item.json.headers || {})['x-devtrack-signature'] || '');\nconst query = item.json.query || {};\n// The query as devtrack encodes it: keys sorted, form encoding.\nconst raw = new URLSearchParams(Object.keys(query).sort().map((k) => [k, String(query[k])])).toString();\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst signed = secret !== '' && header.length === want.length &&\n  crypto.timingSafeEqual(Buffer.from(header), Buffer.from(want));\nif (!signed) {\n  return [{ json: { status: 401, reply: { error: 'bad signature' } } }];\n}\nconst date = String(query.date || '');\nif (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) {\n  return [{ json: { status: 400, reply: { error: 'date must be YYYY-MM-DD' } } }];\n}\nreturn [{ json: { status: 200, date } }];\n"
+      },
+      "id": "ab558c60-5687-46b1-a459-6466ba378548",
+      "name": "Check poll signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Checks the X-DevTrack-Signature header: \"sha256=\" and the hex HMAC-SHA256\n// of the raw body, keyed with the shared secret. A request without a valid\n// signature, or with no secret set here, gets 401.\nconst crypto = require('crypto');\nconst item = $input.first();\nconst secret = String(item.json.config.secret || '');\nconst header = String((item.json.headers || {})['x-devtrack-signature'] || '');\nconst raw = item.binary && item.binary.data\n  ? await this.helpers.getBinaryDataBuffer(0, 'data')\n  : Buffer.alloc(0);\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst signed = secret !== '' && header.length === want.length &&\n  crypto.timingSafeEqual(Buffer.from(header), Buffer.from(want));\nif (!signed) {\n  return [{ json: { status: 401, reply: { error: 'bad signature' } } }];\n}\nlet payload;\ntry {\n  payload = JSON.parse(raw.toString('utf8'));\n} catch (e) {\n  return [{ json: { status: 400, reply: { error: 'the body is not JSON' } } }];\n}\nif (payload.v !== 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(payload.day || ''))) {\n  return [{ json: { status: 400, reply: { error: 'not a version 1 payload with a day' } } }];\n}\nreturn [{ json: { status: 200, reply: { ok: true }, payload } }];\n"
+      },
+      "id": "210f4544-b039-4120-ae8b-22f945d4757b",
+      "name": "Check signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.reply) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "1cf3d1c0-ba32-4382-a984-e9849c6aec5d",
+      "name": "Answer poll",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.reply) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "f25319bf-f9f3-4bba-a1d8-a204f2008217",
+      "name": "Answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Answers a checked decision poll with the decision recorded for its day:\n// \"skip\", \"keep\" or \"\" for none yet. The first poll of a day also sends the\n// VPN question with its buttons to Telegram.\nconst item = $input.first().json;\nif (item.status !== 200) {\n  return [{ json: item }];\n}\nconst s = $getWorkflowStaticData('global');\ns.decisions = s.decisions || {};\nconst asked = item.date in s.decisions;\nif (!asked) {\n  s.decisions[item.date] = '';\n  // Keep the last 31 days.\n  for (const old of Object.keys(s.decisions).sort().slice(0, -31)) delete s.decisions[old];\n}\nreturn [{ json: { status: 200, date: item.date, ask: !asked, reply: { decision: s.decisions[item.date] } } }];\n"
+      },
+      "id": "8be05b83-97d1-4801-a0e5-7810447db08c",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Records a button press on the VPN question, posted signed by the Telegram\n// workflow: {\"v\": 1, \"day\": \"YYYY-MM-DD\", \"decision\": \"skip\" or \"keep\"}.\nconst item = $input.first().json;\nif (item.status !== 200) {\n  return [{ json: item }];\n}\nconst { day, decision } = item.payload;\nif (decision !== 'skip' && decision !== 'keep') {\n  return [{ json: { status: 400, reply: { error: 'decision must be skip or keep' } } }];\n}\nconst s = $getWorkflowStaticData('global');\ns.decisions = s.decisions || {};\ns.decisions[day] = decision;\nreturn [{ json: { status: 200, reply: { decision } } }];\n"
+      },
+      "id": "41db5794-91ab-4975-a417-95eb060f41d7",
+      "name": "Record answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c6ddb08d-5bfe-4711-aac4-9501ccb099bb",
+              "leftValue": "={{ $json.ask }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c6ddb08d-5bfe-4711-aac4-9501ccb099bb",
+      "name": "Ask?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "=A code host behind a VPN is not reachable for the lookup of {{ $json.date }}. Connect the VPN and keep waiting, or skip its lookup.",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Keep waiting",
+                    "additionalFields": {
+                      "callback_data": "=keep:{{ $json.date }}"
+                    }
+                  },
+                  {
+                    "text": "Skip",
+                    "additionalFields": {
+                      "callback_data": "=skip:{{ $json.date }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ad714ba2-a627-43ae-ac55-67b1a53a11eb",
+      "name": "Ask about the VPN",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Decision poll": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Check poll signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check poll signature": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Answer poll",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer poll": {
+      "main": [
+        [
+          {
+            "node": "Ask?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask?": {
+      "main": [
+        [
+          {
+            "node": "Ask about the VPN",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision answer": {
+      "main": [
+        [
+          {
+            "node": "Config (answer)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config (answer)": {
+      "main": [
+        [
+          {
+            "node": "Check signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check signature": {
+      "main": [
+        [
+          {
+            "node": "Record answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record answer": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

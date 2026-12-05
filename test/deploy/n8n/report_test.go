@@ -1,0 +1,418 @@
+package n8n_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	_ "time/tzdata" // the tests use Asia/Jakarta on any machine
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	dtconfig "github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin/host"
+	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/internal/store"
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+// answer is a fake LLM's answer to a user prompt.
+type answer func(prompt string) (string, error)
+
+// scripted is a fake LLM that gives its answers in turn and records the calls.
+type scripted struct {
+	answers []answer
+	calls   [][2]string // system and user prompt
+}
+
+func (s *scripted) Complete(_ context.Context, system, prompt string) (string, error) {
+	s.calls = append(s.calls, [2]string{system, prompt})
+	return s.answers[len(s.calls)-1](prompt)
+}
+
+// data returns the plain section at the end of a user prompt.
+func data(prompt string) string {
+	_, plain, _ := strings.Cut(prompt, "\nData:\n\n")
+	plain, _, _ = strings.Cut(plain, "\n\nYour last answer was rejected:")
+	return plain
+}
+
+var (
+	// dataOnly answers with the plain section, dropping hand-written lines.
+	dataOnly answer = func(p string) (string, error) { return data(p), nil }
+	// titled names the app task, as a model would.
+	titled answer = func(p string) (string, error) {
+		return strings.Replace(data(p), "\n- app\n", "\n- Login redirect fix\n", 1), nil
+	}
+	// keepAll answers with the data, then the current section's lines.
+	keepAll answer = func(p string) (string, error) {
+		_, current, _ := strings.Cut(p, "Current section:\n\n")
+		current, _, _ = strings.Cut(current, "\nData:\n\n")
+		_, body, _ := strings.Cut(current, "\n")
+		return data(p) + "\n" + body, nil
+	}
+	// unknownURL adds a link that is in neither section.
+	unknownURL answer = func(p string) (string, error) {
+		return data(p) + "- [docs](https://example.com/unknown)\n", nil
+	}
+	failing answer = func(string) (string, error) { return "", errors.New("llm: 503 Service Unavailable") }
+)
+
+// reportCase is a day merged by local mode and by the n8n workflow.
+type reportCase struct {
+	name     string
+	format   string
+	language string
+	day      string
+	local    []string // events/ fixtures the workstation pushed, in DD.jsonl
+	changes  string   // n8n fixture of the requests the lookup found, in DD.changes.json
+	remote   []string // n8n/ fixtures of /add notes, in DD.remote.jsonl
+	existing string   // n8n fixture holding the report file, if any
+	answers  []answer
+	fallback bool
+}
+
+var jakarta = func() *time.Location {
+	loc, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}()
+
+// dayLines returns the lines of b whose event belongs to day in the
+// workstation's zone, as the store files them, and every line that is not
+// an event, for the readers to skip.
+func dayLines(t *testing.T, b []byte, day string) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	for line := range strings.Lines(string(b)) {
+		var e event.Event
+		if json.Unmarshal([]byte(line), &e) != nil || e.FileTime().In(jakarta).Format(time.DateOnly) == day {
+			out.WriteString(line)
+		}
+	}
+	return out.Bytes()
+}
+
+// eventFiles returns c's day file contents: what the workstation pushed and
+// what /add wrote in n8n.
+func eventFiles(t *testing.T, c reportCase) (local, remote []byte) {
+	t.Helper()
+	for _, path := range c.local {
+		local = append(local, dayLines(t, fixtures.Events(t, path), c.day)...)
+	}
+	for _, path := range c.remote {
+		remote = append(remote, dayLines(t, fixtures.N8nFile(t, path), c.day)...)
+	}
+	return local, remote
+}
+
+// settings returns the .devtrack/ files local mode publishes for format.
+func settings(t *testing.T, format string) map[string][]byte {
+	t.Helper()
+	f, err := report.LoadFormat(format, nil)
+	require.NoError(t, err)
+	prompt, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	s, err := report.Merger{Format: f, Prompt: prompt}.Settings(f.Filename)
+	require.NoError(t, err)
+	return s
+}
+
+// writeFile writes b to rel under dir, creating its directories.
+func writeFile(t *testing.T, dir, rel string, b []byte) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(rel))
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, b, 0o644))
+}
+
+// changeRecords returns the records of the n8n change records fixture at path.
+func changeRecords(t *testing.T, path string) []logrepo.Change {
+	t.Helper()
+	var f struct {
+		Changes []logrepo.Change `json:"changes"`
+	}
+	require.NoError(t, json.Unmarshal(fixtures.N8nFile(t, path), &f))
+	return f.Changes
+}
+
+// lookupResult returns the requests of c's change records as the lookup
+// found them, in the order devtrack recorded them.
+func lookupResult(t *testing.T, c reportCase) []host.Change {
+	t.Helper()
+	if c.changes == "" {
+		return nil
+	}
+	var out []host.Change
+	for _, r := range changeRecords(t, c.changes) {
+		out = append(out, host.Change{
+			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline,
+			Branch: host.Branch{Remote: r.Remote, Name: r.Branch},
+		})
+	}
+	return out
+}
+
+// localMode merges the day as devtrack daily does in local mode, from the
+// events of every file in one store day, and returns the summary, the fake
+// LLM's calls and the report settings it publishes to .devtrack/.
+func localMode(t *testing.T, c reportCase) (pipeline.Summary, *scripted, map[string][]byte) {
+	t.Helper()
+	date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
+	require.NoError(t, err)
+	st := store.New(platform.Paths{Data: t.TempDir(), State: t.TempDir()}, jakarta)
+	local, remote := eventFiles(t, c)
+	require.NoError(t, os.MkdirAll(filepath.Dir(st.Path(date)), 0o755))
+	require.NoError(t, os.WriteFile(st.Path(date), append(local, remote...), 0o644))
+	evs, err := st.Day(context.Background(), date)
+	require.NoError(t, err)
+
+	f, err := report.LoadFormat(c.format, nil)
+	require.NoError(t, err)
+	prompt, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	fake := &scripted{answers: c.answers}
+	rep := pipeline.Reporter{
+		Merger: report.Merger{Format: f, LLM: fake, Prompt: prompt, Language: c.language},
+		Dir:    t.TempDir(), Filename: f.Filename,
+	}
+	if c.existing != "" {
+		name, err := report.RenderFilename(f.Filename, date)
+		require.NoError(t, err)
+		writeFile(t, rep.Dir, name, fixtures.N8nFile(t, c.existing))
+	}
+	sum, err := rep.Merge(context.Background(), pipeline.BuildDay(date, evs, lookupResult(t, c)))
+	require.NoError(t, err)
+	settings, err := rep.Settings()
+	require.NoError(t, err)
+	return sum, fake, settings
+}
+
+// logRepo returns a log repo as devtrack pushes it in remote mode for c: the
+// day's events and change records files, the settings in .devtrack/ and the
+// existing report.
+func logRepo(t *testing.T, c reportCase, settings map[string][]byte, reportPath string) string {
+	t.Helper()
+	dir := t.TempDir()
+	base := "events/" + strings.ReplaceAll(c.day, "-", "/")
+	local, remote := eventFiles(t, c)
+	if local != nil {
+		writeFile(t, dir, base+".jsonl", local)
+	}
+	if remote != nil {
+		writeFile(t, dir, base+".remote.jsonl", remote)
+	}
+	if c.changes != "" {
+		writeFile(t, dir, base+".changes.json", fixtures.N8nFile(t, c.changes))
+	}
+	for name, b := range settings {
+		writeFile(t, dir, ".devtrack/"+name, b)
+	}
+	if c.existing != "" {
+		writeFile(t, dir, reportPath, fixtures.N8nFile(t, c.existing))
+	}
+	return dir
+}
+
+// llmReply is the HTTP Request node's output for a fake LLM answer.
+func llmReply(text string, err error) map[string]any {
+	if err != nil {
+		return map[string]any{"error": map[string]any{"message": err.Error()}}
+	}
+	return map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": text}}}}
+}
+
+// remoteMode runs the daily workflow's report nodes on dir, asking the
+// answers in turn, and returns Check answer's last output and its prompts.
+func remoteMode(t *testing.T, w workflow, dir string, c reportCase) (map[string]any, []string) {
+	t.Helper()
+	nodes := withConfig(dir)
+	load := runCode(t, w, "Load day", codeRun{Items: []map[string]any{{"day": c.day}}, Nodes: nodes})
+	require.Len(t, load.Out, 1)
+	nodes["Load day"] = load.Out
+	prompt, _ := load.Out[0]["user"].(string)
+	prompts := []string{prompt}
+	for i, a := range c.answers {
+		res := runCode(t, w, "Check answer", codeRun{Items: []map[string]any{llmReply(a(prompt))}, Nodes: nodes, RunIndex: i})
+		require.Len(t, res.Out, 1)
+		if res.Out[0]["retry"] != true {
+			return res.Out[0], prompts
+		}
+		prompt, _ = res.Out[0]["user"].(string)
+		prompts = append(prompts, prompt)
+	}
+	require.Fail(t, "Check answer asked more often than local mode")
+	return nil, nil
+}
+
+func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	local, remote := []string{"day.input.jsonl"}, []string{"add.golden.jsonl"}
+	requests := []string{"requests.input.jsonl"}
+	cases := []reportCase{
+		{name: "new weekly file", format: "weekly-days", day: "2026-12-01", local: local, remote: remote, answers: []answer{titled}},
+		{name: "daily file in another language", format: "daily", language: "Bahasa Indonesia", day: "2026-12-01",
+			local: local, remote: remote, answers: []answer{dataOnly}},
+		{name: "hand-written lines kept by the fallback", format: "weekly-days", day: "2026-12-01", local: local, remote: remote,
+			existing: "report.input.md", answers: []answer{dataOnly, dataOnly}, fallback: true},
+		{name: "rejected answer asked again", format: "weekly-days", day: "2026-12-01", local: local, remote: remote,
+			existing: "report.input.md", answers: []answer{unknownURL, keepAll}},
+		{name: "LLM error falls back", format: "weekly-days", day: "2026-12-01", local: local, remote: remote,
+			existing: "report.input.md", answers: []answer{failing}, fallback: true},
+		{name: "remote notes only, inserted in date order", format: "weekly-days", day: "2026-12-02",
+			remote: remote, existing: "report.input.md", answers: []answer{dataOnly}},
+		{name: "last day inserted before a setext heading", format: "weekly-days", day: "2026-12-04",
+			remote: remote, existing: "report.input.md", answers: []answer{dataOnly}},
+		// Requests merged, opened with failed or running checks, one whose URL
+		// is on no repo's remote, a branch with no request and a skipped host.
+		{name: "requests with statuses and links", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", existing: "report.input.md", answers: []answer{keepAll}},
+		{name: "requests in a daily file", format: "daily", language: "Bahasa Indonesia", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{unknownURL, keepAll}},
+		{name: "requests kept by the fallback", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{failing}, fallback: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			sum, fake, settings := localMode(t, c)
+			dir := logRepo(t, c, settings, sum.Path)
+
+			out, prompts := remoteMode(t, w, dir, c)
+
+			require.Len(t, prompts, len(fake.calls), "LLM calls")
+			for i, call := range fake.calls {
+				assert.Equal(t, call[1], prompts[i], "user prompt %d", i)
+			}
+			assert.Equal(t, sum.Path, out["path"])
+			assert.Equal(t, string(sum.Section), out["section"])
+			assert.Equal(t, c.fallback, out["fallback"])
+			assert.Equal(t, sum.Fallback, out["fallback"])
+			got, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(sum.Path)))
+			require.NoError(t, err)
+			assert.Equal(t, string(sum.Doc), string(got))
+		})
+	}
+}
+
+func TestLoadDayUsesThePublishedPrompt(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-01", local: []string{"day.input.jsonl"}}
+	s := settings(t, "weekly-days")
+	s["prompt.md"] = []byte("A prompt of the user's own.\n")
+	dir := logRepo(t, c, s, "")
+	res := runCode(t, w, "Load day", codeRun{
+		Items: []map[string]any{{"day": c.day}},
+		Nodes: withConfig(dir),
+	})
+	assert.Equal(t, "A prompt of the user's own.\n", res.Out[0]["system"])
+}
+
+func TestLoadDayWithoutEventsMakesNoReport(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-03"}
+	dir := logRepo(t, c, settings(t, "weekly-days"), "")
+	res := runCode(t, w, "Load day", codeRun{
+		Items: []map[string]any{{"day": c.day}},
+		Nodes: withConfig(dir),
+	})
+	require.Len(t, res.Out, 1)
+	assert.Equal(t, true, res.Out[0]["empty"])
+}
+
+func TestLoadDayRefusesWhatItCannotRender(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-01", local: []string{"day.input.jsonl"}}
+	published := settings(t, "weekly-days")
+	for name, change := range map[string]func(map[string][]byte){
+		"custom day template": func(s map[string][]byte) {
+			s["weekly-days/day.md.tmpl"] = append([]byte("<!-- mine -->\n"), s["weekly-days/day.md.tmpl"]...)
+		},
+		"custom format": func(s map[string][]byte) {
+			s["report.toml"] = bytes.ReplaceAll(s["report.toml"], []byte("weekly-days"), []byte("mine"))
+		},
+		"filename with template logic": func(s map[string][]byte) {
+			s["report.toml"] = []byte("format = 'weekly-days'\nfilename = 'logs/{{if .Year}}x{{end}}.md'\n")
+		},
+		"no settings": func(s map[string][]byte) { clear(s) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := maps.Clone(published)
+			change(s)
+			dir := logRepo(t, c, s, "")
+			res := tryCode(t, w, "Load day", codeRun{
+				Items: []map[string]any{{"day": c.day}},
+				Nodes: withConfig(dir),
+			})
+			assert.NotEmpty(t, res.Error)
+		})
+	}
+}
+
+func TestLoadDayRefusesChangeRecordsItCannotRead(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	for name, b := range map[string]string{
+		"another version": `{"v":2,"day":"2026-12-03","changes":[]}`,
+		"not JSON":        `{"v":1,`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := reportCase{day: "2026-12-03", local: []string{"requests.input.jsonl"}}
+			dir := logRepo(t, c, settings(t, "weekly-days"), "")
+			writeFile(t, dir, "events/2026/12/03.changes.json", []byte(b))
+			res := tryCode(t, w, "Load day", codeRun{
+				Items: []map[string]any{{"day": c.day}},
+				Nodes: withConfig(dir),
+			})
+			assert.Contains(t, res.Error, "change records")
+		})
+	}
+}
+
+// TestChangeRecordsFixtureIsWhatDevtrackWrites pins the change records the
+// report cases read to the file devtrack's log repo sync writes for them.
+func TestChangeRecordsFixtureIsWhatDevtrackWrites(t *testing.T) {
+	fixtures.IsolateGit(t)
+	c := reportCase{day: "2026-12-03", local: []string{"requests.input.jsonl"}, changes: "changes.input.json"}
+	date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
+	require.NoError(t, err)
+	paths := platform.Paths{Data: t.TempDir(), State: t.TempDir()}
+	st := store.New(paths, jakarta)
+	local, _ := eventFiles(t, c)
+	writeFile(t, filepath.Dir(st.Path(date)), filepath.Base(st.Path(date)), local)
+	remote := filepath.Join(t.TempDir(), "log.git")
+	fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
+	dir := filepath.Join(t.TempDir(), "log")
+	repo := logrepo.New(dtconfig.LogRepo{Path: dir, Remote: remote}, st, paths.State)
+	records := changeRecords(t, c.changes)
+	looked := []host.Branch{{Remote: "git@gitlab.example.com:team/api.git", Name: "chore/deps"}}
+	for _, r := range records {
+		looked = append(looked, host.Branch{Remote: r.Remote, Name: r.Branch})
+	}
+	repo.Changes = &logrepo.Changes{Day: date, Looked: looked, Records: records}
+
+	require.NoError(t, repo.Write(context.Background(), date))
+
+	got, err := os.ReadFile(filepath.Join(dir, "events", "2026", "12", "03.changes.json"))
+	require.NoError(t, err)
+	assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
+}

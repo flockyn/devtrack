@@ -1,0 +1,7 @@
+{"v":1,"id":"93e9de9faac39af3","type":"note","time":"2026-12-01T09:00:00+07:00","kind":"work","text":"Support tokenization testing on preprod","time_from":"09:00","time_to":"12:00"}
+{"v":1,"id":"9f4bfffc28273659","type":"note","time":"2026-12-01T10:00:00+07:00","kind":"meeting","text":"Sprint planning","time_from":"10:00","time_to":"11:00"}
+{"v":1,"id":"78b3744a190c5f5e","type":"note","time":"2026-12-01T16:15:42+07:00","kind":"blocker","text":"Waiting for DB access from infra"}
+{"v":1,"id":"52b4557808adf578","type":"note","time":"2026-12-01T16:15:42+07:00","kind":"next","text":"Deploy the payment service","project":"payments"}
+{"v":1,"id":"088e18f6ff70fb07","type":"note","time":"2026-12-01T16:15:42+07:00","kind":"work","text":"Review \u003cscript\u003e \u0026 \"quotes\" for #42"}
+{"v":1,"id":"d5dd8931d9a98a8a","type":"note","time":"2026-12-02T01:30:00+07:00","kind":"work","text":"Late fix after midnight"}
+{"v":1,"id":"7c2f371b0558b3ee","type":"note","time":"2026-12-04T15:00:00+07:00","kind":"meeting","text":"Release review","time_from":"15:00","time_to":"16:00","project":"app"}

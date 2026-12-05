@@ -1,0 +1,124 @@
+# n8n workflows for remote mode
+
+In remote mode (`[pipeline] mode = "remote"`) the workstation collects the day's events, looks up its merge and pull
+requests, and pushes the events, the requests it found (`events/YYYY/MM/DD.changes.json`) and `.devtrack/` to the log
+repository. It then calls a webhook, and these n8n
+workflows make the report there: the same section local mode makes, committed to the same file, then sent to Telegram
+and Google Drive. n8n also owns the Telegram bot in remote mode: `/add`, `/today`, `/week`, `/status` and the VPN
+question.
+
+| File | Workflow | What it does |
+|---|---|---|
+| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>`, converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram. A day without events sends "No Git activity today"; a failure sends its error. |
+| `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
+| `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
+| `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`, `/today` runs the daily summary again, `/week` sends this week's report file, `/status` sends the last log repo commit and today's event count, and a button press on the VPN question goes to the decision workflow. |
+
+## What n8n needs
+
+- A self-hosted n8n (the workflows use Execute Command and read and write files, which n8n Cloud does not allow).
+- `git` and the `devtrack` binary in the n8n container (or host), the binary on `PATH` or at `DEVTRACK_BIN`. n8n calls
+  `devtrack convert docx <report.md> -o <file.docx>` for the Drive copy; no other command.
+- A clone of the log repository at `DEVTRACK_LOG_REPO`, with a commit identity (`git config user.name`,
+  `user.email`) and push access, such as a deploy key with write access. The workflows pull, commit and push there.
+- These n8n settings:
+
+  ```sh
+  NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path   # Code nodes check signatures and read the log repo
+  N8N_BLOCK_ENV_ACCESS_IN_NODE=false           # the Config nodes read the DEVTRACK_* variables
+  NODES_EXCLUDE="[]"                           # n8n 2 disables Execute Command by default
+  N8N_RESTRICT_FILE_ACCESS_TO=/tmp/devtrack    # where the .docx is written and read back
+  ```
+
+  With task runners, set `NODE_FUNCTION_ALLOW_BUILTIN` for the runner too. Instead of allowing environment access you
+  may type the values into the Config node of each workflow.
+
+### Variables
+
+Each workflow starts with a Config node that reads these environment variables:
+
+| Variable | Used by | Value |
+|---|---|---|
+| `DEVTRACK_WEBHOOK_SECRET` | all | The shared secret; the same value as `secret` in the workstation's `[pipeline.remote]`. Requests without a valid signature get 401, and so does every request while it is empty. |
+| `DEVTRACK_LOG_REPO` | daily, telegram | Path of the log repo clone (default `/data/worklog`). |
+| `DEVTRACK_TIMEZONE` | all | The workstation's time zone, such as `Asia/Jakarta`, for "today" and the day of `/add` notes; falls back to `GENERIC_TIMEZONE`, then UTC. |
+| `DEVTRACK_TELEGRAM_CHAT_ID` | daily, decision, telegram | The chat the bot sends to and answers. |
+| `DEVTRACK_DAILY_URL` | fallback, telegram | The daily webhook's production URL, such as `https://n8n.example.com/webhook/devtrack/daily`. The decision URL is its sibling. |
+| `DEVTRACK_LLM_URL` | daily | An OpenAI-compatible chat completions endpoint, such as `https://llm.example.com/v1/chat/completions`. |
+| `DEVTRACK_LLM_MODEL` | daily | The model name to ask. |
+| `DEVTRACK_DRIVE_FOLDER_ID` | daily | The Drive folder that holds the `.docx` copies. |
+| `DEVTRACK_BIN` | daily | Path of the `devtrack` binary (default `devtrack`). |
+
+Set the n8n instance's time zone (`GENERIC_TIMEZONE`) to the workstation's too: the fallback schedule runs at 20:00 in
+it. Change its cron expression (`0 20 * * 1-5`) to match `schedule.days`.
+
+### Credentials
+
+Create these in n8n, then pick them in the nodes that use them after the import:
+
+| Credential type | Used by | Notes |
+|---|---|---|
+| `telegramApi` | daily, decision, telegram | The bot's token. Telegram gives updates to one reader only: do not run `devtrack bot` with the same token. |
+| `httpHeaderAuth` | daily (Ask LLM, Ask again) | Header `Authorization`, value `Bearer <api key>`; any value for a local model that needs none. |
+| `googleDriveOAuth2Api` | daily (Find in Drive, Update in Drive, Upload to Drive) | A Google OAuth client with Drive access. |
+
+## Import
+
+1. In n8n, **Workflows > Import from File**, once per file, or from the command line:
+   `n8n import:workflow --input=deploy/n8n/daily.json` (and the same for the other three).
+2. Open each workflow, pick the credentials in the nodes that show a warning, and save.
+3. Activate all four. The webhook URLs are then:
+   - `https://n8n.example.com/webhook/devtrack/daily` (`POST`, from `devtrack daily`)
+   - `https://n8n.example.com/webhook/devtrack/decision` (`GET` polls from `devtrack daily`, `POST` from the Telegram workflow)
+4. On the workstation, point remote mode at them and set the same secret:
+
+   ```toml
+   [pipeline]
+   mode = "remote"
+
+   [pipeline.remote]
+   webhook = "https://n8n.example.com/webhook/devtrack/daily"
+   secret  = "env:DEVTRACK_WEBHOOK_SECRET"
+   ```
+
+## Signatures
+
+Every request carries `X-DevTrack-Signature: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with the shared
+secret, as `devtrack daily` sends it. A decision poll has no body, so it is signed over the raw query string,
+`date=YYYY-MM-DD`. The fallback schedule and the Telegram workflow sign their own requests to the daily and decision
+webhooks the same way, with `"v": 1` and the day in the body; the daily workflow also reads `"fallback": true` and
+`"rerun": true` there.
+
+## Where the report differs from local mode
+
+The daily workflow reads `.devtrack/` (`report.toml`, `prompt.md`, the format's templates), so it uses the same format,
+file name, language and prompt as the workstation. It mirrors the report package's reading of events and change records,
+plain section with request links and statuses, prompt, answer checks, fallback and section replacement in its Code
+nodes; tests compare it with local mode on the same
+fixture days. Where n8n cannot do the same:
+
+- **Requests from an earlier run of the day.** `DD.changes.json` keeps a branch's records when a later run skipped or
+  could not reach its host, or skipped the lookup, so n8n still lists those requests where local mode, on that run,
+  lists the branch as "in progress". A day pushed by a devtrack without change records has none either.
+- **Change records of another format version** stop the run with an error.
+- **Built-in templates only.** n8n cannot run Go templates. The weekly-days and daily formats are rendered in code;
+  a changed template in `.devtrack/`, another format, or a filename pattern with more than `{{.Field}}` values stops
+  the run with an error.
+- **Headings** are found with a line parser that knows ATX and setext headings, fenced code and lists, not
+  goldmark; a day heading inside an HTML block or a block quote may be taken for a real one.
+- **The LLM** is any OpenAI-compatible chat completions endpoint, called with up to three tries. The answer checks and
+  the one retry with the problems are the same; the wording of an LLM error differs.
+- **Telegram** gets the section as one message (Telegram refuses one over 4096 characters), followed by a Drive line
+  and, when the plain list was used, why. `/today` runs the summary again instead of replying with a preview, and
+  `/status` shows only the last log repo commit and today's event count. The VPN question names the day, not the
+  host, and is sent on the first poll.
+- **Concurrency.** The daily and Telegram workflows share one clone; two runs at the same moment may hit Git's index
+  lock, and the later one fails and reports it.
+
+## Tests
+
+`go test ./test/deploy/n8n` parses the exports, checks the webhook paths against what `devtrack daily` calls, and runs
+each Code node's JavaScript with Node.js (skipped when `node` is not installed): the signature checks against
+`internal/webhook`, `/add` against `devtrack add`'s events, and the daily report against local mode's merge with the
+same fake LLM answers. n8n itself is not started: there is no end-to-end run of the workflows, so the node wiring,
+credentials and the Telegram, Drive and LLM calls are checked by structure only.
