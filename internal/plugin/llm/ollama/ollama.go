@@ -63,8 +63,9 @@ type request struct {
 	Options  options   `json:"options"`
 }
 
-// reply holds the fields read from a chat response.
+// reply holds the fields read from a chat response or error.
 type reply struct {
+	Error   string  `json:"error"`
 	Message message `json:"message"`
 }
 
@@ -91,6 +92,9 @@ func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, erro
 	var r reply
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
 		return "", fmt.Errorf("ollama: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("ollama: %s: %s", resp.Status, r.Error)
 	}
 	return r.Message.Content, nil
 }

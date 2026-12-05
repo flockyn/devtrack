@@ -64,3 +64,17 @@ func TestCompleteReturnsTheTextOfARecordedReply(t *testing.T) {
 	assert.Equal(t, "user", got.Messages[1].Role)
 	assert.Equal(t, "Events of the day", got.Messages[1].Content)
 }
+
+func TestCompleteFailsWithTheMessageOfAnErrorReply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write(fixtures.Ollama(t, "error.json"))
+	}))
+	t.Cleanup(srv.Close)
+	o, err := New(config.Section{"provider": "ollama", "model": "llama-missing", "base_url": srv.URL})
+	require.NoError(t, err)
+
+	_, err = o.Complete(context.Background(), "system", "prompt")
+	assert.EqualError(t, err, `ollama: 404 Not Found: model "llama-missing" not found, try pulling it first`)
+}
