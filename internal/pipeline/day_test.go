@@ -1,0 +1,56 @@
+package pipeline_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/plugin/host"
+	"github.com/flockyn/devtrack/internal/report"
+)
+
+func TestBuildDay(t *testing.T) {
+	at := func(h int) time.Time { return day.Add(time.Duration(h) * time.Hour) }
+	evs := []event.Event{
+		{Type: event.Note, Time: at(8), Kind: "work", Text: "Support testing", TimeFrom: "09:00", TimeTo: "12:00"},
+		{Type: event.Note, Time: at(8), Kind: "meeting", Text: "Rollout review", Project: "payment-service"},
+		{Type: event.Note, Time: at(8), Kind: "blocker", Text: "No DB access"},
+		{Type: event.Note, Time: at(8), Kind: "next", Text: "Pair on tokens"},
+		{Type: event.Commit, Time: at(9), Repo: "payment-service", Remote: "git@git.example.com:acme/payment-service.git",
+			Branch: "feature/PAY-1", SHA: "abc123", Subject: "Add retry for token refresh"},
+		{Type: event.Commit, Time: at(10), Repo: "payment-service", Remote: "git@git.example.com:acme/payment-service.git",
+			Branch: "feature/PAY-1", SHA: "def456", Subject: "Add retry for token refresh"},
+		{Type: event.Push, Time: at(10), Repo: "payment-service", Remote: "git@git.example.com:acme/payment-service.git", Branch: "feature/PAY-1"},
+		{Type: event.Commit, Time: at(11), Repo: "web-app", Remote: "https://github.example.com/acme/web-app.git",
+			Branch: "fix/login", Subject: "Fix the login redirect"},
+	}
+	changes := []host.Change{
+		{Number: 104, Title: "Tokenization retry", State: "opened", Pipeline: "failed",
+			URL: "https://git.example.com/acme/payment-service/-/merge_requests/104"},
+		{Number: 7, Title: "Docs", State: "merged", URL: "https://git.example.com/acme/payment-service-docs/-/merge_requests/7"},
+	}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, report.Day{
+		Date:     day,
+		Work:     []report.Entry{{Text: "Support testing", Time: report.TimeRange{From: "09:00", To: "12:00"}}},
+		Meetings: []report.Entry{{Text: "Rollout review", Project: "payment-service"}},
+		Blockers: []report.Entry{{Text: "No DB access"}},
+		Next:     []report.Entry{{Text: "Pair on tokens"}},
+		Tasks: []report.Task{
+			{Repo: "payment-service", Lines: []string{"Tokenization retry", "Add retry for token refresh"}, Changes: []report.Change{
+				{Number: 104, URL: "https://git.example.com/acme/payment-service/-/merge_requests/104", State: "opened, checks failed"},
+			}},
+			{Repo: "web-app", Lines: []string{"Fix the login redirect"}, Changes: []report.Change{
+				{Branch: "fix/login", State: "in progress"},
+			}},
+			{Title: "Docs", Changes: []report.Change{
+				{Number: 7, URL: "https://git.example.com/acme/payment-service-docs/-/merge_requests/7", State: "merged"},
+			}},
+		},
+	}, got)
+}
