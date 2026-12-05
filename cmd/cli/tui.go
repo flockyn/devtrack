@@ -33,10 +33,13 @@ func runTUI(cmd *cobra.Command, version string) error {
 	if err != nil {
 		return err
 	}
-	ctx := cmd.Context()
-	m := tui.New(ctx, deps, time.Now().In(loc))
+	ctx, cancel := context.WithCancel(cmd.Context())
+	var calls inFlight
+	m := tui.New(ctx, calls.wrap(deps), time.Now().In(loc))
 	_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	cancel()
+	calls.wait()
 	return err
 }
 
@@ -46,15 +49,7 @@ func runAddForm(cmd *cobra.Command, n *notes, e event.Event) error {
 	w := &tuiWiring{cmd: cmd, notes: n}
 	ctx, cancel := context.WithCancel(cmd.Context())
 	var calls inFlight
-	deps := tui.Deps{
-		Save: func(ctx context.Context, day time.Time, e collector.Entry) error {
-			return calls.do(func() error { return w.save(ctx, day, e) })
-		},
-		Projects: func(ctx context.Context, day time.Time) (names []string, err error) {
-			err = calls.do(func() error { names, err = w.projects(ctx, day); return err })
-			return names, err
-		},
-	}
+	deps := calls.wrap(tui.Deps{Save: w.save, Projects: w.projects})
 	_, err := tea.NewProgram(tui.New(ctx, deps, e.Time).OnlyForm(e), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
 	cancel()
@@ -89,6 +84,50 @@ func (f *inFlight) wait() {
 	f.closed = true
 	f.mu.Unlock()
 	f.wg.Wait()
+}
+
+// wrap returns d with each call run through f.do.
+func (f *inFlight) wrap(d tui.Deps) tui.Deps {
+	day, add, preview, run, status := d.Day, d.Add, d.Preview, d.Run, d.Status
+	remove, save, edit, projects := d.Remove, d.Save, d.Edit, d.Projects
+	text := func(fn func(context.Context, time.Time) (string, error)) func(context.Context, time.Time) (string, error) {
+		return func(ctx context.Context, t time.Time) (string, error) {
+			return tracked(f, func() (string, error) { return fn(ctx, t) })
+		}
+	}
+	return tui.Deps{
+		Day: func(ctx context.Context, t time.Time) ([]event.Event, error) {
+			return tracked(f, func() ([]event.Event, error) { return day(ctx, t) })
+		},
+		Add: func(ctx context.Context, t time.Time, line string) error {
+			return f.do(func() error { return add(ctx, t, line) })
+		},
+		Preview: text(preview),
+		Run:     text(run),
+		Status:  text(status),
+		Remove: func(ctx context.Context, target event.Event) error {
+			return f.do(func() error { return remove(ctx, target) })
+		},
+		Save: func(ctx context.Context, t time.Time, e collector.Entry) error {
+			return f.do(func() error { return save(ctx, t, e) })
+		},
+		Edit: func(ctx context.Context, target event.Event, e collector.Entry) error {
+			return f.do(func() error { return edit(ctx, target, e) })
+		},
+		Projects: func(ctx context.Context, t time.Time) ([]string, error) {
+			return tracked(f, func() ([]string, error) { return projects(ctx, t) })
+		},
+	}
+}
+
+// tracked is f.do for a call that returns a value.
+func tracked[T any](f *inFlight, fn func() (T, error)) (T, error) {
+	var v T
+	err := f.do(func() (err error) {
+		v, err = fn()
+		return err
+	})
+	return v, err
 }
 
 // tuiDeps wires the TUI to the store, the shared entry parser and the
