@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -104,7 +105,7 @@ func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, erro
 		return "", fmt.Errorf("openai: %s: %s", resp.Status, r.Error.Message)
 	}
 	if len(r.Choices) == 0 {
-		return "", fmt.Errorf("openai: the reply has no choices")
+		return "", errors.New("openai: the reply has no choices")
 	}
 	return r.Choices[0].Message.Content, nil
 }
