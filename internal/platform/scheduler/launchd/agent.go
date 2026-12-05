@@ -1,6 +1,7 @@
 package launchd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -24,6 +25,8 @@ type Agent struct {
 	UID   int              // the user whose gui domain loads the agent
 	Local *time.Location   // the zone launchd runs in; nil means time.Local
 	Run   scheduler.Runner // runs launchctl
+
+	label string // the agent's label when not the daily run's
 }
 
 // Install writes the plist and loads the agent, unloading an earlier one first.
@@ -48,7 +51,7 @@ func (a Agent) Install(ctx context.Context, s scheduler.Schedule) error {
 
 // unload boots the agent out of the user's domain; it is fine if it is not loaded.
 func (a Agent) unload(ctx context.Context) error {
-	err := a.launchctl(ctx, "bootout", a.domain()+"/"+label)
+	err := a.launchctl(ctx, "bootout", a.domain()+"/"+cmp.Or(a.label, label))
 	if err != nil && (strings.Contains(err.Error(), "No such process") ||
 		strings.Contains(err.Error(), "Could not find specified service")) {
 		return nil
