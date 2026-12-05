@@ -32,7 +32,7 @@ type Daily struct {
 	Notify func(ctx context.Context, p remote.Payload) error  // calls the remote webhook; nil skips it
 	// Archive archives a finished year once due; nil skips it.
 	Archive func(ctx context.Context, now time.Time) (archive.Plan, error)
-	Log    io.Writer
+	Log     io.Writer
 
 	Reporter Reporter
 	Outputs  []output.Output

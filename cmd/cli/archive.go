@@ -41,31 +41,29 @@ func newArchiveCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = l.Close() }()
-			outs, err := pipeline.NewOutputs(cfg, cmd.ErrOrStderr())
-			if err != nil {
-				return err
-			}
 			s := store.New(paths, loc)
-			a, err := pipeline.NewArchiver(cfg, logrepo.New(cfg.LogRepo, s, paths.State), s, outs)
+			a, err := pipeline.NewArchiver(cfg, logrepo.New(cfg.LogRepo, s, paths.State), s)
 			if err != nil {
 				return err
 			}
-			run := a.Run
+			if a.Outputs, err = pipeline.NewOutputs(cfg, cmd.ErrOrStderr()); err != nil {
+				return err
+			}
+			run, show := a.Run, archived
 			if dryRun {
-				run = a.Plan
+				run, show = a.Plan, planned
 			}
 			p, err := run(cmd.Context(), year, time.Now().In(loc))
-			if errors.Is(err, archive.ErrArchived) {
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "%d is already archived in %s\n", year, p.Zip)
-				return err
+			out := cmd.OutOrStdout()
+			switch {
+			case errors.Is(err, archive.ErrArchived):
+				_, err = fmt.Fprintf(out, "%d is already archived in %s\n", year, p.Zip)
+			case err == nil && len(p.Files) == 0:
+				_, err = fmt.Fprintf(out, "nothing to archive for %d\n", year)
+			case err == nil:
+				_, err = io.WriteString(out, show(p))
 			}
-			if err != nil {
-				return err
-			}
-			if dryRun {
-				return printPlan(cmd.OutOrStdout(), p)
-			}
-			return printArchived(cmd.OutOrStdout(), p)
+			return err
 		},
 	}
 	cmd.Flags().IntVar(&year, "year", 0, "year to archive")
@@ -74,12 +72,8 @@ func newArchiveCmd() *cobra.Command {
 	return cmd
 }
 
-// printPlan writes what archiving would write, remove and delete.
-func printPlan(w io.Writer, p archive.Plan) error {
-	if len(p.Files) == 0 {
-		_, err := fmt.Fprintf(w, "nothing to archive for %d\n", p.Year)
-		return err
-	}
+// planned says what archiving would write, remove and delete.
+func planned(p archive.Plan) string {
 	var b strings.Builder
 	list := func(title string, items []string) {
 		if len(items) > 0 {
@@ -89,16 +83,11 @@ func printPlan(w io.Writer, p archive.Plan) error {
 	list("would write "+p.Zip+" with", p.Files)
 	list("would remove from the log repo", p.Remove)
 	list("would delete the local events of", days(p.Local))
-	_, err := io.WriteString(w, b.String())
-	return err
+	return b.String()
 }
 
-// printArchived writes what archiving did.
-func printArchived(w io.Writer, p archive.Plan) error {
-	if len(p.Files) == 0 {
-		_, err := fmt.Fprintf(w, "nothing to archive for %d\n", p.Year)
-		return err
-	}
+// archived says what archiving did.
+func archived(p archive.Plan) string {
 	lines := []string{fmt.Sprintf("archived %d: %d files in %s", p.Year, len(p.Files), p.Zip)}
 	if len(p.Remove) > 0 {
 		lines = append(lines, fmt.Sprintf("removed %d files from the log repo", len(p.Remove)))
@@ -106,8 +95,7 @@ func printArchived(w io.Writer, p archive.Plan) error {
 	if len(p.Local) > 0 {
 		lines = append(lines, fmt.Sprintf("deleted the local events of %d days", len(p.Local)))
 	}
-	_, err := io.WriteString(w, strings.Join(lines, "\n")+"\n")
-	return err
+	return strings.Join(lines, "\n") + "\n"
 }
 
 // days returns the dates of days.

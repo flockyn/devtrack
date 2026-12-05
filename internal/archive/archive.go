@@ -149,18 +149,11 @@ func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.T
 	}
 	var old []time.Time
 	for _, day := range days {
-		if day.Year() > year || day.AddDate(0, 0, a.Config.LocalRetention+1).After(now) {
-			continue
-		}
-		pushed, err := a.Repo.Pushed(day)
-		if err != nil {
-			return nil, err
-		}
-		if pushed {
+		if day.Year() <= year && !day.AddDate(0, 0, a.Config.LocalRetention+1).After(now) {
 			old = append(old, day)
 		}
 	}
-	return old, nil
+	return a.Repo.Pushed(old)
 }
 
 // zipName returns the archive.name of year.

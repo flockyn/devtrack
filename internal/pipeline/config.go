@@ -188,13 +188,13 @@ func NewOutputs(cfg *config.Config, log io.Writer) ([]output.Output, error) {
 }
 
 // NewArchiver makes the archiver of the archive and log repo sections of
-// cfg, sending archives to outs.
-func NewArchiver(cfg *config.Config, repo *logrepo.Repo, s *store.Store, outs []output.Output) (*archive.Archiver, error) {
+// cfg, deleting pushed local events from s.
+func NewArchiver(cfg *config.Config, repo *logrepo.Repo, s *store.Store) (*archive.Archiver, error) {
 	dir, err := logrepo.Dir(cfg.LogRepo)
 	if err != nil {
 		return nil, err
 	}
-	return &archive.Archiver{Config: cfg.Archive, Dir: dir, Repo: repo, Store: s, Outputs: outs}, nil
+	return &archive.Archiver{Config: cfg.Archive, Dir: dir, Repo: repo, Store: s}, nil
 }
 
 // UseRemote makes a remote mode run call the pipeline.remote webhook and

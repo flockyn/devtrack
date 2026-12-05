@@ -72,7 +72,7 @@
 //
 // For the year-end archive, Pull clones the repo when it is missing and
 // rebases it on the remote's branch, Publish commits the changes under the
-// given paths, removals included, and pushes, and Pushed reports whether a
-// store day is before the checkpoint day and unchanged since that sync, so
-// its local file can go.
+// given paths, removals included, and pushes, and Pushed picks the store
+// days that are before the checkpoint day and unchanged since that sync, so
+// their local files can go.
 package logrepo

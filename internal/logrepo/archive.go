@@ -8,15 +8,7 @@ import (
 // Pull clones the log repo when it is missing, then rebases it on the
 // remote's branch, if the remote has it yet.
 func (r *Repo) Pull(ctx context.Context) error {
-	dir, err := Dir(r.cfg)
-	if err != nil {
-		return err
-	}
-	r.dir = dir
-	if err := r.clone(ctx); err != nil {
-		return err
-	}
-	if err := r.unionMerge(ctx); err != nil {
+	if err := r.open(ctx); err != nil {
 		return err
 	}
 	branch, err := r.git(ctx, "symbolic-ref", "--short", "HEAD")
@@ -40,13 +32,22 @@ func (r *Repo) Publish(ctx context.Context, message string, paths ...string) err
 	return r.push(ctx)
 }
 
-// Pushed reports whether the store's day that starts at day was pushed: it
-// is before the checkpoint day and its file has not changed since that sync.
-func (r *Repo) Pushed(day time.Time) (bool, error) {
+// Pushed returns the store days, by their start, that were pushed: before
+// the checkpoint day and unchanged since that sync.
+func (r *Repo) Pushed(days []time.Time) ([]time.Time, error) {
 	cp, err := readCheckpoint(r.state)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	due, err := r.due(cp, day)
-	return !due, err
+	var pushed []time.Time
+	for _, day := range days {
+		due, err := r.due(cp, day)
+		if err != nil {
+			return nil, err
+		}
+		if !due {
+			pushed = append(pushed, day)
+		}
+	}
+	return pushed, nil
 }

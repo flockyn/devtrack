@@ -49,9 +49,9 @@ func TestPushedIsADayBeforeTheCheckpointUnchangedSinceTheSync(t *testing.T) {
 	m := newMachine(t, remote)
 	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9)), note("b", at(2, 9))))
 	pushed := func(day int) bool {
-		ok, err := m.repo.Pushed(at(day, 0))
+		got, err := m.repo.Pushed([]time.Time{at(day, 0)})
 		require.NoError(t, err)
-		return ok
+		return len(got) == 1
 	}
 	assert.False(t, pushed(1), "before any push")
 	hourAgo := time.Now().Add(-time.Hour)

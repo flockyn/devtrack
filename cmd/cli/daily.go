@@ -72,10 +72,11 @@ func newDailyCmd() *cobra.Command {
 				return err
 			}
 			repo := logrepo.New(cfg.LogRepo, s, paths.State)
-			a, err := pipeline.NewArchiver(cfg, repo, s, d.Outputs)
+			a, err := pipeline.NewArchiver(cfg, repo, s)
 			if err != nil {
 				return err
 			}
+			a.Outputs = d.Outputs
 			d.Archive = a.Auto
 			if err := d.UseLogRepo(repo); err != nil {
 				return err

@@ -73,11 +73,6 @@ func GeneratedPath(day time.Time) string {
 func (r *Repo) Write(ctx context.Context, through time.Time) error {
 	r.written = nil
 	started := time.Now()
-	dir, err := Dir(r.cfg)
-	if err != nil {
-		return err
-	}
-	r.dir = dir
 	cp, err := readCheckpoint(r.state)
 	if err != nil {
 		return err
@@ -86,10 +81,7 @@ func (r *Repo) Write(ctx context.Context, through time.Time) error {
 	if err != nil || len(days) == 0 {
 		return err
 	}
-	if err := r.clone(ctx); err != nil {
-		return err
-	}
-	if err := r.unionMerge(ctx); err != nil {
+	if err := r.open(ctx); err != nil {
 		return err
 	}
 	for _, day := range days {
@@ -283,6 +275,20 @@ func (r *Repo) push(ctx context.Context) error {
 			return errors.Join(err, abortErr)
 		}
 	}
+}
+
+// open clones the remote into the repo path unless a clone is there, and
+// marks day files merge=union.
+func (r *Repo) open(ctx context.Context) error {
+	dir, err := Dir(r.cfg)
+	if err != nil {
+		return err
+	}
+	r.dir = dir
+	if err := r.clone(ctx); err != nil {
+		return err
+	}
+	return r.unionMerge(ctx)
 }
 
 // clone clones the remote into the repo path unless a repository is there,
