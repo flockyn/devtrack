@@ -1,0 +1,59 @@
+package webhook
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/plugin/output"
+	hook "github.com/flockyn/devtrack/internal/webhook"
+)
+
+// Output posts the report to a webhook.
+type Output struct {
+	url    string
+	secret string
+	client *http.Client
+}
+
+// New makes an output from a valid [[outputs]] section.
+func New(s config.Section) (*Output, error) {
+	secret, err := s.Secret("secret").Resolve()
+	if err != nil {
+		return nil, fmt.Errorf("webhook secret: %w", err)
+	}
+	return &Output{url: s.String("url"), secret: secret, client: &http.Client{}}, nil
+}
+
+// payload is the JSON body of the post.
+type payload struct {
+	Day     string `json:"day"`
+	Path    string `json:"path"`
+	Section string `json:"section"`
+	Content string `json:"content"`
+}
+
+// Publish posts the report.
+func (o *Output) Publish(ctx context.Context, r output.Report) error {
+	body, err := json.Marshal(payload{
+		Day: r.Day.Format(time.DateOnly), Path: r.Path, Section: string(r.Section), Content: string(r.Content),
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.url, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(hook.SignatureHeader, hook.Sign(o.secret, body))
+	resp, err := o.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("webhook: %w", err)
+	}
+	return resp.Body.Close()
+}
