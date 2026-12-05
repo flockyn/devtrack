@@ -319,7 +319,14 @@ func TestDailyGoesOnWithoutTheLookupWhenSkippedOnTelegram(t *testing.T) {
 		Hosts:    []pipeline.Target{vpnHost(owning(t))},
 		Deadline: time.Now().Add(time.Hour),
 		Reach:    func(context.Context, string) error { return errors.New("no route to host") },
-		Sleep:    func(context.Context, time.Duration) error { return errors.New("waited instead of asking") },
+		Sleep: func(ctx context.Context, _ time.Duration) error {
+			select {
+			case <-ctx.Done(): // the answer ends the sleep
+				return ctx.Err()
+			case <-time.After(5 * time.Second):
+				return errors.New("no answer while waiting")
+			}
+		},
 	}
 	cfg := config.Default()
 	cfg.Outputs = []config.Section{{"type": "telegram", "token": "123456:test-token", "chat_id": int64(42), "base_url": tg.URL}}
