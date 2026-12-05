@@ -1,6 +1,10 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.0-rc.1...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.0-rc.2...1.x)
+
+## [v1.0.0-rc.2](https://github.com/flockyn/devtrack/compare/v1.0.0-rc.1...v1.0.0-rc.2) - 2026-12-05
+
+* [1.x] Keep a hand-written line under its parent bullet by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/123
 
 ## [v1.0.0-rc.1](https://github.com/flockyn/devtrack/compare/v0.5.0...v1.0.0-rc.1) - 2026-12-05
 
