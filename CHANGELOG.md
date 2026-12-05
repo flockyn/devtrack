@@ -1,6 +1,10 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.4.0-rc.1...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.4.0-rc.2...0.x)
+
+## [v0.4.0-rc.2](https://github.com/flockyn/devtrack/compare/v0.4.0-rc.1...v0.4.0-rc.2) - 2026-12-05
+
+* [0.x] Keep only hand-written lines when a day is merged again by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/109
 
 ## [v0.4.0-rc.1](https://github.com/flockyn/devtrack/compare/v0.3.0...v0.4.0-rc.1) - 2026-12-05
 
