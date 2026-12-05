@@ -16,7 +16,7 @@ import (
 )
 
 // goldens names the fixture pairs under test/fixtures/docx.
-var goldens = []string{"paragraphs", "headings", "inline"}
+var goldens = []string{"paragraphs", "headings", "inline", "links"}
 
 func TestConvertGolden(t *testing.T) {
 	for _, name := range goldens {
@@ -59,6 +59,20 @@ func TestConvertDefinesEveryStyleItUses(t *testing.T) {
 		for _, m := range re.FindAllStringSubmatch(string(part(t, got, "word/document.xml")), -1) {
 			assert.Contains(t, styles, `w:styleId="`+m[1]+`"`, name)
 		}
+	}
+}
+
+func TestConvertLinksAreExternalRelationships(t *testing.T) {
+	got, err := Convert(fixtures.Docx(t, "links.input.md"))
+	require.NoError(t, err)
+	rels := string(part(t, got, "word/_rels/document.xml.rels"))
+	const hyperlink = `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"`
+	for id, target := range map[string]string{
+		"rId3": "https://git.example.com/acme/payment-service/-/merge_requests/104",
+		"rId4": "https://example.com/a?b=1&amp;c=2",
+		"rId5": "https://example.com/auto",
+	} {
+		assert.Contains(t, rels, `<Relationship Id="`+id+`" `+hyperlink+` Target="`+target+`" TargetMode="External"/>`)
 	}
 }
 

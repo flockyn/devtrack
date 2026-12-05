@@ -23,11 +23,17 @@ type writer struct {
 	body strings.Builder
 	text strings.Builder // text of the run being collected
 	cur  format          // format of that run
+	urls []string        // hyperlink targets, as relationships rId3 on
 }
 
 // format is the character formatting of a run.
 type format struct {
-	bold, italic, code bool
+	bold, italic, code, link bool
+}
+
+func (f format) linked() format {
+	f.link = true
+	return f
 }
 
 func (w *writer) document(root ast.Node) {
@@ -75,12 +81,26 @@ func (w *writer) inlinesAs(parent ast.Node, f format) {
 				inner.italic = true
 			}
 			w.inlinesAs(n, inner)
+		case *ast.Link:
+			w.hyperlink(string(n.Destination), func() { w.inlinesAs(n, f.linked()) })
+		case *ast.AutoLink:
+			w.hyperlink(string(n.URL(w.src)), func() { w.write(n.Label(w.src), f.linked()) })
 		case *ast.CodeSpan:
 			inner := f
 			inner.code = true
 			w.inlinesAs(n, inner)
 		}
 	}
+}
+
+// hyperlink wraps the runs that content writes in a hyperlink to url.
+func (w *writer) hyperlink(url string, content func()) {
+	w.flush()
+	w.urls = append(w.urls, url)
+	w.body.WriteString(`<w:hyperlink r:id="rId` + strconv.Itoa(len(w.urls)+2) + `">`)
+	content()
+	w.flush()
+	w.body.WriteString("</w:hyperlink>")
 }
 
 // write adds text in format f to the run being collected, starting a new run
@@ -101,8 +121,11 @@ func (w *writer) flush() {
 	w.body.WriteString("<w:r>")
 	if w.cur != (format{}) {
 		w.body.WriteString("<w:rPr>")
-		if w.cur.code {
+		switch {
+		case w.cur.code:
 			w.body.WriteString(`<w:rStyle w:val="CodeChar"/>`)
+		case w.cur.link:
+			w.body.WriteString(`<w:rStyle w:val="Hyperlink"/>`)
 		}
 		if w.cur.bold {
 			w.body.WriteString("<w:b/>")
@@ -123,11 +146,19 @@ func (w *writer) documentXML() string {
 }
 
 func (w *writer) relsXML() string {
-	return xmlHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+	var b strings.Builder
+	b.WriteString(xmlHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
 <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
-</Relationships>
-`
+`)
+	for i, url := range w.urls {
+		b.WriteString(`<Relationship Id="rId` + strconv.Itoa(i+3) +
+			`" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="`)
+		escape(&b, url)
+		b.WriteString(`" TargetMode="External"/>` + "\n")
+	}
+	b.WriteString("</Relationships>\n")
+	return b.String()
 }
 
 func escape(b *strings.Builder, s string) {

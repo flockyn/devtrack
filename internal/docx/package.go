@@ -28,6 +28,8 @@ var styles = xmlHeader + `<w:styles xmlns:w="http://schemas.openxmlformats.org/w
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
 ` + headingStyles + `<w:style w:type="character" w:styleId="CodeChar"><w:name w:val="Code Char"/>` +
 	`<w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="20"/></w:rPr></w:style>
+<w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>` +
+	`<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>
 </w:styles>
 `
 
