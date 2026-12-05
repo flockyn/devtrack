@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/flockyn/devtrack/internal/bot"
 	"github.com/flockyn/devtrack/internal/botapi"
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 )
@@ -28,7 +30,8 @@ func init() {
 type Telegram struct {
 	api    *botapi.Client
 	chatID int64
-	offset int // the next update to read
+	offset int    // the next update to read
+	state  string // the state dir, where a running bot hands on presses
 }
 
 // New makes a Telegram output from a valid [[outputs]] section.
@@ -37,7 +40,11 @@ func New(s config.Section) (*Telegram, error) {
 	if err != nil {
 		return nil, fmt.Errorf("telegram token: %w", err)
 	}
-	return &Telegram{api: botapi.New(token, s.String("base_url")), chatID: s.Int("chat_id")}, nil
+	t := &Telegram{api: botapi.New(token, s.String("base_url")), chatID: s.Int("chat_id")}
+	if paths, err := platform.DefaultPaths(); err == nil {
+		t.state = paths.State
+	}
+	return t, nil
 }
 
 // Publish sends the day's section.
@@ -68,6 +75,10 @@ func (t *Telegram) KeepWaiting(ctx context.Context, name string) (bool, error) {
 	}
 	if err != nil {
 		return false, err
+	}
+	if t.state != "" && bot.Running(t.state) {
+		data, err := bot.WaitAnswer(ctx, t.state, sent.ID)
+		return data == "keep", err
 	}
 	for {
 		updates, err := t.api.Updates(ctx, t.offset, "callback_query")

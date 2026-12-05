@@ -311,6 +311,7 @@ func TestDailyAlertsTheOutputsOfAFailedRunAndLogsAFailedAlert(t *testing.T) {
 }
 
 func TestDailyGoesOnWithoutTheLookupWhenSkippedOnTelegram(t *testing.T) {
+	t.Setenv("DEVTRACK_HOME", t.TempDir()) // where a running bot would be
 	d, _, pushed := newDaily(t)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
 	tg := fixtures.NewTelegram(t, "123456:test-token")

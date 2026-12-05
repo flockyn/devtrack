@@ -33,7 +33,7 @@ func (b *Bot) Run(ctx context.Context) error {
 	if err := os.MkdirAll(b.State, 0o700); err != nil {
 		return fmt.Errorf("create state dir: %w", err)
 	}
-	l, err := platform.TryLock(filepath.Join(b.State, lockFileName))
+	l, err := platform.TryLock(filepath.Join(b.State, LockFileName))
 	if errors.Is(err, platform.ErrLocked) {
 		return ErrRunning
 	}
@@ -138,12 +138,12 @@ func WaitAnswer(ctx context.Context, state string, id int) (string, error) {
 // ErrRunning is returned by Run while another bot runs with the same state dir.
 var ErrRunning = errors.New("another bot is running")
 
-// lockFileName is the file in the state dir that a running bot holds.
-const lockFileName = "bot.lock"
+// LockFileName is the file in the state dir that a running bot holds.
+const LockFileName = "bot.lock"
 
 // Running reports whether a bot runs with the state dir.
 func Running(state string) bool {
-	l, err := platform.TryLock(filepath.Join(state, lockFileName))
+	l, err := platform.TryLock(filepath.Join(state, LockFileName))
 	if err != nil {
 		return errors.Is(err, platform.ErrLocked)
 	}
