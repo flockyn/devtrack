@@ -20,8 +20,10 @@ import (
 	_ "github.com/flockyn/devtrack/internal/plugin/llm/ollama"    // registers the plugin
 	_ "github.com/flockyn/devtrack/internal/plugin/llm/openai"    // registers the plugin
 	"github.com/flockyn/devtrack/internal/plugin/output"
+	_ "github.com/flockyn/devtrack/internal/plugin/output/file" // registers the plugin
 	"github.com/flockyn/devtrack/internal/plugin/output/gitrepo"
 	_ "github.com/flockyn/devtrack/internal/plugin/output/telegram" // registers the plugin
+	_ "github.com/flockyn/devtrack/internal/plugin/output/webhook"  // registers the plugin
 	"github.com/flockyn/devtrack/internal/report"
 )
 
