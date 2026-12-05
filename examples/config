@@ -56,7 +56,7 @@ ssl_verify   = true
 provider = "anthropic"                # anthropic | openai | ollama
 model    = ""                         # empty = the provider's default
 api_key  = "env:ANTHROPIC_API_KEY"    # not needed for ollama
-base_url = ""                         # OpenAI-compatible endpoint or Ollama URL
+base_url = ""                         # API URL; empty = the provider's (set it for an OpenAI-compatible endpoint or Ollama)
 language = "English"                  # language the report is written in
 
 [report]
