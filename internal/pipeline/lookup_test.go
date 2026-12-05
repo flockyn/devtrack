@@ -31,9 +31,23 @@ func dayEvents() []event.Event {
 	}
 }
 
+// owning returns a host that owns every remote.
+func owning(t *testing.T) *mocks.MockHost {
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Owns(mock.Anything).Return(true).Maybe()
+	return h
+}
+
+// stranger returns a host that owns none of the remotes.
+func stranger(t *testing.T) *mocks.MockHost {
+	h := mocks.NewMockHost(t)
+	h.EXPECT().Owns(mock.Anything).Return(false).Maybe()
+	return h
+}
+
 func TestLookupReturnsTheChangesOfEveryHost(t *testing.T) {
 	branches := []host.Branch{{Remote: remote, Name: "feature"}, {Remote: remote, Name: "fix"}}
-	first, second := mocks.NewMockHost(t), mocks.NewMockHost(t)
+	first, second := owning(t), owning(t)
 	first.EXPECT().Changes(mock.Anything, day, branches).Return([]host.Change{{Number: 1}}, nil)
 	second.EXPECT().Changes(mock.Anything, day, branches).Return([]host.Change{{Number: 2}}, nil)
 	l := pipeline.Lookup{Hosts: []pipeline.Target{{Host: first}, {Host: second}}}
@@ -89,7 +103,7 @@ func vpnHost(h host.Host) pipeline.Target {
 }
 
 func TestLookupWaitsForAHostBehindAVPNUntilItIsReachable(t *testing.T) {
-	h := mocks.NewMockHost(t)
+	h := owning(t)
 	l, f := vpnLookup(3, vpnHost(h))
 	h.EXPECT().Changes(mock.Anything, day, mock.Anything).
 		Run(func(context.Context, time.Time, []host.Branch) {
@@ -107,9 +121,9 @@ func TestLookupWaitsForAHostBehindAVPNUntilItIsReachable(t *testing.T) {
 }
 
 func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
-	open := mocks.NewMockHost(t)
+	open := owning(t)
 	open.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 2}}, nil)
-	l, f := vpnLookup(100, vpnHost(mocks.NewMockHost(t)), pipeline.Target{Name: "github", Host: open})
+	l, f := vpnLookup(100, vpnHost(owning(t)), pipeline.Target{Name: "github", Host: open})
 	l.Deadline = start.Add(90 * time.Second)
 
 	got, err := l.Run(context.Background(), day, dayEvents())
@@ -123,7 +137,7 @@ func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
 }
 
 func TestLookupSkippedLooksUpNothing(t *testing.T) {
-	l := pipeline.Lookup{Skip: true, Hosts: []pipeline.Target{{Name: "gitlab", Host: mocks.NewMockHost(t)}}}
+	l := pipeline.Lookup{Skip: true, Hosts: []pipeline.Target{{Name: "gitlab", Host: owning(t)}}}
 
 	got, err := l.Run(context.Background(), day, dayEvents())
 
@@ -135,7 +149,7 @@ func TestLookupSkippedLooksUpNothing(t *testing.T) {
 func TestLookupStopsWaitingWhenTheUserSaysSkip(t *testing.T) {
 	asker := outputmocks.NewMockAsker(t)
 	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
-	l, f := vpnLookup(100, vpnHost(mocks.NewMockHost(t)))
+	l, f := vpnLookup(100, vpnHost(owning(t)))
 	l.Asker = asker
 
 	got, err := l.Run(context.Background(), day, dayEvents())
@@ -157,7 +171,7 @@ func TestLookupKeepsWaitingUnlessTheUserSaysSkip(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			asker := outputmocks.NewMockAsker(t)
 			asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(answer.keep, answer.err).Once()
-			h := mocks.NewMockHost(t)
+			h := owning(t)
 			h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
 			l, f := vpnLookup(3, vpnHost(h))
 			l.Asker = asker
@@ -191,12 +205,12 @@ func closedURL(t *testing.T) string {
 
 func TestLookupDialsTheHostToCheckItIsReachable(t *testing.T) {
 	up, down := listen(t), closedURL(t)
-	h := mocks.NewMockHost(t)
+	h := owning(t)
 	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
 	l := pipeline.Lookup{
 		Hosts: []pipeline.Target{
 			{Name: "up", URL: up, VPN: true, Host: h},
-			{Name: "down", URL: down, VPN: true, Host: mocks.NewMockHost(t)},
+			{Name: "down", URL: down, VPN: true, Host: owning(t)},
 		},
 		Deadline: time.Now().Add(-time.Minute),
 	}
@@ -214,11 +228,33 @@ func TestLookupStopsWaitingWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	l := pipeline.Lookup{
-		Hosts:    []pipeline.Target{{Name: "down", URL: down, VPN: true, Host: mocks.NewMockHost(t)}},
+		Hosts:    []pipeline.Target{{Name: "down", URL: down, VPN: true, Host: owning(t)}},
 		Deadline: time.Now().Add(time.Hour),
 	}
 
 	_, err := l.Run(ctx, day, dayEvents())
 
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
+func TestLookupDoesNotWaitForAVPNHostWithNoBranchesOfItsOwn(t *testing.T) {
+	l, f := vpnLookup(100, vpnHost(stranger(t)))
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Changes)
+	assert.Empty(t, got.Notes)
+	assert.Empty(t, f.checked, "not checked for reachability")
+	assert.Equal(t, start, f.now, "did not wait")
+}
+
+func TestLookupDoesNotAskAHostWithNoBranchesOfItsOwn(t *testing.T) {
+	l := pipeline.Lookup{Hosts: []pipeline.Target{{Name: "github", Host: stranger(t)}}}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Changes)
+	assert.Empty(t, got.Notes)
 }

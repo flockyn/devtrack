@@ -121,3 +121,54 @@ func (_c *MockHost_Changes_Call) RunAndReturn(run func(ctx context.Context, day 
 	_c.Call.Return(run)
 	return _c
 }
+
+// Owns provides a mock function for the type MockHost
+func (_mock *MockHost) Owns(remote string) bool {
+	ret := _mock.Called(remote)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Owns")
+	}
+
+	var r0 bool
+	if returnFunc, ok := ret.Get(0).(func(string) bool); ok {
+		r0 = returnFunc(remote)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	return r0
+}
+
+// MockHost_Owns_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Owns'
+type MockHost_Owns_Call struct {
+	*mock.Call
+}
+
+// Owns is a helper method to define mock.On call
+//   - remote string
+func (_e *MockHost_Expecter) Owns(remote any) *MockHost_Owns_Call {
+	return &MockHost_Owns_Call{Call: _e.mock.On("Owns", remote)}
+}
+
+func (_c *MockHost_Owns_Call) Run(run func(remote string)) *MockHost_Owns_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockHost_Owns_Call) Return(b bool) *MockHost_Owns_Call {
+	_c.Call.Return(b)
+	return _c
+}
+
+func (_c *MockHost_Owns_Call) RunAndReturn(run func(remote string) bool) *MockHost_Owns_Call {
+	_c.Call.Return(run)
+	return _c
+}

@@ -20,7 +20,6 @@ import (
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/store"
-	mocks "github.com/flockyn/devtrack/test/mocks/host"
 )
 
 // newDaily returns a local run of day over a store holding one note, with
@@ -65,7 +64,7 @@ func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
 	d, log, _ := newDaily(t)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
 	change := host.Change{Number: 12, Title: "Fix login", State: "merged", URL: "https://gitlab.example.com/team/app/-/merge_requests/12"}
-	h := mocks.NewMockHost(t)
+	h := owning(t)
 	h.EXPECT().Changes(mock.Anything, d.Day, mock.Anything).Return([]host.Change{change}, nil)
 	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}}}
 
@@ -91,6 +90,7 @@ func TestDailyPushesEvenWhenTheLookupFails(t *testing.T) {
 
 func TestDailyFailsWholeWhenThePushFails(t *testing.T) {
 	d, _, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
 	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
 	d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
 
@@ -115,7 +115,7 @@ func TestDailyStopsWhenItCannotCollect(t *testing.T) {
 
 // failingHost returns a host whose lookup fails.
 func failingHost(t *testing.T) host.Host {
-	h := mocks.NewMockHost(t)
+	h := owning(t)
 	h.EXPECT().Changes(mock.Anything, mock.Anything, mock.Anything).Return(nil, errors.New("401 Unauthorized"))
 	return h
 }

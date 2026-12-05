@@ -58,6 +58,10 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 	l.setDefaults()
 	branches := pushedBranches(evs)
 	for _, t := range l.Hosts {
+		owned := func(b host.Branch) bool { return t.Host.Owns(b.Remote) }
+		if !slices.ContainsFunc(branches, owned) {
+			continue
+		}
 		if t.VPN {
 			note, err := l.wait(ctx, t)
 			if err != nil {
