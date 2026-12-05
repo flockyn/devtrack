@@ -19,9 +19,144 @@
         0
       ],
       "webhookId": "a0b85b1c-920a-48d9-a3e7-1b7b8f1ce057"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "acb9f8d1-2abe-4745-a014-0242cb6d78d1",
+              "name": "config.secret",
+              "value": "={{ $env.DEVTRACK_SECRET }}",
+              "type": "string"
+            },
+            {
+              "id": "501fce22-d2f0-46e5-a1cf-07f37b86d700",
+              "name": "config.logRepo",
+              "value": "={{ $env.DEVTRACK_LOG_REPO || '/data/worklog' }}",
+              "type": "string"
+            },
+            {
+              "id": "0326aee7-1a0b-4c4d-a4a0-e7caec5670bd",
+              "name": "config.timezone",
+              "value": "={{ $env.DEVTRACK_TIMEZONE || $env.GENERIC_TIMEZONE || 'UTC' }}",
+              "type": "string"
+            },
+            {
+              "id": "d240c23f-3d66-4c46-a86a-069312917325",
+              "name": "config.chatId",
+              "value": "={{ $env.DEVTRACK_TELEGRAM_CHAT_ID }}",
+              "type": "string"
+            },
+            {
+              "id": "96d534f3-5033-4d74-ad67-5c9e789dc6bb",
+              "name": "config.llmUrl",
+              "value": "={{ $env.DEVTRACK_LLM_URL || 'https://llm.example.com/v1/chat/completions' }}",
+              "type": "string"
+            },
+            {
+              "id": "a9a99fef-72fe-439b-a1bc-fb1eafb61e2e",
+              "name": "config.llmModel",
+              "value": "={{ $env.DEVTRACK_LLM_MODEL }}",
+              "type": "string"
+            },
+            {
+              "id": "934ec1a9-f222-4306-a5b5-3dba0e4438ed",
+              "name": "config.driveFolderId",
+              "value": "={{ $env.DEVTRACK_DRIVE_FOLDER_ID }}",
+              "type": "string"
+            },
+            {
+              "id": "6ec48bba-e438-43cc-a5d7-59e9f9306004",
+              "name": "config.devtrack",
+              "value": "={{ $env.DEVTRACK_BIN || 'devtrack' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "includeBinary": true,
+          "dotNotation": true
+        }
+      },
+      "id": "d68c1aa7-2073-40a9-ae2f-980e337cb54f",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Checks the X-DevTrack-Signature header: \"sha256=\" and the hex HMAC-SHA256\n// of the raw body, keyed with the shared secret. A request without a valid\n// signature, or with no secret set here, gets 401.\nconst crypto = require('crypto');\nconst item = $input.first();\nconst secret = String(item.json.config.secret || '');\nconst header = String((item.json.headers || {})['x-devtrack-signature'] || '');\nconst raw = item.binary && item.binary.data\n  ? await this.helpers.getBinaryDataBuffer(0, 'data')\n  : Buffer.alloc(0);\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst signed = secret !== '' && header.length === want.length &&\n  crypto.timingSafeEqual(Buffer.from(header), Buffer.from(want));\nif (!signed) {\n  return [{ json: { status: 401, reply: { error: 'bad signature' } } }];\n}\nlet payload;\ntry {\n  payload = JSON.parse(raw.toString('utf8'));\n} catch (e) {\n  return [{ json: { status: 400, reply: { error: 'the body is not JSON' } } }];\n}\nif (payload.v !== 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(payload.day || ''))) {\n  return [{ json: { status: 400, reply: { error: 'not a version 1 payload with a day' } } }];\n}\nreturn [{ json: { status: 200, reply: { ok: true }, payload } }];\n"
+      },
+      "id": "c466f446-631f-4d8d-a1f8-bf9b16f6f6d2",
+      "name": "Check signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.reply) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "6b394bef-4ef7-4789-a946-feb8ae0d6cdc",
+      "name": "Answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ]
     }
   ],
-  "connections": {},
+  "connections": {
+    "Daily webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Check signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check signature": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
   "active": false,
   "settings": {
     "executionOrder": "v1"
