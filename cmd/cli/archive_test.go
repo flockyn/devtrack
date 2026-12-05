@@ -39,7 +39,8 @@ func TestArchiveDryRunListsWhatWouldGoAndChangesNothing(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "would write archive/2025.zip with:\n  "+strings.Join(files, "\n  ")+"\n"+
-		"would remove from the log repo:\n  "+strings.Join(files, "\n  ")+"\n", out)
+		"would remove from the log repo:\n  "+strings.Join(files, "\n  ")+"\n"+
+		"would delete the local events of:\n  2025-12-01\n", out)
 	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
 }
 

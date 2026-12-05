@@ -137,8 +137,8 @@ func (a *Archiver) Plan(ctx context.Context, year int, now time.Time) (Plan, err
 	return p, err
 }
 
-// local returns the local days of year and before that were pushed and are
-// older than local_retention days at now.
+// local returns the local days of year and before that are older than
+// local_retention days at now and that were pushed or the log repo holds.
 func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.Time, error) {
 	if a.Store == nil {
 		return nil, nil
@@ -149,11 +149,46 @@ func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.T
 	}
 	var old []time.Time
 	for _, day := range days {
-		if day.Year() <= year && !day.AddDate(0, 0, a.Config.LocalRetention+1).After(now) {
+		if day.Year() > year || day.AddDate(0, 0, a.Config.LocalRetention+1).After(now) {
+			continue
+		}
+		ok, err := a.held(ctx, day)
+		if err == nil && !ok {
+			var pushed []time.Time
+			pushed, err = a.Repo.Pushed([]time.Time{day})
+			ok = len(pushed) == 1
+		}
+		if err != nil {
+			return nil, err
+		}
+		if ok {
 			old = append(old, day)
 		}
 	}
-	return a.Repo.Pushed(old)
+	return old, nil
+}
+
+// held reports whether the log repo's file of day has every local event of
+// it, by id.
+func (a *Archiver) held(ctx context.Context, day time.Time) (bool, error) {
+	local, err := a.Store.Raw(ctx, day)
+	if err != nil {
+		return false, err
+	}
+	repo, err := a.Store.Under(a.Dir).Raw(ctx, day)
+	if err != nil || len(repo) == 0 {
+		return false, err
+	}
+	ids := make(map[string]bool, len(repo))
+	for _, e := range repo {
+		ids[e.ID] = true
+	}
+	for _, e := range local {
+		if !ids[e.ID] {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // zipName returns the archive.name of year.
