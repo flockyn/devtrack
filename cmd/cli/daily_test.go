@@ -101,3 +101,34 @@ func TestDailyRecordsHowTheRunEnded(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "ok", last.Outcome)
 }
+
+func TestDailyCommitsTheEventsTheSettingsAndTheReportInOneCommit(t *testing.T) {
+	remote := useLogRepo(t, "")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+
+	require.NoError(t, err)
+	assert.Equal(t, "docs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
+	assert.Equal(t, ".devtrack/prompt.md\n"+
+		".devtrack/report.toml\n"+
+		".devtrack/weekly-days/day.md.tmpl\n"+
+		".devtrack/weekly-days/file.md.tmpl\n"+
+		"events/2026/12/01.jsonl\n"+
+		"logs/2026/2026_W49_Nov_30-Dec_04.md", fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"))
+	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:logs/2026/2026_W49_Nov_30-Dec_04.md"),
+		"## Tuesday - Dec_01\n\n- Review backlog\n")
+}
+
+func TestDailyInRemoteModeCommitsTheEventsAndTheSettings(t *testing.T) {
+	remote := useLogRepo(t, "[pipeline]\nmode = 'remote'\n[pipeline.remote]\nwebhook = 'https://hooks.example.com/devtrack'\nsecret = 'secret'\n")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+
+	require.NoError(t, err)
+	assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
+	assert.Contains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), ".devtrack/report.toml")
+}

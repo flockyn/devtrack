@@ -62,9 +62,11 @@ func newDailyCmd() *cobra.Command {
 				Mode:     cfg.Pipeline.Mode,
 				Store:    s,
 				Lookup:   lookup,
-				Push:     logrepo.New(cfg.LogRepo, s, paths.State).Sync,
 				Reporter: rep,
 				Log:      cmd.ErrOrStderr(),
+			}
+			if err := d.UseLogRepo(logrepo.New(cfg.LogRepo, s, paths.State)); err != nil {
+				return err
 			}
 			return d.Run(cmd.Context())
 		},
