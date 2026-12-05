@@ -65,7 +65,7 @@ func (f *fake) deps() Deps {
 // newModel returns a model on tuesday over f, its first load done.
 func newModel(t *testing.T, f *fake) Model {
 	t.Helper()
-	m := New(context.Background(), f.deps(), tuesday, lipgloss.NewRenderer(nil))
+	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
 	return do(t, m, m.Init())
 }
 
@@ -249,7 +249,7 @@ func colorModel(t *testing.T, env ...string) Model {
 	t.Helper()
 	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
 	r := lipgloss.NewRenderer(io.Discard, termenv.WithTTY(true), termenv.WithEnvironment(environ(env)))
-	m := New(context.Background(), (&fake{days: map[string][]event.Event{}}).deps(), tuesday, r)
+	m := New(context.Background(), (&fake{days: map[string][]event.Event{}}).deps(), tuesday).WithRenderer(r)
 	return do(t, m, m.Init())
 }
 
@@ -283,7 +283,7 @@ func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
 		{Type: event.Note, Time: at(10, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
 		{Type: event.Note, Time: at(11, 0), Kind: "blocker", Text: "Waiting for VPN access"},
 	}}}
-	m := New(context.Background(), f.deps(), tuesday, lipgloss.NewRenderer(io.Discard))
+	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
 	shows := func(s string) func([]byte) bool {
 		return func(b []byte) bool { return strings.Contains(string(b), s) }

@@ -40,19 +40,25 @@ type Model struct {
 	input  textinput.Model
 }
 
-// New returns the view opened on day, styled through r.
-func New(ctx context.Context, deps Deps, day time.Time, r *lipgloss.Renderer) Model {
+// New returns the view opened on day, styled for stdout.
+func New(ctx context.Context, deps Deps, day time.Time) Model {
 	in := textinput.New()
 	in.Prompt = "Add: "
 	in.Placeholder = "@ meeting, ! blocker, > next; HH:MM-HH:MM #project"
 	in.Cursor.SetMode(cursor.CursorStatic)
-	return Model{ctx: ctx, deps: deps, style: newStyles(r), day: day, input: in}
+	return Model{ctx: ctx, deps: deps, style: newStyles(lipgloss.DefaultRenderer()), day: day, input: in}
 }
 
 // panelMsg is text to show in a panel, or why it could not be made.
 type panelMsg struct {
 	title, body string
 	err         error
+}
+
+// WithRenderer returns m styled through r, whose color profile applies.
+func (m Model) WithRenderer(r *lipgloss.Renderer) Model {
+	m.style = newStyles(r)
+	return m
 }
 
 // addedMsg is the outcome of a quick add.

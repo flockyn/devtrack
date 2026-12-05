@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
@@ -24,14 +23,14 @@ var openTUI func(cmd *cobra.Command, version string) error
 func init() { openTUI = runTUI }
 
 // runTUI runs the terminal UI on today until the user quits it. Colors
-// follow the terminal, and NO_COLOR turns them off.
+// follow the terminal through the default renderer, and NO_COLOR turns them off.
 func runTUI(cmd *cobra.Command, version string) error {
 	deps, loc, err := tuiDeps(cmd, version)
 	if err != nil {
 		return err
 	}
 	ctx := cmd.Context()
-	m := tui.New(ctx, deps, time.Now().In(loc), lipgloss.NewRenderer(cmd.OutOrStdout()))
+	m := tui.New(ctx, deps, time.Now().In(loc))
 	_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
 	return err
@@ -44,32 +43,39 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, *time.Location, erro
 	if err != nil {
 		return tui.Deps{}, nil, err
 	}
+	w := &tuiWiring{cmd: cmd, version: version, notes: n}
 	return tui.Deps{
-		Day: n.store.Day,
-		Add: func(ctx context.Context, day time.Time, line string) error {
-			e, err := collector.ParseEntry(line)
-			if err != nil {
-				return err
-			}
-			e.Text = n.redact.Redact(e.Text)
-			return n.store.Append(ctx, e.Note(day.Truncate(time.Second)))
-		},
-		Preview: func(ctx context.Context, day time.Time) (string, error) {
-			return previewPlain(ctx, cmd, n, day)
-		},
+		Day:     n.store.Day,
+		Add:     w.add,
+		Preview: w.preview,
 		Run: func(ctx context.Context, day time.Time) (string, error) {
-			return runCommand(ctx, cmd, version, "daily", "--date", day.Format(time.DateOnly))
+			return w.command(ctx, "daily", "--date", day.Format(time.DateOnly))
 		},
-		Status: func(ctx context.Context) (string, error) {
-			return runCommand(ctx, cmd, version, "status")
-		},
+		Status: func(ctx context.Context) (string, error) { return w.command(ctx, "status") },
 	}, n.loc, nil
 }
 
-// previewPlain returns the day's report section merged without the LLM and
+// tuiWiring is what the TUI's dependencies share.
+type tuiWiring struct {
+	cmd     *cobra.Command
+	version string
+	notes   *notes
+}
+
+// add parses line as "devtrack add" does and stores it on day.
+func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
+	e, err := collector.ParseEntry(line)
+	if err != nil {
+		return err
+	}
+	e.Text = w.notes.redact.Redact(e.Text)
+	return w.notes.store.Append(ctx, e.Note(day.Truncate(time.Second)))
+}
+
+// preview returns the day's report section merged without the LLM and
 // without looking up changes, so that it is quick and works offline.
-func previewPlain(ctx context.Context, cmd *cobra.Command, n *notes, day time.Time) (string, error) {
-	_, cfg, err := loadConfig(cmd)
+func (w *tuiWiring) preview(ctx context.Context, day time.Time) (string, error) {
+	_, cfg, err := loadConfig(w.cmd)
 	if err != nil {
 		return "", err
 	}
@@ -83,7 +89,7 @@ func previewPlain(ctx context.Context, cmd *cobra.Command, n *notes, day time.Ti
 	if err != nil {
 		return "", err
 	}
-	evs, err := n.store.Day(ctx, day)
+	evs, err := w.notes.store.Day(ctx, day)
 	if err != nil {
 		return "", err
 	}
@@ -91,13 +97,13 @@ func previewPlain(ctx context.Context, cmd *cobra.Command, n *notes, day time.Ti
 	return string(merged.Section), err
 }
 
-// runCommand runs the devtrack command args, with cmd's --config, and
+// command runs the devtrack command args, with the --config given, and
 // returns what it printed.
-func runCommand(ctx context.Context, cmd *cobra.Command, version string, args ...string) (string, error) {
-	if path, _ := cmd.Flags().GetString(configFlag); path != "" {
+func (w *tuiWiring) command(ctx context.Context, args ...string) (string, error) {
+	if path, _ := w.cmd.Flags().GetString(configFlag); path != "" {
 		args = append(args, "--"+configFlag, path)
 	}
-	root := NewRootCmd(version)
+	root := NewRootCmd(w.version)
 	var out bytes.Buffer
 	root.SetIn(&bytes.Buffer{})
 	root.SetOut(&out)
