@@ -18,6 +18,8 @@ func TestManager(t *testing.T) {
 		"/opt/homebrew/Cellar/devtrack/0.2.0/bin/devtrack":              "brew upgrade devtrack",
 		"/usr/local/Cellar/devtrack/0.2.0/bin/devtrack":                 "brew upgrade devtrack",
 		"/home/linuxbrew/.linuxbrew/Cellar/devtrack/0.2.0/bin/devtrack": "brew upgrade devtrack",
+		"/opt/homebrew/Caskroom/devtrack/0.2.0/devtrack":                "brew upgrade devtrack",
+		"/home/linuxbrew/.linuxbrew/Caskroom/devtrack/0.2.0/devtrack":   "brew upgrade devtrack",
 		`C:\Users\me\scoop\apps\devtrack\current\devtrack.exe`:          "scoop update devtrack",
 		`D:\Scoop\Apps\devtrack\0.2.0\devtrack.exe`:                     "scoop update devtrack",
 		"/usr/bin/devtrack":                                        "sudo apt install --only-upgrade devtrack, or sudo dnf upgrade devtrack",

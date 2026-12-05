@@ -8,7 +8,7 @@ import "strings"
 func Manager(exe string) string {
 	p := strings.ToLower(strings.ReplaceAll(exe, `\`, "/"))
 	switch {
-	case strings.Contains(p, "/cellar/"):
+	case strings.Contains(p, "/cellar/"), strings.Contains(p, "/caskroom/"):
 		return "brew upgrade devtrack"
 	case strings.Contains(p, "/scoop/apps/"):
 		return "scoop update devtrack"
