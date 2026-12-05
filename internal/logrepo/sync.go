@@ -21,6 +21,7 @@ import (
 // Repo syncs a store's events with a log repository.
 type Repo struct {
 	Settings map[string][]byte // published under .devtrack/ by path on each sync
+	Changes  *Changes          // written with the next Write; nil writes none
 
 	cfg   config.LogRepo
 	store *store.Store
@@ -88,6 +89,9 @@ func (r *Repo) Write(ctx context.Context, through time.Time) error {
 		if err := r.writeDay(ctx, day); err != nil {
 			return err
 		}
+	}
+	if err := r.writeChanges(); err != nil {
+		return err
 	}
 	if err := r.publishSettings(); err != nil {
 		return err
