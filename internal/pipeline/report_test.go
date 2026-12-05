@@ -3,6 +3,7 @@ package pipeline_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // newReporter returns a reporter without an LLM over a new log repo dir.
@@ -41,4 +43,36 @@ func TestReporterMergesIntoTheReportFileInTheLogRepo(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "# Mine\n\n## Monday - Mar_02\n\n- Called the bank\n\n- standup\n", string(got.Doc))
+}
+
+// branchDay is a day with a branch of app; with a URL it has request #7.
+func branchDay(url string) report.Day {
+	c := report.Change{Branch: "feat/login", State: "in progress"}
+	if url != "" {
+		c = report.Change{Number: 7, URL: url, State: "open, checks failed"}
+	}
+	return report.Day{Date: day, Tasks: []report.Task{{Repo: "app", Lines: []string{"Add login form"}, Changes: []report.Change{c}}}}
+}
+
+func TestReporterMergesADayAgainWithoutTheLinesOfTheEarlierRunGolden(t *testing.T) {
+	r := newReporter(t)
+	first, err := r.Merge(t.Context(), branchDay(""))
+	require.NoError(t, err)
+	require.Equal(t, "events/2026/03/02.generated.md", first.GeneratedPath)
+	edited := strings.Replace(string(first.Doc), "## Monday - Mar_02\n\n", "## Monday - Mar_02\n\n- Called the bank about the sandbox\n", 1)
+	write(t, r.Dir, first.Path, edited)
+	write(t, r.Dir, "events/2026/03/02.generated.md", string(first.Generated))
+
+	got, err := r.Merge(t.Context(), branchDay("https://github.com/acme/app/pull/7"))
+
+	require.NoError(t, err)
+	fixtures.AssertReport(t, "weekly-days/merged_again_monday.golden.md", got.Section)
+}
+
+// write writes content to the slash-separated path rel under dir.
+func write(t *testing.T, dir, rel, content string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(rel))
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 }
