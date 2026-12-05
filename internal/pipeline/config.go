@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/flockyn/devtrack/internal/archive"
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -28,6 +30,7 @@ import (
 	_ "github.com/flockyn/devtrack/internal/plugin/output/webhook"  // registers the plugin
 	"github.com/flockyn/devtrack/internal/remote"
 	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/internal/store"
 )
 
 // NewLookup makes the lookup of the hosts in cfg, waiting for unreachable
@@ -153,21 +156,45 @@ func (d *Daily) changeRecords() *logrepo.Changes {
 // asks through the first one that can ask. Outputs without a plugin yet are
 // logged and skipped.
 func (d *Daily) UseOutputs(cfg *config.Config) error {
-	for _, s := range cfg.Outputs {
-		o, err := plugin.Build[output.Output](config.KindOutput, s)
-		if errors.Is(err, plugin.ErrUnknown) {
-			d.logf("outputs", "%s is not supported yet; skipped", s.String(config.KindOutput.Selector()))
-			continue
-		}
-		if err != nil {
-			return err
-		}
+	outs, err := NewOutputs(cfg, d.Log)
+	if err != nil {
+		return err
+	}
+	for _, o := range outs {
 		d.Outputs = append(d.Outputs, o)
 		if a, ok := o.(output.Asker); ok && d.Lookup.Asker == nil {
 			d.Lookup.Asker = a
 		}
 	}
 	return nil
+}
+
+// NewOutputs builds the outputs configured in cfg, logging to log the ones
+// without a plugin yet and skipping them.
+func NewOutputs(cfg *config.Config, log io.Writer) ([]output.Output, error) {
+	var outs []output.Output
+	for _, s := range cfg.Outputs {
+		o, err := plugin.Build[output.Output](config.KindOutput, s)
+		if errors.Is(err, plugin.ErrUnknown) {
+			_, _ = fmt.Fprintf(log, "outputs: %s is not supported yet; skipped\n", s.String(config.KindOutput.Selector()))
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		outs = append(outs, o)
+	}
+	return outs, nil
+}
+
+// NewArchiver makes the archiver of the archive and log repo sections of
+// cfg, sending archives to outs.
+func NewArchiver(cfg *config.Config, repo *logrepo.Repo, s *store.Store, outs []output.Output) (*archive.Archiver, error) {
+	dir, err := logrepo.Dir(cfg.LogRepo)
+	if err != nil {
+		return nil, err
+	}
+	return &archive.Archiver{Config: cfg.Archive, Dir: dir, Repo: repo, Store: s, Outputs: outs}, nil
 }
 
 // UseRemote makes a remote mode run call the pipeline.remote webhook and
