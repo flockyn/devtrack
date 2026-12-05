@@ -62,3 +62,13 @@ func TestBotAddsAMeeting(t *testing.T) {
 	assert.Equal(t, "11:00", e.TimeTo)
 	assert.Equal(t, "Added "+e.ID[:8]+"  10:00-11:00  meeting  Sprint planning\n", got)
 }
+
+func TestBotShowsTheStatus(t *testing.T) {
+	f, _ := startBot(t, "")
+	reply(t, f, "/add Support QA")
+
+	got := reply(t, f, "/status")
+
+	assert.Contains(t, got, "Events today:       1\n")
+	assert.Contains(t, got, "Next scheduled run: not scheduled\n")
+}
