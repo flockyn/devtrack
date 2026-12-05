@@ -31,7 +31,9 @@ func NewLookup(cfg *config.Config, now time.Time) (Lookup, error) {
 			return Lookup{}, err
 		}
 		u := s.String("url")
-		l.Hosts = append(l.Hosts, Target{Name: cmp.Or(u, s.String("type")), URL: u, VPN: s.Bool("requires_vpn"), Host: h})
+		l.Hosts = append(l.Hosts, Target{
+			Name: cmp.Or(u, s.String("type")), URL: u, VPN: s.Bool("requires_vpn"), Unverified: host.Unverified(s), Host: h,
+		})
 	}
 	return l, nil
 }

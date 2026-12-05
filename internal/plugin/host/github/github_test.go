@@ -61,6 +61,7 @@ func TestSpecIsTheBuiltinOne(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, map[string]config.ValueType{
 		"url": config.TypeURL, "token": config.TypeSecret, "requires_vpn": config.TypeBool,
+		"ssl_verify": config.TypeBool,
 	}, spec.Keys)
 	assert.Equal(t, []string{"token"}, spec.Required)
 }
@@ -302,4 +303,22 @@ func TestChangesFindsRequestsUpdatedEarlierOnTheDay(t *testing.T) {
 		numbers = append(numbers, c.Number)
 	}
 	assert.Equal(t, []int{2}, numbers)
+}
+
+func TestChangesChecksTheCertificateUnlessSSLVerifyIsFalse(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(srv.Close)
+	branches := []host.Branch{{Remote: srv.URL + "/team/app.git", Name: "main"}}
+
+	h, err := New(config.Section{"type": "github", "url": srv.URL, "token": "ghp_example"})
+	require.NoError(t, err)
+	_, err = h.Changes(context.Background(), day, branches)
+	assert.ErrorContains(t, err, "certificate")
+
+	h, err = New(config.Section{"type": "github", "url": srv.URL, "token": "ghp_example", "ssl_verify": false})
+	require.NoError(t, err)
+	_, err = h.Changes(context.Background(), day, branches)
+	assert.NoError(t, err)
 }

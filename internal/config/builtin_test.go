@@ -38,3 +38,16 @@ func TestValidateGDrive(t *testing.T) {
 		assert.Equal(t, "format", ke.Key)
 	}
 }
+
+func TestBuiltinHostsTakeSSLVerifyAsABool(t *testing.T) {
+	for _, s := range []Section{
+		{"type": "gitlab", "url": "https://gitlab.example.com", "token": "env:T"},
+		{"type": "github", "token": "env:T"},
+	} {
+		s["ssl_verify"] = false
+		assert.Empty(t, checkTestSection(KindHost, s), s["type"])
+		s["ssl_verify"] = "no"
+		assert.Equal(t, []Problem{{Key: "p.ssl_verify", Line: 1, Message: `want true or false, got "no"`}},
+			checkTestSection(KindHost, s), s["type"])
+	}
+}

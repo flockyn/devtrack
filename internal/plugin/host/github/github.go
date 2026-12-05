@@ -60,7 +60,7 @@ func New(s config.Section) (*Host, error) {
 	if err != nil {
 		return nil, fmt.Errorf("github token: %w", err)
 	}
-	return &Host{base: base, api: api, token: token, client: &http.Client{Timeout: timeout}}, nil
+	return &Host{base: base, api: api, token: token, client: host.Client(s, timeout)}, nil
 }
 
 // Changes returns the pull requests of the branches pushed to this GitHub.

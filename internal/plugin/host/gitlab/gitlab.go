@@ -56,7 +56,7 @@ func New(s config.Section) (*Host, error) {
 		return nil, fmt.Errorf("gitlab token: %w", err)
 	}
 	api := strings.TrimSuffix(base.String(), "/") + "/api/v4"
-	return &Host{base: base, api: api, token: token, client: &http.Client{Timeout: timeout}}, nil
+	return &Host{base: base, api: api, token: token, client: host.Client(s, timeout)}, nil
 }
 
 // Changes returns the merge requests of the branches pushed to this GitLab.

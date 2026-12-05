@@ -83,6 +83,11 @@ func (d *Daily) collect(ctx context.Context) error {
 
 // lookup finds the changes of the day's branches on the code hosts.
 func (d *Daily) lookup(ctx context.Context) error {
+	for _, t := range d.Lookup.Hosts {
+		if t.Unverified {
+			d.logf("lookup", "warning: %s has ssl_verify = false; its certificate is not checked", t.Name)
+		}
+	}
 	res, err := d.Lookup.Run(ctx, d.Day, d.Events)
 	if err != nil {
 		res.Notes = append(res.Notes, "lookup failed: "+err.Error())

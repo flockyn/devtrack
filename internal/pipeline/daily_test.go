@@ -74,6 +74,20 @@ func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
 	assert.Contains(t, log.String(), "lookup: change #12 merged: Fix login "+change.URL+"\n")
 }
 
+func TestDailyWarnsOfEachHostWhoseCertificateIsNotChecked(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Lookup.Hosts = []pipeline.Target{
+		{Name: "https://gitlab.example.com", Unverified: true},
+		{Name: "github"},
+	}
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Contains(t, log.String(),
+		"lookup: warning: https://gitlab.example.com has ssl_verify = false; its certificate is not checked\n")
+	assert.NotContains(t, log.String(), "github has ssl_verify")
+}
+
 func TestDailyPushesEvenWhenTheLookupFails(t *testing.T) {
 	d, log, pushed := newDaily(t)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
