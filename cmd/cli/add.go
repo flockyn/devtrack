@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -12,9 +13,11 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/flockyn/devtrack/internal/archive"
 	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
@@ -95,7 +98,7 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 		e.Text = n.redact.Redact(e.Text)
 		evs[i] = e.Note(at)
 	}
-	if err := n.store.Append(cmd.Context(), evs...); err != nil {
+	if err := n.append(cmd.Context(), evs...); err != nil {
 		return err
 	}
 	return printAdded(cmd.OutOrStdout(), n.loc, evs)
@@ -229,13 +232,29 @@ func isTerminal(stream any) bool {
 }
 
 // notes is what the manual entry commands share: the store, its time zone,
-// the redactor for note text, the schedule and the repo aliases.
+// the redactor for note text, the schedule, the repo aliases and the archive.
 type notes struct {
 	store    *store.Store
 	loc      *time.Location
 	redact   *collector.Redactor
 	schedule config.Schedule
 	aliases  map[string]string
+	archive  *archive.Archiver // nil without a log repo
+}
+
+// append stores evs, refusing them all when one is for a day of a year the
+// log repo has archived.
+func (n *notes) append(ctx context.Context, evs ...event.Event) error {
+	for _, e := range evs {
+		if n.archive == nil {
+			break
+		}
+		year := e.FileTime().In(n.loc).Year()
+		if zip, ok := n.archive.Zip(year); ok {
+			return fmt.Errorf("%d is archived in %s; notes for it can no longer change", year, zip)
+		}
+	}
+	return n.store.Append(ctx, evs...)
 }
 
 // openNotes opens the store with the config's time zone and redaction, or
@@ -268,6 +287,13 @@ func openNotes(cmd *cobra.Command) (*notes, error) {
 		return nil, err
 	}
 	n.store = store.New(paths, loc)
+	if cfg.LogRepo.Path != "" {
+		dir, err := logrepo.Dir(cfg.LogRepo)
+		if err != nil {
+			return nil, err
+		}
+		n.archive = &archive.Archiver{Config: cfg.Archive, Dir: dir}
+	}
 	return n, nil
 }
 

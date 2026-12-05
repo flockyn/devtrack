@@ -202,8 +202,15 @@ func (a *Archiver) zipName(year int) (string, error) {
 
 // Archived reports whether the log repo holds the zip of year.
 func (a *Archiver) Archived(year int) bool {
+	_, ok := a.Zip(year)
+	return ok
+}
+
+// Zip returns the slash-separated path of year's zip and whether the log
+// repo holds it.
+func (a *Archiver) Zip(year int) (string, bool) {
 	name, err := a.zipName(year)
-	return err == nil && a.exists(name)
+	return name, err == nil && a.exists(name)
 }
 
 // exists reports whether the slash-separated name is in the log repo.

@@ -340,3 +340,25 @@ func TestDayTime(t *testing.T) {
 	_, err = dayTime("2026-02-30", jakarta)
 	assert.EqualError(t, err, `invalid date "2026-02-30": use YYYY-MM-DD`)
 }
+
+// useArchived2025 sets up a config whose log repo holds the zip of 2025.
+func useArchived2025(t *testing.T) *store.Store {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "log")
+	s := useNotes(t, "[log_repo]\npath = '"+dir+"'\n")
+	writeFile(t, dir, "archive/2025.zip", "zip")
+	return s
+}
+
+const archived2025 = "2025 is archived in archive/2025.zip; notes for it can no longer change"
+
+func TestAddRefusesADayOfAnArchivedYear(t *testing.T) {
+	s := useArchived2025(t)
+
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2025-12-01")
+
+	assert.EqualError(t, err, archived2025)
+	assert.Empty(t, day(t, s, "2025-12-01"))
+	_, err = run(t, "dev", "add", "Plan the week", "--date", "2026-12-01")
+	assert.NoError(t, err)
+}
