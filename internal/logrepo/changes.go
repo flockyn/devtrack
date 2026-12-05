@@ -2,9 +2,12 @@ package logrepo
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -47,12 +50,39 @@ func (r *Repo) writeChanges() error {
 		return nil
 	}
 	path := strings.TrimSuffix(r.store.Under(r.dir).Path(c.Day), ".jsonl") + ".changes.json"
-	f := changesFile{V: changesVersion, Day: c.Day.Format(time.DateOnly), Changes: append([]Change{}, c.Records...)}
+	kept, err := keptChanges(path, c.Looked)
+	if err != nil {
+		return err
+	}
+	f := changesFile{V: changesVersion, Day: c.Day.Format(time.DateOnly), Changes: append(kept, c.Records...)}
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode change records: %w", err)
 	}
 	return writeAtomic(path, append(b, '\n'))
+}
+
+// keptChanges returns the records in the file at path whose branch is not in
+// looked; none when there is no file.
+func keptChanges(path string, looked []host.Branch) ([]Change, error) {
+	kept := []Change{}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return kept, nil
+	}
+	var old changesFile
+	if err == nil {
+		err = json.Unmarshal(b, &old)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read change records: %w", err)
+	}
+	for _, c := range old.Changes {
+		if !slices.Contains(looked, host.Branch{Remote: c.Remote, Name: c.Branch}) {
+			kept = append(kept, c)
+		}
+	}
+	return kept, nil
 }
 
 // writeAtomic replaces the file at path with b through a temporary file, so
