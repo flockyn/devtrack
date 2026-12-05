@@ -14,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/store"
 )
 
@@ -28,6 +29,7 @@ type Daily struct {
 	Log    io.Writer
 
 	Reporter Reporter
+	Outputs  []output.Output
 
 	Events  []event.Event // the day's events, set by collect
 	Found   Result        // the changes and notes, set by lookup
@@ -35,18 +37,20 @@ type Daily struct {
 }
 
 // stage is one named step of a daily run. The run goes on past a failed
-// optional stage.
+// optional stage, and leaves out a stage whose skip says so.
 type stage struct {
 	name     string
 	run      func(d *Daily, ctx context.Context) error
 	optional bool
+	skip     func(d *Daily) bool
 }
 
 var stages = []stage{
-	{"collect", (*Daily).collect, false},
-	{"lookup", (*Daily).lookup, true},
-	{"push", (*Daily).push, false},
-	{"summarize", (*Daily).summarize, true},
+	{"collect", (*Daily).collect, false, nil},
+	{"lookup", (*Daily).lookup, true, nil},
+	{"push", (*Daily).push, false, func(d *Daily) bool { return d.Push == nil }},
+	{"summarize", (*Daily).summarize, true, nil},
+	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return len(d.Outputs) == 0 }},
 }
 
 // Run runs the stages in order, logging each with its duration, and stops
@@ -59,7 +63,7 @@ func (d *Daily) Run(ctx context.Context) error {
 			d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
 			break
 		}
-		if s.name == "push" && d.Push == nil {
+		if s.skip != nil && s.skip(d) {
 			continue
 		}
 		start := time.Now()
@@ -115,6 +119,17 @@ func (d *Daily) lookup(ctx context.Context) error {
 // push syncs every unpushed day through the run's day to the log repo.
 func (d *Daily) push(ctx context.Context) error {
 	return d.Push(ctx, d.Day)
+}
+
+// publish hands the day's report to every output, in order.
+func (d *Daily) publish(ctx context.Context) error {
+	r := output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc}
+	for _, o := range d.Outputs {
+		if err := o.Publish(ctx, r); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // logf writes one line for the stage called name.

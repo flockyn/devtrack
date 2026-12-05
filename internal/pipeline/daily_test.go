@@ -19,7 +19,9 @@ import (
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/host"
+	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/store"
+	outputs "github.com/flockyn/devtrack/test/mocks/output"
 )
 
 // newDaily returns a local run of day over a store holding one note, with
@@ -231,4 +233,43 @@ func TestDailyWithoutAPushOnlySummarizes(t *testing.T) {
 
 	assert.NotEmpty(t, d.Summary.Section)
 	assert.NotContains(t, log.String(), "push:")
+}
+
+func TestDailyPublishesTheReportToTheOutputs(t *testing.T) {
+	d, log, _ := newDaily(t)
+	o := outputs.NewMockOutput(t)
+	d.Outputs = []output.Output{o}
+	o.EXPECT().Publish(mock.Anything, mock.Anything).Return(nil)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	o.AssertCalled(t, "Publish", mock.Anything, output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc})
+	assert.Regexp(t, `summarize: done in \S+\noutputs: done in \S+\n$`, log.String())
+}
+
+func TestDailyWithoutASummaryPublishesNoReport(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Day = d.Day.AddDate(0, 0, 1)
+	o := outputs.NewMockOutput(t)
+	d.Outputs = []output.Output{o}
+	o.EXPECT().Publish(mock.Anything, output.Report{Day: d.Day}).Return(nil)
+
+	require.NoError(t, d.Run(t.Context()))
+}
+
+func TestDailyFailsWhenAnOutputFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	o := outputs.NewMockOutput(t)
+	d.Outputs = []output.Output{o}
+	o.EXPECT().Publish(mock.Anything, mock.Anything).Return(errors.New("push rejected"))
+
+	assert.EqualError(t, d.Run(t.Context()), "outputs: push rejected")
+}
+
+func TestDailyInRemoteModeRunsNoOutputs(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Mode = config.ModeRemote
+	d.Outputs = []output.Output{outputs.NewMockOutput(t)}
+
+	require.NoError(t, d.Run(t.Context()))
 }
