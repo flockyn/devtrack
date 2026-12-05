@@ -82,6 +82,8 @@ homebrew_casks:
     description: Turns your Git activity into a written work log.
     skip_upload: '{{ if index .Env "TAP_GITHUB_TOKEN" }}auto{{ else }}true{{ end }}'
     commit_msg_template: "Update devtrack to {{ .Tag }}"
+    commit_author:
+      use_github_app_token: true # GitHub signs the commit as the app
     # The binary is not notarized, so macOS would refuse to run it with the quarantine attribute set.
     hooks:
       post:
@@ -101,3 +103,5 @@ scoops:
     license: MIT
     skip_upload: '{{ if index .Env "TAP_GITHUB_TOKEN" }}auto{{ else }}true{{ end }}'
     commit_msg_template: "Update devtrack to {{ .Tag }}"
+    commit_author:
+      use_github_app_token: true # GitHub signs the commit as the app
