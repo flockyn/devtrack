@@ -9,6 +9,18 @@
 ## [v1.0.3](https://github.com/flockyn/devtrack/compare/v1.0.2...v1.0.3) - 2026-12-05
 
 
+## [v1.0.2](https://github.com/flockyn/devtrack/compare/v1.0.1...v1.0.2) - 2026-12-05
+
+* [1.x] Give the tap token in the form GoReleaser accepts by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/125
+
+## [v1.0.1](https://github.com/flockyn/devtrack/compare/v1.0.0...v1.0.1) - 2026-12-05
+
+* [1.x] Read the tap token with a template function GoReleaser has by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/124
+
+## [v1.0.0](https://github.com/flockyn/devtrack/compare/v0.5.0...v1.0.0) - 2026-12-05
+
+* [1.x] Keep a hand-written line under its parent bullet by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/123
+
 ## [v1.0.0-rc.2](https://github.com/flockyn/devtrack/compare/v1.0.0-rc.1...v1.0.0-rc.2) - 2026-12-05
 
 * [1.x] Keep a hand-written line under its parent bullet by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/123
