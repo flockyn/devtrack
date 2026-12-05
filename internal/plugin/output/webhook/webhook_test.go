@@ -90,3 +90,13 @@ func TestPublishFailsOnAStatusOtherThan2xx(t *testing.T) {
 
 	assert.EqualError(t, err, "webhook: 502 Bad Gateway")
 }
+
+func TestPublishWithoutAReportPostsNothing(t *testing.T) {
+	srv, got := server(t, http.StatusOK)
+	o, err := webhook.New(config.Section{"type": "webhook", "url": srv.URL})
+	require.NoError(t, err)
+
+	require.NoError(t, o.Publish(t.Context(), output.Report{Day: report.Day}))
+
+	assert.Empty(t, *got)
+}

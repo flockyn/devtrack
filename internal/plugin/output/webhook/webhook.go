@@ -37,8 +37,11 @@ type payload struct {
 	Content string `json:"content"`
 }
 
-// Publish posts the report.
+// Publish posts the report; without one it does nothing.
 func (o *Output) Publish(ctx context.Context, r output.Report) error {
+	if r.Path == "" {
+		return nil
+	}
 	body, err := json.Marshal(payload{
 		Day: r.Day.Format(time.DateOnly), Path: r.Path, Section: string(r.Section), Content: string(r.Content),
 	})
