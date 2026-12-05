@@ -95,13 +95,17 @@ const shownTime = "2006-01-02 15:04"
 // second of since on, as event times may be whole seconds.
 func countSince(ctx context.Context, n *notes, since time.Time) (int, error) {
 	all, err := n.store.Find(ctx, "")
+	if err != nil {
+		return 0, err
+	}
+	since = since.Truncate(time.Second)
 	count := 0
 	for _, e := range all {
-		if !e.Time.Before(since.Truncate(time.Second)) {
+		if !e.Time.Before(since) {
 			count++
 		}
 	}
-	return count, err
+	return count, nil
 }
 
 // nextRun returns when the registered daily run happens next, as a time and

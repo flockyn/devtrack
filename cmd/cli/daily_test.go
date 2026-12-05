@@ -76,7 +76,9 @@ func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
 
 	assert.EqualError(t, err, "another daily run is in progress")
 	assert.Empty(t, fixtures.Git(t, remote, "branch", "--list"), "nothing pushed")
-	assert.NoFileExists(t, filepath.Join(paths.State, pipeline.LastRunFileName), "a refused run records nothing")
+	last, err := pipeline.ReadLastRun(paths.State)
+	require.NoError(t, err)
+	assert.Equal(t, pipeline.LastRun{}, last, "a refused run records nothing")
 }
 
 func TestDailyRecordsHowTheRunEnded(t *testing.T) {

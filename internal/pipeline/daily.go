@@ -130,8 +130,8 @@ func Lock(state string) (*platform.FileLock, error) {
 // lookup that failed before the events were pushed.
 var ErrPartial = errors.New("partly failed")
 
-// LastRunFileName is the file in the state dir that records the last run.
-const LastRunFileName = "daily.last"
+// lastRunFileName is the file in the state dir that records the last run.
+const lastRunFileName = "daily.last"
 
 // LastRun is when the last daily run started and how it ended: ok, partial
 // or failed. It is zero before any run.
@@ -154,7 +154,7 @@ func RecordRun(state string, at time.Time, err error) error {
 		return fmt.Errorf("create state dir: %w", err)
 	}
 	line := at.Format(time.RFC3339Nano) + " " + outcome + "\n"
-	if err := os.WriteFile(filepath.Join(state, LastRunFileName), []byte(line), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(state, lastRunFileName), []byte(line), 0o600); err != nil {
 		return fmt.Errorf("record the daily run: %w", err)
 	}
 	return nil
@@ -162,7 +162,7 @@ func RecordRun(state string, at time.Time, err error) error {
 
 // ReadLastRun returns the run last recorded in the state dir.
 func ReadLastRun(state string) (LastRun, error) {
-	b, err := os.ReadFile(filepath.Join(state, LastRunFileName))
+	b, err := os.ReadFile(filepath.Join(state, lastRunFileName))
 	if errors.Is(err, fs.ErrNotExist) {
 		return LastRun{}, nil
 	}

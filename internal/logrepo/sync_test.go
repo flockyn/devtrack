@@ -286,7 +286,7 @@ func TestSyncAbortsARebaseThatConflicts(t *testing.T) {
 	gitDir := filepath.Join(m.cfg.Path, ".git")
 	assert.NoDirExists(t, filepath.Join(gitDir, "rebase-merge"))
 	assert.NoDirExists(t, filepath.Join(gitDir, "rebase-apply"))
-	cp, err := m.repo.checkpoint()
+	cp, err := readCheckpoint(m.state)
 	require.NoError(t, err)
 	assert.True(t, cp.day.Equal(at(1, 18)), "the checkpoint stays at %v, got %v", at(1, 18), cp.day)
 

@@ -103,7 +103,7 @@ func TestStatusCountsEventsSinceTheLastPush(t *testing.T) {
 
 	out, err := run(t, "dev", "status")
 	require.NoError(t, err)
-	assert.Contains(t, out, "Since last push:    0 (pushed "+pushed.In(berlin).Format("2006-01-02 15:04")+")\n")
+	assert.Contains(t, out, "Since last push:    0 (pushed "+pushed.In(berlin).Format(shownTime)+")\n")
 
 	_, err = run(t, "dev", "add", "Write report")
 	require.NoError(t, err)
@@ -120,7 +120,7 @@ func TestStatusShowsTheLastDailyRun(t *testing.T) {
 
 	out, err := run(t, "dev", "status")
 	require.NoError(t, err)
-	assert.Contains(t, out, "Last daily run:     "+last.At.In(berlin).Format("2006-01-02 15:04")+" (ok)\n")
+	assert.Contains(t, out, "Last daily run:     "+last.At.In(berlin).Format(shownTime)+" (ok)\n")
 
 	out, err = run(t, "dev", "status", "--json")
 	require.NoError(t, err)

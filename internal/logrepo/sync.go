@@ -41,7 +41,7 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 		return fmt.Errorf("log_repo.path %w", err)
 	}
 	r.dir = dir
-	cp, err := r.checkpoint()
+	cp, err := readCheckpoint(r.state)
 	if err != nil {
 		return err
 	}
@@ -110,11 +110,6 @@ type checkpoint struct {
 func LastPush(state string) (time.Time, error) {
 	cp, err := readCheckpoint(state)
 	return cp.synced, err
-}
-
-// checkpoint returns the last checkpoint, or zero times before any push.
-func (r *Repo) checkpoint() (checkpoint, error) {
-	return readCheckpoint(r.state)
 }
 
 // readCheckpoint reads the checkpoint in the state dir, or zero times before
