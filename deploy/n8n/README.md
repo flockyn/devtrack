@@ -1,14 +1,15 @@
 # n8n workflows for remote mode
 
 In remote mode (`[pipeline] mode = "remote"`) the workstation collects the day's events, looks up its merge and pull
-requests, and pushes the events and `.devtrack/` to the log repository. It then calls a webhook, and these n8n
+requests, and pushes the events, the requests it found (`events/YYYY/MM/DD.changes.json`) and `.devtrack/` to the log
+repository. It then calls a webhook, and these n8n
 workflows make the report there: the same section local mode makes, committed to the same file, then sent to Telegram
 and Google Drive. n8n also owns the Telegram bot in remote mode: `/add`, `/today`, `/week`, `/status` and the VPN
 question.
 
 | File | Workflow | What it does |
 |---|---|---|
-| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/` and the day's events, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>`, converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram. A day without events sends "No Git activity today"; a failure sends its error. |
+| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>`, converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram. A day without events sends "No Git activity today"; a failure sends its error. |
 | `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
 | `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
 | `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`, `/today` runs the daily summary again, `/week` sends this week's report file, `/status` sends the last log repo commit and today's event count, and a button press on the VPN question goes to the decision workflow. |
@@ -91,12 +92,15 @@ webhooks the same way, with `"v": 1` and the day in the body; the daily workflow
 ## Where the report differs from local mode
 
 The daily workflow reads `.devtrack/` (`report.toml`, `prompt.md`, the format's templates), so it uses the same format,
-file name, language and prompt as the workstation. It mirrors the report package's reading of events, plain section,
-prompt, answer checks, fallback and section replacement in its Code nodes; tests compare it with local mode on the same
+file name, language and prompt as the workstation. It mirrors the report package's reading of events and change records,
+plain section with request links and statuses, prompt, answer checks, fallback and section replacement in its Code
+nodes; tests compare it with local mode on the same
 fixture days. Where n8n cannot do the same:
 
-- **No merge or pull requests.** `devtrack daily` does not push the requests it found, so each repo's task lists its
-  branches as "in progress", without request links, statuses or titles.
+- **Requests from an earlier run of the day.** `DD.changes.json` keeps a branch's records when a later run skipped or
+  could not reach its host, or skipped the lookup, so n8n still lists those requests where local mode, on that run,
+  lists the branch as "in progress". A day pushed by a devtrack without change records has none either.
+- **Change records of another format version** stop the run with an error.
 - **Built-in templates only.** n8n cannot run Go templates. The weekly-days and daily formats are rendered in code;
   a changed template in `.devtrack/`, another format, or a filename pattern with more than `{{.Field}}` values stops
   the run with an error.
