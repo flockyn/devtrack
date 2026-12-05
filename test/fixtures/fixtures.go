@@ -22,7 +22,7 @@
 // head branch, and the commit statuses and check runs of their head commits.
 //
 // Anthropic API responses live under anthropic/: a Messages API reply with
-// its text split across two content blocks.
+// its text split across two content blocks, and an error reply.
 //
 // Scheduler unit goldens live under scheduler/<backend>/; rewrite them with
 // "go test ./internal/platform/scheduler/... -update".

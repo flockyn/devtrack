@@ -64,8 +64,11 @@ type request struct {
 	Messages  []message `json:"messages"`
 }
 
-// reply holds the fields read from a Messages API response.
+// reply holds the fields read from a Messages API response or error.
 type reply struct {
+	Error struct {
+		Message string `json:"message"`
+	} `json:"error"`
 	Content []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
@@ -97,6 +100,9 @@ func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, erro
 	var r reply
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
 		return "", fmt.Errorf("anthropic: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("anthropic: %s: %s", resp.Status, r.Error.Message)
 	}
 	var text strings.Builder
 	for _, c := range r.Content {

@@ -67,3 +67,17 @@ func TestCompleteReturnsTheTextOfARecordedReply(t *testing.T) {
 	assert.Equal(t, "user", got.Messages[0].Role)
 	assert.Equal(t, "Events of the day", got.Messages[0].Content)
 }
+
+func TestCompleteFailsWithTheMessageOfAnErrorReply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write(fixtures.Anthropic(t, "error.json"))
+	}))
+	t.Cleanup(srv.Close)
+	a, err := New(config.Section{"provider": "anthropic", "api_key": "sk-ant-wrong", "base_url": srv.URL})
+	require.NoError(t, err)
+
+	_, err = a.Complete(context.Background(), "system", "prompt")
+	assert.EqualError(t, err, "anthropic: 401 Unauthorized: invalid x-api-key")
+}
