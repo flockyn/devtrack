@@ -22,6 +22,7 @@ type Deps struct {
 	Add func(ctx context.Context, day time.Time, line string) error // parses and adds one entry
 	// Preview returns the day's report section, merged without the LLM.
 	Preview func(ctx context.Context, day time.Time) (string, error)
+	Run     func(ctx context.Context, day time.Time) (string, error) // the daily run; returns its log
 }
 
 // Model is the Today view.
@@ -87,11 +88,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m.onKey(msg)
 	case panelMsg:
+		m.note = ""
 		if msg.err != nil {
-			m.note = "Error: " + msg.err.Error()
-			return m, nil
+			if msg.body == "" {
+				m.note = "Error: " + msg.err.Error()
+				return m, nil
+			}
+			msg.body += "\nError: " + msg.err.Error() + "\n"
 		}
-		m.panel, m.body, m.note = msg.title, msg.body, ""
+		m.panel, m.body = msg.title, msg.body
 	case addedMsg:
 		if msg.err != nil {
 			m.note = "Error: " + msg.err.Error()
@@ -123,6 +128,8 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.input.Focus()
 	case "p":
 		return m.open("Preview", m.deps.Preview)
+	case "r":
+		return m.open("Daily run", m.deps.Run)
 	}
 	return m, nil
 }

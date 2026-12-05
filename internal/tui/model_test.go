@@ -22,9 +22,11 @@ var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
 
 // fake records what the model asks of it and answers from its fields.
 type fake struct {
-	days map[string][]event.Event
-	asked []string // the days asked for, YYYY-MM-DD
-	added []string // the quick-add lines, as "YYYY-MM-DD line"
+	days   map[string][]event.Event
+	asked  []string // the days asked for, YYYY-MM-DD
+	added  []string // the quick-add lines, as "YYYY-MM-DD line"
+	ran    []string // the days run, YYYY-MM-DD
+	runErr error
 }
 
 func (f *fake) deps() Deps {
@@ -36,6 +38,10 @@ func (f *fake) deps() Deps {
 		},
 		Preview: func(_ context.Context, day time.Time) (string, error) {
 			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n", nil
+		},
+		Run: func(_ context.Context, day time.Time) (string, error) {
+			f.ran = append(f.ran, day.Format(time.DateOnly))
+			return "collect: 1 events\n", f.runErr
 		},
 		Add: func(_ context.Context, day time.Time, line string) error {
 			if strings.HasPrefix(line, "bad") {
@@ -180,4 +186,21 @@ func TestPShowsTheDaysPreviewAndEscGoesBack(t *testing.T) {
 	m = press(t, m, key("esc"))
 	assert.NotContains(t, m.View(), "Review backlog")
 	assert.Contains(t, m.View(), "No entries on this day.")
+}
+
+func TestRRunsDailyForTheDayAndShowsItsLog(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := press(t, newModel(t, f), key("left"), key("r"))
+
+	assert.Equal(t, []string{"2026-11-30"}, f.ran)
+	assert.Contains(t, m.View(), "Daily run")
+	assert.Contains(t, m.View(), "collect: 1 events\n")
+}
+
+func TestRShowsTheLogAndTheErrorOfAFailedRun(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}, runErr: errors.New("push: remote rejected")}
+	m := press(t, newModel(t, f), key("r"))
+
+	assert.Contains(t, m.View(), "collect: 1 events\n")
+	assert.Contains(t, m.View(), "Error: push: remote rejected")
 }
