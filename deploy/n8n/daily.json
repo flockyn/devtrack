@@ -2,7 +2,14 @@
   "name": "DevTrack daily summary",
   "nodes": [
     {
-      "parameters": {},
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "devtrack/daily",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
       "id": "f055810f-d46d-4ef6-a554-4fa95c618357",
       "name": "Daily webhook",
       "type": "n8n-nodes-base.webhook",
@@ -10,7 +17,8 @@
       "position": [
         0,
         0
-      ]
+      ],
+      "webhookId": "a0b85b1c-920a-48d9-a3e7-1b7b8f1ce057"
     }
   ],
   "connections": {},

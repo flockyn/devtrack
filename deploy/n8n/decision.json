@@ -2,7 +2,11 @@
   "name": "DevTrack VPN decision",
   "nodes": [
     {
-      "parameters": {},
+      "parameters": {
+        "path": "devtrack/decision",
+        "responseMode": "responseNode",
+        "options": {}
+      },
       "id": "e3fb57c8-0a80-4c6c-ac6c-990f020c33e3",
       "name": "Decision poll",
       "type": "n8n-nodes-base.webhook",
@@ -10,7 +14,27 @@
       "position": [
         0,
         0
-      ]
+      ],
+      "webhookId": "c507f24d-2488-4437-a183-0dd6b8ab43fb"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "devtrack/decision",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "aa28e25a-1061-4fa3-af9b-77f830b9bd16",
+      "name": "Decision answer",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        180
+      ],
+      "webhookId": "bdb1af09-80f9-428a-a795-9abc5156d335"
     }
   ],
   "connections": {},
