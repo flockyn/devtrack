@@ -472,9 +472,15 @@ func addLine(t *testing.T, dir, rel, heading string) {
 func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
+	pairing := "    - Pairing with QA on the login flow\n"
+	moved := func(p string) (string, error) {
+		a, err := keepAll(p)
+		return strings.Replace(a, pairing, "", 1) + pairing, err
+	}
 	for name, second := range map[string][]answer{
-		"LLM answer": {keepAll},
-		"fallback":   {failing},
+		"LLM answer":                {keepAll},
+		"sub-bullet moved, retried": {moved, keepAll},
+		"fallback":                  {failing},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -503,6 +509,9 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 			require.Len(t, prompts, len(fake.calls), "LLM calls")
 			for i, call := range fake.calls {
 				assert.Equal(t, call[1], prompts[i], "user prompt %d", i)
+			}
+			if len(second) > 1 {
+				assert.Contains(t, prompts[1], `hand-written line not under "- app": "`+strings.TrimSuffix(pairing, "\n")+`"`)
 			}
 			assert.Equal(t, string(sum.Section), out["section"])
 			got, err := os.ReadFile(filepath.Join(remote, filepath.FromSlash(sum.Path)))
