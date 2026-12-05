@@ -1,8 +1,10 @@
 package openai
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -48,7 +50,50 @@ func New(s config.Section) (*LLM, error) {
 	}, nil
 }
 
-// Complete returns the model's answer to prompt, following system.
+// message is one turn of a chat conversation.
+type message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// request is the body of a Chat Completions call.
+type request struct {
+	Model     string    `json:"model"`
+	MaxTokens int       `json:"max_tokens"`
+	Messages  []message `json:"messages"`
+}
+
+// reply holds the fields read from a Chat Completions response.
+type reply struct {
+	Choices []struct {
+		Message message `json:"message"`
+	} `json:"choices"`
+}
+
+// Complete returns the model's answer to prompt, following system: the
+// content of the first choice.
 func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, error) {
-	return "", nil
+	body, err := json.Marshal(request{
+		Model: l.model, MaxTokens: llm.MaxTokens,
+		Messages: []message{{Role: "system", Content: system}, {Role: "user", Content: prompt}},
+	})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.api+"/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "Bearer "+l.key)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := l.client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("openai: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var r reply
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return "", fmt.Errorf("openai: %w", err)
+	}
+	return r.Choices[0].Message.Content, nil
 }
