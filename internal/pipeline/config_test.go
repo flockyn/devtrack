@@ -116,9 +116,11 @@ func TestNewReporterUsesTheLogRepoAndTheFilename(t *testing.T) {
 }
 
 func TestUseOutputsAddsTheBuiltOutputsAndAsksThroughTelegram(t *testing.T) {
+	t.Setenv("DEVTRACK_HOME", t.TempDir())
 	cfg := config.Default()
 	cfg.Outputs = []config.Section{
 		{"type": "gdrive", "client_id": "id", "client_secret": "secret"},
+		{"type": "webhook", "url": "https://example.com/hook"},
 		{"type": "telegram", "token": "123456:test-token", "chat_id": int64(42)},
 	}
 	var log bytes.Buffer
@@ -126,10 +128,11 @@ func TestUseOutputsAddsTheBuiltOutputsAndAsksThroughTelegram(t *testing.T) {
 
 	require.NoError(t, d.UseOutputs(&cfg))
 
-	require.Len(t, d.Outputs, 1)
-	assert.IsType(t, &telegram.Telegram{}, d.Outputs[0])
-	assert.Same(t, d.Outputs[0], d.Lookup.Asker)
-	assert.Equal(t, "outputs: gdrive is not supported yet; skipped\n", log.String())
+	require.Len(t, d.Outputs, 2)
+	assert.Equal(t, "*gdrive.GDrive", fmt.Sprintf("%T", d.Outputs[0]), "built through the registry alone")
+	assert.IsType(t, &telegram.Telegram{}, d.Outputs[1])
+	assert.Same(t, d.Outputs[1], d.Lookup.Asker)
+	assert.Equal(t, "outputs: webhook is not supported yet; skipped\n", log.String())
 }
 
 func TestUseOutputsRejectsAnUnbuildableOutput(t *testing.T) {
