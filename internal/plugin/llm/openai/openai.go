@@ -63,8 +63,11 @@ type request struct {
 	Messages  []message `json:"messages"`
 }
 
-// reply holds the fields read from a Chat Completions response.
+// reply holds the fields read from a Chat Completions response or error.
 type reply struct {
+	Error struct {
+		Message string `json:"message"`
+	} `json:"error"`
 	Choices []struct {
 		Message message `json:"message"`
 	} `json:"choices"`
@@ -94,6 +97,9 @@ func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, erro
 	var r reply
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
 		return "", fmt.Errorf("openai: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("openai: %s: %s", resp.Status, r.Error.Message)
 	}
 	return r.Choices[0].Message.Content, nil
 }
