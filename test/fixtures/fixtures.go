@@ -35,6 +35,10 @@
 // fake n8n that checks signatures, records webhook calls and serves queued
 // VPN decisions.
 //
+// The n8n workflows' inputs and goldens live under n8n/: Telegram /add
+// messages and the remote events built from them. Rewrite the goldens with
+// "go test ./test/deploy/n8n -update".
+//
 // [NewTelegram] starts a fake Telegram Bot API that records sent messages
 // and serves button presses and user messages to getUpdates.
 //
@@ -69,7 +73,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote
+//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote n8n
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -260,6 +264,26 @@ func Remote(t *testing.T, path string) []byte {
 	b, err := files.ReadFile("remote/" + path)
 	require.NoError(t, err)
 	return b
+}
+
+// N8nFile returns the n8n workflow fixture at path, relative to n8n/, such
+// as "add.input.json".
+func N8nFile(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("n8n/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// AssertN8nFile compares got with the n8n workflow golden at path, relative
+// to n8n/. With -update it writes got to the golden's source file instead.
+func AssertN8nFile(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if *update {
+		writeSource(t, "n8n/"+path, got)
+		return
+	}
+	assert.Equal(t, string(N8nFile(t, path)), string(got))
 }
 
 // IsolateGit points Git's global config at a file in a new temp home, turns

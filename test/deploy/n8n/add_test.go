@@ -1,0 +1,109 @@
+package n8n_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	_ "time/tzdata" // the tests use Asia/Jakarta on any machine
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+// message is a Telegram /add, its text after the command and its Unix time.
+type message struct {
+	Text string `json:"text"`
+	Date int64  `json:"date"`
+}
+
+// addNote runs the Add note node for m against the log repo in dir.
+func addNote(t *testing.T, w workflow, dir string, m message) codeResult {
+	t.Helper()
+	return tryCode(t, w, "Add note", codeRun{
+		Items: []map[string]any{{"command": "add", "arg": m.Text, "date": m.Date}},
+		Nodes: map[string][]map[string]any{"Config": {{"config": config(dir)}}},
+	})
+}
+
+func TestAddWritesRemoteEvents(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	nodeJS(t)
+	loc, err := time.LoadLocation("Asia/Jakarta")
+	require.NoError(t, err)
+	var msgs []message
+	require.NoError(t, json.Unmarshal(fixtures.N8nFile(t, "add.input.json"), &msgs))
+
+	dir := t.TempDir()
+	var want []string
+	for _, m := range msgs {
+		res := addNote(t, w, dir, m)
+		require.Empty(t, res.Error, m.Text)
+		require.Len(t, res.Out, 1)
+		entry, err := collector.ParseEntry(m.Text)
+		require.NoError(t, err)
+		b, err := json.Marshal(entry.Note(time.Unix(m.Date, 0).In(loc)))
+		require.NoError(t, err)
+		want = append(want, string(b))
+		assert.Contains(t, res.Out[0]["reply"], "Added", m.Text)
+	}
+
+	day1 := readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl"))
+	day2 := readLines(t, filepath.Join(dir, "events", "2026", "12", "02.remote.jsonl"))
+	got := append(day1, day2...)
+	assert.Equal(t, want, got, "the same lines devtrack add writes")
+	assert.Len(t, day2, 1, "a note after midnight in the user's zone goes to the next day")
+	for _, line := range got {
+		var e event.Event
+		require.NoError(t, json.Unmarshal([]byte(line), &e), line)
+		require.NoError(t, e.Validate(), line)
+		assert.Equal(t, event.Version, e.V)
+		assert.Equal(t, e.ComputeID(), e.ID, line)
+	}
+	fixtures.AssertN8nFile(t, "add.golden.jsonl", []byte(strings.Join(got, "\n")+"\n"))
+}
+
+func TestAddSkipsARepeatedNote(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	nodeJS(t)
+	dir := t.TempDir()
+	m := message{Text: "Retro with QA 16:30-17:00", Date: 1796116542}
+	addNote(t, w, dir, m)
+	addNote(t, w, dir, m)
+	assert.Len(t, readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl")), 1)
+}
+
+func TestAddRejectsBadEntries(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	nodeJS(t)
+	for _, text := range []string{"", "  #app 09:00-10:00", "Standup 10:00-09:00", "Standup 25:00-26:00"} {
+		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			res := addNote(t, w, dir, message{Text: text, Date: 1796116542})
+			require.Empty(t, res.Error)
+			require.Len(t, res.Out, 1)
+			_, want := collector.ParseEntry(text)
+			require.Error(t, want)
+			assert.Equal(t, "Failed: "+want.Error(), res.Out[0]["reply"])
+			assert.NoDirExists(t, filepath.Join(dir, "events"))
+		})
+	}
+}
+
+// readLines returns the lines of the file at path.
+func readLines(t *testing.T, path string) []string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	return strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+}
