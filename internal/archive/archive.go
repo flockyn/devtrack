@@ -1,0 +1,140 @@
+package archive
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/plugin/output"
+	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/internal/store"
+)
+
+// Archiver archives finished years of the log repo.
+type Archiver struct {
+	Config  config.Archive
+	Dir     string // the log repo
+	Repo    *logrepo.Repo
+	Store   *store.Store // the local events
+	Outputs []output.Output
+
+	zip func(dir string, files []string) ([]byte, error) // zipFiles when nil
+}
+
+// Plan is what archiving a year writes and removes.
+type Plan struct {
+	Year   int
+	Zip    string   // slash-separated, relative to the log repo
+	Files  []string // the log repo files the zip holds
+	Remove []string // the log repo files removed once the zip is verified
+	Local  []string // the local day files deleted
+}
+
+// Run pulls the log repo, archives year at now, pushes, and returns what it
+// did.
+func (a *Archiver) Run(ctx context.Context, year int, now time.Time) (Plan, error) {
+	if err := a.Repo.Pull(ctx); err != nil {
+		return Plan{}, err
+	}
+	p, err := a.Plan(ctx, year, now)
+	if err != nil || len(p.Files) == 0 {
+		return p, err
+	}
+	b, err := zipFiles(a.Dir, p.Files)
+	if err != nil {
+		return p, err
+	}
+	zipPath := filepath.Join(a.Dir, filepath.FromSlash(p.Zip))
+	if err := os.MkdirAll(filepath.Dir(zipPath), 0o755); err != nil {
+		return p, fmt.Errorf("archive: %w", err)
+	}
+	if err := os.WriteFile(zipPath, b, 0o644); err != nil {
+		return p, fmt.Errorf("archive: %w", err)
+	}
+	if err := verify(zipPath, a.Dir, p.Files); err != nil {
+		return p, err
+	}
+	if err := a.remove(p.Remove); err != nil {
+		return p, err
+	}
+	return p, a.Repo.Publish(ctx, "chore: archive "+strconv.Itoa(year), append([]string{p.Zip}, a.roots(year)...)...)
+}
+
+// Plan returns what archiving year at now would write and remove, reading
+// the log repo as it is.
+func (a *Archiver) Plan(_ context.Context, year int, _ time.Time) (Plan, error) {
+	name, err := report.RenderFilename(a.Config.Name, time.Date(year, time.July, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		return Plan{}, fmt.Errorf("archive.name: %w", err)
+	}
+	p := Plan{Year: year, Zip: name}
+	for _, root := range a.roots(year) {
+		files, err := a.files(root)
+		if err != nil {
+			return p, err
+		}
+		p.Files = append(p.Files, files...)
+	}
+	if a.Config.RemoveOriginals {
+		p.Remove = p.Files
+	}
+	return p, nil
+}
+
+// roots returns the slash-separated directories of the log repo that hold
+// year: logs by ISO year and events by calendar year, as included.
+func (a *Archiver) roots(year int) []string {
+	var roots []string
+	for _, inc := range a.Config.Include {
+		roots = append(roots, path.Join(inc, strconv.Itoa(year)))
+	}
+	return roots
+}
+
+// files returns the files under root in the log repo, slash-separated and
+// sorted.
+func (a *Archiver) files(root string) ([]string, error) {
+	var files []string
+	err := filepath.WalkDir(filepath.Join(a.Dir, filepath.FromSlash(root)), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		rel, err := filepath.Rel(a.Dir, p)
+		files = append(files, filepath.ToSlash(rel))
+		return err
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("archive: %w", err)
+	}
+	slices.Sort(files)
+	return files, nil
+}
+
+// remove deletes files from the log repo, then the directories they leave
+// empty.
+func (a *Archiver) remove(files []string) error {
+	top := filepath.Clean(a.Dir)
+	for _, f := range files {
+		p := filepath.Join(top, filepath.FromSlash(f))
+		if err := os.Remove(p); err != nil {
+			return fmt.Errorf("archive: %w", err)
+		}
+		dir := filepath.Dir(p)
+		for dir != top && os.Remove(dir) == nil {
+			dir = filepath.Dir(dir)
+		}
+	}
+	return nil
+}
