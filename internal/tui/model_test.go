@@ -1,0 +1,98 @@
+package tui
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/event"
+)
+
+var jakarta = time.FixedZone("WIB", 7*60*60)
+
+// tuesday is the day the tests open on.
+var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
+
+// fake records what the model asks of it and answers from its fields.
+type fake struct {
+	days map[string][]event.Event
+	asked []string // the days asked for, YYYY-MM-DD
+}
+
+func (f *fake) deps() Deps {
+	return Deps{
+		Day: func(_ context.Context, day time.Time) ([]event.Event, error) {
+			d := day.Format(time.DateOnly)
+			f.asked = append(f.asked, d)
+			return f.days[d], nil
+		},
+	}
+}
+
+// newModel returns a model on tuesday over f, its first load done.
+func newModel(t *testing.T, f *fake) Model {
+	t.Helper()
+	m := New(context.Background(), f.deps(), tuesday, lipgloss.NewRenderer(nil))
+	return do(t, m, m.Init())
+}
+
+// do runs cmd and feeds its message back to m, as the program would.
+func do(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	for cmd != nil {
+		var next tea.Model
+		next, cmd = m.Update(cmd())
+		m = next.(Model)
+	}
+	return m
+}
+
+// press sends each key to m and runs what it returns.
+func press(t *testing.T, m Model, keys ...tea.KeyMsg) Model {
+	t.Helper()
+	for _, k := range keys {
+		next, cmd := m.Update(k)
+		m = do(t, next.(Model), cmd)
+	}
+	return m
+}
+
+func key(s string) tea.KeyMsg {
+	switch s {
+	case "left":
+		return tea.KeyMsg{Type: tea.KeyLeft}
+	case "right":
+		return tea.KeyMsg{Type: tea.KeyRight}
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+func at(h, m int) time.Time { return time.Date(2026, 12, 1, h, m, 0, 0, jakarta) }
+
+func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Commit, Time: at(9, 30).UTC(), Repo: "app", Branch: "main", Subject: "Fix login"},
+		{Type: event.Note, Time: at(14, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog", Project: "app"},
+	}}}
+
+	view := newModel(t, f).View()
+
+	require.Contains(t, view, "Tue 2026-12-01")
+	assert.Regexp(t, `(?s)08:00 +work +Review backlog #app\n`+
+		`09:30 +commit +app main: Fix login\n`+
+		`10:00-11:00 +meeting +Planning\n`, view)
+}
+
+func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
+	assert.Contains(t, newModel(t, &fake{}).View(), "No entries on this day.")
+}
