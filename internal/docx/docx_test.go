@@ -1,7 +1,6 @@
 package docx
 
 import (
-	"archive/zip"
 	"bytes"
 	"encoding/xml"
 	"errors"
@@ -23,7 +22,7 @@ func TestConvertGolden(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got, err := Convert(fixtures.Docx(t, name+".input.md"))
 			require.NoError(t, err)
-			fixtures.AssertDocx(t, name+".golden.xml", part(t, got, "word/document.xml"))
+			fixtures.AssertDocx(t, name+".golden.xml", fixtures.DocxPart(t, got, "word/document.xml"))
 		})
 	}
 }
@@ -39,7 +38,7 @@ func TestConvertWritesWellFormedParts(t *testing.T) {
 		"word/styles.xml",
 		"word/numbering.xml",
 	} {
-		dec := xml.NewDecoder(bytes.NewReader(part(t, got, name)))
+		dec := xml.NewDecoder(bytes.NewReader(fixtures.DocxPart(t, got, name)))
 		for {
 			_, err := dec.Token()
 			if errors.Is(err, io.EOF) {
@@ -55,8 +54,8 @@ func TestConvertDefinesEveryStyleItUses(t *testing.T) {
 	for _, name := range goldens {
 		got, err := Convert(fixtures.Docx(t, name+".input.md"))
 		require.NoError(t, err)
-		styles := string(part(t, got, "word/styles.xml"))
-		for _, m := range re.FindAllStringSubmatch(string(part(t, got, "word/document.xml")), -1) {
+		styles := string(fixtures.DocxPart(t, got, "word/styles.xml"))
+		for _, m := range re.FindAllStringSubmatch(string(fixtures.DocxPart(t, got, "word/document.xml")), -1) {
 			assert.Contains(t, styles, `w:styleId="`+m[1]+`"`, name)
 		}
 	}
@@ -65,7 +64,7 @@ func TestConvertDefinesEveryStyleItUses(t *testing.T) {
 func TestConvertLinksAreExternalRelationships(t *testing.T) {
 	got, err := Convert(fixtures.Docx(t, "links.input.md"))
 	require.NoError(t, err)
-	rels := string(part(t, got, "word/_rels/document.xml.rels"))
+	rels := string(fixtures.DocxPart(t, got, "word/_rels/document.xml.rels"))
 	const hyperlink = `Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"`
 	for id, target := range map[string]string{
 		"rId3": "https://git.example.com/acme/payment-service/-/merge_requests/104",
@@ -79,23 +78,10 @@ func TestConvertLinksAreExternalRelationships(t *testing.T) {
 func TestConvertNumbersEachOrderedListFromItsStart(t *testing.T) {
 	got, err := Convert(fixtures.Docx(t, "lists.input.md"))
 	require.NoError(t, err)
-	numbering := string(part(t, got, "word/numbering.xml"))
+	numbering := string(fixtures.DocxPart(t, got, "word/numbering.xml"))
 	assert.Contains(t, numbering, `<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`)
 	assert.Contains(t, numbering, `<w:num w:numId="2"><w:abstractNumId w:val="1"/>`+
 		`<w:lvlOverride w:ilvl="1"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`)
 	assert.Contains(t, numbering, `<w:num w:numId="3"><w:abstractNumId w:val="1"/>`+
 		`<w:lvlOverride w:ilvl="0"><w:startOverride w:val="3"/></w:lvlOverride></w:num>`)
-}
-
-// part returns the named file of the .docx package b.
-func part(t *testing.T, b []byte, name string) []byte {
-	t.Helper()
-	r, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
-	require.NoError(t, err)
-	f, err := r.Open(name)
-	require.NoError(t, err, name)
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(f)
-	require.NoError(t, err)
-	return data
 }

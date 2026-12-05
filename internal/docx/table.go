@@ -13,7 +13,7 @@ const textWidth = 9360
 // table writes a GFM table, its columns sharing the text width evenly and
 // its header row in bold, repeated on each page.
 func (w *writer) table(t *extast.Table) {
-	col := strconv.Itoa(textWidth / max(len(t.Alignments), 1))
+	col := strconv.Itoa(textWidth / len(t.Alignments))
 	w.body.WriteString(`<w:tbl><w:tblPr><w:tblStyle w:val="Table"/><w:tblW w:w="` + strconv.Itoa(textWidth) +
 		`" w:type="dxa"/></w:tblPr><w:tblGrid>`)
 	for range t.Alignments {
@@ -31,7 +31,7 @@ func (w *writer) table(t *extast.Table) {
 			if align := cell.(*extast.TableCell).Alignment; align != extast.AlignNone {
 				w.body.WriteString(`<w:pPr><w:jc w:val="` + align.String() + `"/></w:pPr>`)
 			}
-			w.inlinesAs(cell, format{bold: header})
+			w.inlines(cell, format{bold: header})
 			w.flush()
 			w.body.WriteString("</w:p></w:tc>")
 		}

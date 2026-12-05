@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	_ "embed"
+	"io"
 )
 
 const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
@@ -35,7 +36,7 @@ func pack(w *writer) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if _, err := f.Write([]byte(p.data)); err != nil {
+		if _, err := io.WriteString(f, p.data); err != nil {
 			return nil, err
 		}
 	}

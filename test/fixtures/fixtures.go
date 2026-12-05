@@ -44,8 +44,11 @@
 package fixtures
 
 import (
+	"archive/zip"
+	"bytes"
 	"embed"
 	"flag"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -180,6 +183,20 @@ func AssertDocx(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Docx(t, path)), string(got))
+}
+
+// DocxPart returns the file name, such as "word/document.xml", from the .docx
+// package b.
+func DocxPart(t *testing.T, b []byte, name string) []byte {
+	t.Helper()
+	r, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	require.NoError(t, err)
+	f, err := r.Open(name)
+	require.NoError(t, err, name)
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	require.NoError(t, err)
+	return data
 }
 
 // GitLab returns the GitLab API response at path, relative to gitlab/, such

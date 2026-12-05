@@ -1,14 +1,14 @@
 package cli
 
 import (
-	"archive/zip"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 func TestConvertDocxWritesNextToInput(t *testing.T) {
@@ -44,13 +44,7 @@ func TestConvertDocxMissingInput(t *testing.T) {
 // documentXML returns word/document.xml from the .docx file at path.
 func documentXML(t *testing.T, path string) string {
 	t.Helper()
-	r, err := zip.OpenReader(path)
+	b, err := os.ReadFile(path)
 	require.NoError(t, err)
-	defer func() { _ = r.Close() }()
-	f, err := r.Open("word/document.xml")
-	require.NoError(t, err)
-	defer func() { _ = f.Close() }()
-	b, err := io.ReadAll(f)
-	require.NoError(t, err)
-	return string(b)
+	return string(fixtures.DocxPart(t, b, "word/document.xml"))
 }

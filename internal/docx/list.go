@@ -18,8 +18,8 @@ type ordered struct {
 func (w *writer) list(l *ast.List, level int) {
 	numID := 1
 	if l.IsOrdered() {
+		numID = firstOrderedNumID + len(w.nums)
 		w.nums = append(w.nums, ordered{level, l.Start})
-		numID = len(w.nums) + 1
 	}
 	pPr := fmt.Sprintf(`<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, level, numID)
 	for item := l.FirstChild(); item != nil; item = item.NextSibling() {
@@ -58,7 +58,7 @@ func (w *writer) numberingXML() string {
 	b.WriteString(`<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>` + "\n")
 	for i, o := range w.nums {
 		fmt.Fprintf(&b, `<w:num w:numId="%d"><w:abstractNumId w:val="1"/>`+
-			`<w:lvlOverride w:ilvl="%d"><w:startOverride w:val="%d"/></w:lvlOverride></w:num>`+"\n", i+2, o.level, o.start)
+			`<w:lvlOverride w:ilvl="%d"><w:startOverride w:val="%d"/></w:lvlOverride></w:num>`+"\n", firstOrderedNumID+i, o.level, o.start)
 	}
 	b.WriteString("</w:numbering>\n")
 	return b.String()

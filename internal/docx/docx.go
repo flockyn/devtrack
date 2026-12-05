@@ -6,11 +6,9 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-var parser = goldmark.New(goldmark.WithExtensions(extension.Table)).Parser()
-
 // Convert returns the .docx package for the Markdown document md.
 func Convert(md []byte) ([]byte, error) {
-	root := parser.Parse(text.NewReader(md))
+	root := goldmark.New(goldmark.WithExtensions(extension.Table)).Parser().Parse(text.NewReader(md))
 	w := &writer{src: md}
 	w.document(root)
 	return pack(w)

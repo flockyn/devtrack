@@ -26,18 +26,20 @@ type writer struct {
 	body strings.Builder
 	text strings.Builder // text of the run being collected
 	cur  format          // format of that run
-	urls []string        // hyperlink targets, as relationships rId3 on
-	nums []ordered       // ordered lists, as numbering instances 2 on
+	urls []string        // hyperlink targets, as relationships firstLinkRID on
+	nums []ordered       // ordered lists, as numbering instances firstOrderedNumID on
 }
+
+// The first relationship id free for hyperlinks, after styles and numbering,
+// and the first numbering instance free for ordered lists, after bullets.
+const (
+	firstLinkRID      = 3
+	firstOrderedNumID = 2
+)
 
 // format is the character formatting of a run.
 type format struct {
 	bold, italic, code, link bool
-}
-
-func (f format) linked() format {
-	f.link = true
-	return f
 }
 
 func (w *writer) document(root ast.Node) {
@@ -75,34 +77,31 @@ func (w *writer) lines(n ast.Node, pPr string) {
 	lines := n.Lines()
 	for i := range lines.Len() {
 		seg := lines.At(i)
-		line := seg.Value(w.src)
-		w.body.WriteString("<w:p>")
-		if pPr != "" {
-			w.body.WriteString("<w:pPr>" + pPr + "</w:pPr>")
-		}
-		w.write(bytes.TrimRight(line, "\r\n"), format{})
-		w.flush()
-		w.body.WriteString("</w:p>\n")
+		w.para(pPr, func() { w.write(bytes.TrimRight(seg.Value(w.src), "\r\n"), format{}) })
+		w.body.WriteByte('\n')
 	}
 }
 
 // paragraph writes the inlines of n as one paragraph with the paragraph
-// properties pPr, given as the element's inner XML.
+// properties pPr.
 func (w *writer) paragraph(n ast.Node, pPr string) {
+	w.para(pPr, func() { w.inlines(n, format{}) })
+	w.body.WriteByte('\n')
+}
+
+// para writes a paragraph with the paragraph properties pPr, given as the
+// element's inner XML, around the runs that content writes.
+func (w *writer) para(pPr string, content func()) {
 	w.body.WriteString("<w:p>")
 	if pPr != "" {
 		w.body.WriteString("<w:pPr>" + pPr + "</w:pPr>")
 	}
-	w.inlines(n)
+	content()
 	w.flush()
-	w.body.WriteString("</w:p>\n")
+	w.body.WriteString("</w:p>")
 }
 
-func (w *writer) inlines(parent ast.Node) {
-	w.inlinesAs(parent, format{})
-}
-
-func (w *writer) inlinesAs(parent ast.Node, f format) {
+func (w *writer) inlines(parent ast.Node, f format) {
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
 		w.inline(n, f)
 	}
@@ -115,28 +114,28 @@ func (w *writer) inline(n ast.Node, f format) {
 	case *ast.Text:
 		w.plain(n, f)
 	case *ast.Emphasis:
-		inner := f
 		if n.Level == 2 {
-			inner.bold = true
+			f.bold = true
 		} else {
-			inner.italic = true
+			f.italic = true
 		}
-		w.inlinesAs(n, inner)
+		w.inlines(n, f)
 	case *ast.Link:
-		w.hyperlink(string(n.Destination), func() { w.inlinesAs(n, f.linked()) })
+		f.link = true
+		w.hyperlink(string(n.Destination), func() { w.inlines(n, f) })
 	case *ast.AutoLink:
-		w.hyperlink(string(n.URL(w.src)), func() { w.write(n.Label(w.src), f.linked()) })
+		f.link = true
+		w.hyperlink(string(n.URL(w.src)), func() { w.write(n.Label(w.src), f) })
 	case *ast.CodeSpan:
-		inner := f
-		inner.code = true
-		w.inlinesAs(n, inner)
+		f.code = true
+		w.inlines(n, f)
 	case *ast.RawHTML:
 		for i := range n.Segments.Len() {
 			seg := n.Segments.At(i)
 			w.write(seg.Value(w.src), f)
 		}
 	default:
-		w.inlinesAs(n, f)
+		w.inlines(n, f)
 	}
 }
 
@@ -156,8 +155,8 @@ func (w *writer) plain(t *ast.Text, f format) {
 // hyperlink wraps the runs that content writes in a hyperlink to url.
 func (w *writer) hyperlink(url string, content func()) {
 	w.flush()
+	w.body.WriteString(`<w:hyperlink r:id="rId` + strconv.Itoa(firstLinkRID+len(w.urls)) + `">`)
 	w.urls = append(w.urls, url)
-	w.body.WriteString(`<w:hyperlink r:id="rId` + strconv.Itoa(len(w.urls)+2) + `">`)
 	content()
 	w.flush()
 	w.body.WriteString("</w:hyperlink>")
@@ -220,7 +219,7 @@ func (w *writer) relsXML() string {
 <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
 `)
 	for i, url := range w.urls {
-		b.WriteString(`<Relationship Id="rId` + strconv.Itoa(i+3) +
+		b.WriteString(`<Relationship Id="rId` + strconv.Itoa(firstLinkRID+i) +
 			`" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="`)
 		escape(&b, url)
 		b.WriteString(`" TargetMode="External"/>` + "\n")
