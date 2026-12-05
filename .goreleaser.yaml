@@ -42,3 +42,60 @@ snapshot:
 release:
   prerelease: auto
   make_latest: '{{ envOrDefault "MAKE_LATEST" "true" }}'
+
+# deb and rpm packages put the binary in /usr/bin, a stable path for the hooks; devtrack update leaves it to apt or dnf.
+# Nothing runs on install: devtrack install sets up the hooks and the schedule.
+nfpms:
+  - package_name: devtrack
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: Flockyn
+    maintainer: Flockyn
+    homepage: https://github.com/flockyn/devtrack
+    description: Turns your Git activity into a written work log.
+    license: MIT
+    section: devel
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/bin
+    contents:
+      - src: LICENSE
+        dst: /usr/share/doc/devtrack/LICENSE
+        file_info:
+          mode: 0644
+      - src: README.md
+        dst: /usr/share/doc/devtrack/README.md
+        file_info:
+          mode: 0644
+
+# The tap and the bucket are published only with TAP_GITHUB_TOKEN set, and never for a prerelease.
+homebrew_casks:
+  - name: devtrack
+    repository:
+      owner: flockyn
+      name: homebrew-tap
+      token: '{{ envOrDefault "TAP_GITHUB_TOKEN" "" }}'
+    directory: Casks
+    homepage: https://github.com/flockyn/devtrack
+    description: Turns your Git activity into a written work log.
+    skip_upload: '{{ if index .Env "TAP_GITHUB_TOKEN" }}auto{{ else }}true{{ end }}'
+    commit_msg_template: "Update devtrack to {{ .Tag }}"
+    # The binary is not notarized, so macOS would refuse to run it with the quarantine attribute set.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/devtrack"]
+          end
+
+scoops:
+  - name: devtrack
+    repository:
+      owner: flockyn
+      name: scoop-bucket
+      token: '{{ envOrDefault "TAP_GITHUB_TOKEN" "" }}'
+    homepage: https://github.com/flockyn/devtrack
+    description: Turns your Git activity into a written work log.
+    license: MIT
+    skip_upload: '{{ if index .Env "TAP_GITHUB_TOKEN" }}auto{{ else }}true{{ end }}'
+    commit_msg_template: "Update devtrack to {{ .Tag }}"
