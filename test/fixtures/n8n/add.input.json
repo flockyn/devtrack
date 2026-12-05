@@ -4,5 +4,6 @@
   {"text": "! Waiting for DB access from infra", "date": 1796116542},
   {"text": "> Deploy the payment service #payments", "date": 1796116542},
   {"text": "Review <script> & \"quotes\" for #42", "date": 1796116542},
-  {"text": "Late fix after midnight", "date": 1796149800}
+  {"text": "Late fix after midnight", "date": 1796149800},
+  {"text": "@ Release review 15:00-16:00 #app", "date": 1796349600}
 ]

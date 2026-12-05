@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,7 +58,8 @@ func TestAddWritesRemoteEvents(t *testing.T) {
 
 	day1 := readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl"))
 	day2 := readLines(t, filepath.Join(dir, "events", "2026", "12", "02.remote.jsonl"))
-	got := append(day1, day2...)
+	day4 := readLines(t, filepath.Join(dir, "events", "2026", "12", "04.remote.jsonl"))
+	got := slices.Concat(day1, day2, day4)
 	assert.Equal(t, want, got, "the same lines devtrack add writes")
 	assert.Len(t, day2, 1, "a note after midnight in the user's zone goes to the next day")
 	for _, line := range got {
