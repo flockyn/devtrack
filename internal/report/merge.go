@@ -40,9 +40,6 @@ func Validate(answer, old, plain []byte) []string {
 // answer: each must be kept, under its parent when answer has that parent, and
 // not indented without one.
 func placement(answer, old, plain []byte) []string {
-	if old == nil {
-		return nil
-	}
 	var problems []string
 	got, all := lines(answer)[1:], lines(old)[1:]
 	gotPar, par := parents(got), parents(all)
@@ -51,11 +48,12 @@ func placement(answer, old, plain []byte) []string {
 		if !isHandWritten(line, data, urls) {
 			continue
 		}
-		k := slices.IndexFunc(got, func(g string) bool { return normalize(g) == normalize(line) })
+		n := normalize(line)
+		k := slices.IndexFunc(got, func(g string) bool { return normalize(g) == n })
 		switch p := par[i]; {
 		case k < 0:
 			problems = append(problems, fmt.Sprintf("hand-written line missing: %q", line))
-		case p >= 0 && find(got, 0, len(got), all[p]) >= 0 && (gotPar[k] < 0 || find(got, gotPar[k], gotPar[k]+1, all[p]) < 0):
+		case p >= 0 && find(got, all[p]) >= 0 && (gotPar[k] < 0 || !same(got[gotPar[k]], all[p])):
 			problems = append(problems, fmt.Sprintf("hand-written line not under %q: %q", all[p], line))
 		case gotPar[k] < 0 && indent(got[k]) > 0:
 			problems = append(problems, fmt.Sprintf("hand-written line indented without a parent bullet: %q", line))
@@ -75,26 +73,10 @@ func isHandWritten(line string, data, urls map[string]bool) bool {
 // did not come from the data: not blank, not a line of the plain section and
 // not holding one of its URLs.
 func handWritten(old, plain []byte) []string {
-	var out []string
-	for _, line := range withoutData(old, plain) {
-		if normalize(line) != "" {
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
-// withoutData returns the lines of the old section below its heading, blank
-// ones included, that are not a line of the plain section and hold none of
-// its URLs.
-func withoutData(old, plain []byte) []string {
-	if old == nil {
-		return nil
-	}
 	data, urls := lineSet(plain), urlSet(plain)
 	var out []string
 	for _, line := range lines(old)[1:] {
-		if normalize(line) == "" || isHandWritten(line, data, urls) {
+		if isHandWritten(line, data, urls) {
 			out = append(out, line)
 		}
 	}
@@ -149,10 +131,14 @@ func lineSet(b []byte) map[string]bool {
 // line to another level does not change it.
 func normalize(line string) string {
 	fields := strings.Fields(line)
-	if len(fields) > 0 && (fields[0] == "-" || fields[0] == "*" || fields[0] == "+") {
+	if len(fields) > 0 && isMarker(fields[0]) {
 		fields = fields[1:]
 	}
 	return strings.Join(fields, " ")
+}
+
+func isMarker(field string) bool {
+	return field == "-" || field == "*" || field == "+"
 }
 
 func firstLine(b []byte) string {
@@ -169,9 +155,7 @@ func Fallback(old, plain []byte) []byte {
 		return plain
 	}
 	top, body := nest(old, plain)
-	out := append([]string{firstLine(plain), ""}, top...)
-	out = append(out, "")
-	out = append(out, body...)
+	out := slices.Concat([]string{firstLine(plain), ""}, top, []string{""}, body)
 	return []byte(strings.Join(squeeze(out), "\n") + "\n")
 }
 
@@ -189,16 +173,17 @@ func nest(old, plain []byte) (top, body []string) {
 		}
 		q := -1
 		if par[i] >= 0 {
-			q = find(body, 0, len(body), all[par[i]])
+			q = find(body, all[par[i]])
 		}
 		if q < 0 {
 			top = append(top, line)
 			continue
 		}
-		at := subtreeEnd(body, q)
+		end := subtreeEnd(body, q)
+		at := end
 		for j := i - 1; j > par[i]; j-- {
-			if s := find(body, q+1, subtreeEnd(body, q), all[j]); par[j] == par[i] && s >= 0 {
-				at = subtreeEnd(body, s)
+			if s := find(body[q+1:end], all[j]); par[j] == par[i] && s >= 0 {
+				at = subtreeEnd(body, q+1+s)
 				break
 			}
 		}
@@ -227,16 +212,17 @@ func indent(line string) int {
 	return len(line) - len(strings.TrimLeft(line, " \t"))
 }
 
-// find returns the index of the first of all[from:to] that is the same line
-// as line, the same text or a link to the same URL, or -1.
-func find(all []string, from, to int, line string) int {
-	n, urls := normalize(line), urlSet([]byte(line))
-	for i := from; i < to && n != ""; i++ {
-		if normalize(all[i]) == n || hasAny(all[i], urls) {
-			return i
-		}
-	}
-	return -1
+// find returns the index of the first of all that is the same line as line,
+// or -1.
+func find(all []string, line string) int {
+	return slices.IndexFunc(all, func(a string) bool { return same(a, line) })
+}
+
+// same reports whether a and b are the same line: the same text or a link to
+// the same URL.
+func same(a, b string) bool {
+	n := normalize(b)
+	return n != "" && (normalize(a) == n || hasAny(a, urlSet([]byte(b))))
 }
 
 // subtreeEnd returns the index after the i-th line and the lines below it
@@ -344,15 +330,12 @@ func generatedLines(section, old, plain []byte) []byte {
 // the data no longer has, and with each indented hand-written line whose parent
 // is gone moved to the top as a top-level bullet, with the lines below it.
 func settle(old, plain, generated []byte) []byte {
-	if old == nil {
-		return nil
-	}
 	all := lines(old)
 	body := all[1:]
 	par := parents(body)
 	gen, data, urls := lineSet(generated), lineSet(plain), urlSet(plain)
 	hand := func(i int) bool { return isHandWritten(body[i], data, urls) }
-	stale := func(i int) bool { return i >= 0 && hand(i) && gen[normalize(body[i])] }
+	stale := func(i int) bool { return hand(i) && gen[normalize(body[i])] }
 	cut := make([]int, len(body))
 	var moved, rest []string
 	for i, line := range body {
@@ -364,8 +347,8 @@ func settle(old, plain, generated []byte) []byte {
 			cut[i] = cut[p]
 		case indent(line) > 0 && (p < 0 || stale(p)):
 			cut[i] = indent(line)
-			if f := strings.Fields(line); f[0] != "-" && f[0] != "*" && f[0] != "+" {
-				line = strings.Repeat(" ", cut[i]) + "- " + line[cut[i]:]
+			if !isMarker(strings.Fields(line)[0]) {
+				line = line[:cut[i]] + "- " + line[cut[i]:]
 			}
 		}
 		if cut[i] > 0 {
