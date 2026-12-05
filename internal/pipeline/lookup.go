@@ -159,6 +159,7 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 			return "", err
 		}
 		if err = l.Reach(ctx, t.URL); err == nil {
+			l.Logf("%s is reachable, looking up changes", t.Name)
 			return "", nil
 		}
 	}
