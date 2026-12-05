@@ -1,6 +1,9 @@
 package pipeline_test
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/plugin/host/github"
 	"github.com/flockyn/devtrack/internal/plugin/host/gitlab"
+	"github.com/flockyn/devtrack/internal/report"
 )
 
 func TestNewLookupBuildsTheConfiguredHosts(t *testing.T) {
@@ -47,4 +51,48 @@ func TestNewLookupRejectsAnUnbuildableHost(t *testing.T) {
 	_, err := pipeline.NewLookup(&cfg, time.Now())
 
 	assert.ErrorContains(t, err, "gitlab token")
+}
+
+func TestNewMergerWithoutAnLLM(t *testing.T) {
+	cfg := config.Default()
+
+	m, err := pipeline.NewMerger(&cfg)
+
+	require.NoError(t, err)
+	assert.Nil(t, m.LLM)
+	assert.Equal(t, report.FormatWeeklyDays, m.Format.Name)
+	def, err := report.LoadPrompt(report.DefaultPrompt)
+	require.NoError(t, err)
+	assert.Equal(t, def, m.Prompt)
+}
+
+func TestNewMergerBuildsTheConfiguredLLM(t *testing.T) {
+	prompt := filepath.Join(t.TempDir(), "prompt.md")
+	require.NoError(t, os.WriteFile(prompt, []byte("Merge it.\n"), 0o600))
+	cfg := config.Default()
+	cfg.Report.Format = report.FormatDaily
+	cfg.Report.Prompt = prompt
+	cfg.LLM = config.Section{"provider": "anthropic", "api_key": "secret", "language": "Indonesian"}
+
+	m, err := pipeline.NewMerger(&cfg)
+
+	require.NoError(t, err)
+	assert.Equal(t, "*anthropic.LLM", fmt.Sprintf("%T", m.LLM), "registered without the test importing it")
+	assert.Equal(t, "Indonesian", m.Language)
+	assert.Equal(t, "Merge it.\n", m.Prompt)
+	assert.Equal(t, report.FormatDaily, m.Format.Name)
+}
+
+func TestNewMergerLoadsACustomFormat(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "mine")
+	require.NoError(t, os.MkdirAll(dir, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, report.FileTemplate), []byte("# Log\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, report.DayTemplate), []byte("## {{.Heading}}\n"), 0o600))
+	cfg := config.Default()
+	cfg.Report.Format = dir
+
+	m, err := pipeline.NewMerger(&cfg)
+
+	require.NoError(t, err)
+	assert.Equal(t, "mine", m.Format.Name)
 }
