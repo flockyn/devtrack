@@ -149,46 +149,27 @@ func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.T
 	}
 	var old []time.Time
 	for _, day := range days {
-		if day.Year() > year || day.AddDate(0, 0, a.Config.LocalRetention+1).After(now) {
-			continue
-		}
-		ok, err := a.held(ctx, day)
-		if err == nil && !ok {
-			var pushed []time.Time
-			pushed, err = a.Repo.Pushed([]time.Time{day})
-			ok = len(pushed) == 1
-		}
-		if err != nil {
-			return nil, err
-		}
-		if ok {
+		if day.Year() <= year && !day.AddDate(0, 0, a.Config.LocalRetention+1).After(now) {
 			old = append(old, day)
 		}
 	}
-	return old, nil
-}
-
-// held reports whether the log repo's file of day has every local event of
-// it, by id.
-func (a *Archiver) held(ctx context.Context, day time.Time) (bool, error) {
-	local, err := a.Store.Raw(ctx, day)
+	pushed, err := a.Repo.Pushed(old)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	repo, err := a.Store.Under(a.Dir).Raw(ctx, day)
-	if err != nil || len(repo) == 0 {
-		return false, err
-	}
-	ids := make(map[string]bool, len(repo))
-	for _, e := range repo {
-		ids[e.ID] = true
-	}
-	for _, e := range local {
-		if !ids[e.ID] {
-			return false, nil
+	var gone []time.Time
+	for _, day := range old {
+		ok := slices.Contains(pushed, day)
+		if !ok {
+			if ok, err = a.Repo.Holds(ctx, day); err != nil {
+				return nil, err
+			}
+		}
+		if ok {
+			gone = append(gone, day)
 		}
 	}
-	return true, nil
+	return gone, nil
 }
 
 // zipName returns the archive.name of year.

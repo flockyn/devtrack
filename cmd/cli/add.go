@@ -18,6 +18,7 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
@@ -245,10 +246,10 @@ type notes struct {
 // append stores evs, refusing them all when one is for a day of a year the
 // log repo has archived.
 func (n *notes) append(ctx context.Context, evs ...event.Event) error {
+	if n.archive == nil {
+		return n.store.Append(ctx, evs...)
+	}
 	for _, e := range evs {
-		if n.archive == nil {
-			break
-		}
 		year := e.FileTime().In(n.loc).Year()
 		if zip, ok := n.archive.Zip(year); ok {
 			return fmt.Errorf("%d is archived in %s; notes for it can no longer change", year, zip)
@@ -288,11 +289,10 @@ func openNotes(cmd *cobra.Command) (*notes, error) {
 	}
 	n.store = store.New(paths, loc)
 	if cfg.LogRepo.Path != "" {
-		dir, err := logrepo.Dir(cfg.LogRepo)
-		if err != nil {
+		repo := logrepo.New(cfg.LogRepo, n.store, paths.State)
+		if n.archive, err = pipeline.NewArchiver(&cfg, repo, n.store); err != nil {
 			return nil, err
 		}
-		n.archive = &archive.Archiver{Config: cfg.Archive, Dir: dir}
 	}
 	return n, nil
 }
