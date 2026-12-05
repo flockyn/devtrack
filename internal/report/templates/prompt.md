@@ -8,8 +8,11 @@ merged section only: no code fence and nothing before or after it.
 Rules:
 
 - Start with the heading line of the data, unchanged.
-- Keep every hand-written line of the current section, word for word. You may
-  move a hand-written line under another bullet, never reword or drop it.
+- Keep every hand-written line of the current section, word for word. Never
+  reword or drop it. You may move a top-level hand-written line under another
+  bullet. Keep a hand-written sub-bullet under its parent bullet, after the same
+  sibling, even when you give that parent a title. Never indent a line that has
+  no bullet above it.
 - Follow the layout of the data: work entries as top-level bullets in their own
   wording with their time range, then one "Meetings" bullet, then one bullet per
   task with its links as sub-bullets, then blockers and next steps.
