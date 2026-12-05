@@ -3,19 +3,14 @@ package cli
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io/fs"
-	"os"
-	"path/filepath"
+	"io"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
-	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/pipeline"
-	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/tui"
 )
 
@@ -78,8 +73,8 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 	return w.notes.store.Append(ctx, e.Note(day.Truncate(time.Second)))
 }
 
-// preview returns the day's report section merged without the LLM and
-// without looking up changes, so that it is quick and works offline.
+// preview returns the day's report section as "report preview" merges it,
+// but without the LLM and the change lookup, so it is quick and works offline.
 func (w *tuiWiring) preview(ctx context.Context, day time.Time) (string, error) {
 	_, cfg, err := loadConfig(w.cmd)
 	if err != nil {
@@ -87,28 +82,15 @@ func (w *tuiWiring) preview(ctx context.Context, day time.Time) (string, error) 
 	}
 	plain := *cfg
 	plain.LLM = nil
-	m, err := pipeline.NewMerger(&plain)
+	rep, err := pipeline.NewReporter(&plain)
 	if err != nil {
 		return "", err
 	}
-	dir, err := logrepo.Dir(cfg.LogRepo)
-	if err != nil {
+	d := &pipeline.Daily{Day: day, Store: w.notes.store, Lookup: pipeline.Lookup{Skip: true}, Reporter: rep, Log: io.Discard}
+	if err := d.Run(ctx); err != nil {
 		return "", err
 	}
-	name, err := report.RenderFilename(cfg.Report.Filename, day)
-	if err != nil {
-		return "", err
-	}
-	doc, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
-	}
-	evs, err := w.notes.store.Day(ctx, day)
-	if err != nil {
-		return "", err
-	}
-	merged, err := m.Merge(ctx, report.Current{Doc: doc}, pipeline.BuildDay(day, evs, nil))
-	return string(merged.Section), err
+	return string(d.Summary.Section), nil
 }
 
 // command runs the devtrack command args, with the --config given, and
