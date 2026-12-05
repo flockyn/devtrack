@@ -16,12 +16,15 @@ const (
 	lockBytesHigh = 0
 )
 
-// tryLock takes an exclusive LockFileEx lock without blocking. It reports false
-// when another handle holds the lock.
-func tryLock(f *os.File) (bool, error) {
+// tryLock takes an exclusive, or shared, LockFileEx lock without blocking. It
+// reports false when another handle holds a conflicting lock.
+func tryLock(f *os.File, shared bool) (bool, error) {
+	flags := uint32(windows.LOCKFILE_EXCLUSIVE_LOCK | windows.LOCKFILE_FAIL_IMMEDIATELY)
+	if shared {
+		flags = windows.LOCKFILE_FAIL_IMMEDIATELY
+	}
 	err := windows.LockFileEx(
-		windows.Handle(f.Fd()),
-		windows.LOCKFILE_EXCLUSIVE_LOCK|windows.LOCKFILE_FAIL_IMMEDIATELY,
+		windows.Handle(f.Fd()), flags,
 		0, lockBytesLow, lockBytesHigh, new(windows.Overlapped),
 	)
 	switch {

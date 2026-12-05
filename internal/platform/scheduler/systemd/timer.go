@@ -44,7 +44,12 @@ func (t Timer) Install(ctx context.Context, s scheduler.Schedule) error {
 }
 
 func (t Timer) systemctl(ctx context.Context, args ...string) error {
-	_, err := t.Run.Run(ctx, scheduler.Command{Name: "systemctl", Args: append([]string{"--user"}, args...)})
+	return runSystemctl(ctx, t.Run, args...)
+}
+
+// runSystemctl runs systemctl --user with args.
+func runSystemctl(ctx context.Context, run scheduler.Runner, args ...string) error {
+	_, err := run.Run(ctx, scheduler.Command{Name: "systemctl", Args: append([]string{"--user"}, args...)})
 	return err
 }
 

@@ -46,7 +46,7 @@ func acquire(ctx context.Context, f *os.File) error {
 	ticker := time.NewTicker(lockPollInterval)
 	defer ticker.Stop()
 	for {
-		ok, err := tryLock(f)
+		ok, err := tryLock(f, false)
 		if err != nil || ok {
 			return err
 		}
@@ -74,11 +74,21 @@ var ErrLocked = errors.New("locked by another process")
 
 // TryLock is Lock without waiting: it returns ErrLocked when the lock is held.
 func TryLock(path string) (*FileLock, error) {
+	return tryLockPath(path, false)
+}
+
+// TryLockShared is TryLock for a shared lock: other shared holders may hold it
+// too, and it returns ErrLocked only while an exclusive lock is held.
+func TryLockShared(path string) (*FileLock, error) {
+	return tryLockPath(path, true)
+}
+
+func tryLockPath(path string, shared bool) (*FileLock, error) {
 	f, err := openForLock(path)
 	if err != nil {
 		return nil, err
 	}
-	ok, err := tryLock(f)
+	ok, err := tryLock(f, shared)
 	if err == nil && !ok {
 		err = ErrLocked
 	}

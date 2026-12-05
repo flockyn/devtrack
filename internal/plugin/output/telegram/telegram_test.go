@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +13,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/bot"
+	"github.com/flockyn/devtrack/internal/botapi"
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/test/fixtures"
@@ -22,6 +27,7 @@ const token = "123456:test-token"
 // newFake returns a fake Bot API and an output that talks to it.
 func newFake(t *testing.T) (*fixtures.Telegram, *Telegram) {
 	t.Helper()
+	t.Setenv("DEVTRACK_HOME", t.TempDir())
 	f := fixtures.NewTelegram(t, token)
 	tg, err := New(config.Section{"type": "telegram", "token": token, "chat_id": int64(42), "base_url": f.URL + "/"})
 	require.NoError(t, err)
@@ -36,7 +42,7 @@ func TestBuildMakesATelegramOutput(t *testing.T) {
 	require.NoError(t, err)
 	tg, ok := got.(*Telegram)
 	require.True(t, ok)
-	assert.Equal(t, "https://api.telegram.org/bot"+token, tg.api)
+	assert.NotNil(t, tg.api)
 	assert.Equal(t, int64(42), tg.chatID)
 }
 
@@ -158,7 +164,7 @@ func TestAlertGivesUpOnASilentAPIAfterTheRequestTimeout(t *testing.T) {
 	t.Cleanup(func() { close(done) })
 	tg, err := New(config.Section{"type": "telegram", "token": token, "chat_id": int64(42), "base_url": srv.URL})
 	require.NoError(t, err)
-	tg.timeout = 50 * time.Millisecond
+	tg.api.Timeout = 50 * time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	start := time.Now()
@@ -167,4 +173,45 @@ func TestAlertGivesUpOnASilentAPIAfterTheRequestTimeout(t *testing.T) {
 
 	require.Error(t, err)
 	assert.Less(t, time.Since(start), time.Second)
+}
+
+// state returns the state dir of the running test.
+func state(t *testing.T) string {
+	t.Helper()
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(paths.State, 0o700))
+	return paths.State
+}
+
+func TestKeepWaitingLeavesTheUpdatesToARunningBot(t *testing.T) {
+	f, tg := newFake(t)
+	l, err := platform.TryLock(filepath.Join(state(t), bot.RunningFileName))
+	require.NoError(t, err)
+	defer func() { _ = l.Close() }()
+	f.PressOnAsk("skip")
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+
+	_, err = tg.KeepWaiting(ctx, "gitlab")
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Empty(t, f.Answered())
+}
+
+func TestKeepWaitingTakesTheAnswerFromARunningBot(t *testing.T) {
+	f, tg := newFake(t)
+	b := &bot.Bot{API: botapi.New(token, f.URL), ChatID: 42, State: state(t)}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- b.Run(ctx) }()
+	defer func() { stop(); assert.NoError(t, <-done) }()
+	require.Eventually(t, func() bool { return bot.Running(b.State) }, 5*time.Second, 5*time.Millisecond)
+	f.PressOnAsk("skip")
+
+	keep, err := tg.KeepWaiting(t.Context(), "gitlab")
+
+	require.NoError(t, err)
+	assert.False(t, keep)
+	assert.Equal(t, []string{"cb2"}, f.Answered())
 }

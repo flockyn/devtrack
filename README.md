@@ -121,6 +121,10 @@ devtrack rm <id>
 Kinds are `work` (default), `meeting`, `blocker` and `next`. `--project` ties an entry to a repository; meetings
 without one are grouped under their own heading. Running `devtrack` with no arguments opens a terminal UI for the day.
 
+With a Telegram output, `devtrack install` also runs `devtrack bot` as a service. In your chat it answers `/today`,
+`/week`, `/status` and `/add <text>`, which takes the same text as `devtrack add`, such as
+`/add @ Sprint planning 10:00-11:00`.
+
 ## Configuration
 
 DevTrack reads one TOML file: `~/.config/devtrack/config` on Linux and macOS, `%APPDATA%\devtrack\config` on Windows.

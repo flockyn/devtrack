@@ -27,7 +27,7 @@ type TelegramButton struct {
 
 // Telegram is a fake Telegram Bot API for one bot token. It records sent
 // messages and answered callback queries, and serves queued button presses
-// to getUpdates, holding a long poll until one is queued.
+// and user messages to getUpdates, holding a long poll until one is queued.
 type Telegram struct {
 	URL string // the base URL, without the /bot<token> part
 
@@ -43,17 +43,21 @@ type Telegram struct {
 }
 
 type telegramUpdate struct {
-	ID            int `json:"update_id"`
-	CallbackQuery struct {
-		ID      string `json:"id"`
-		Data    string `json:"data"`
-		Message struct {
-			ID   int `json:"message_id"`
-			Chat struct {
-				ID int64 `json:"id"`
-			} `json:"chat"`
-		} `json:"message"`
-	} `json:"callback_query"`
+	ID            int              `json:"update_id"`
+	Message       *telegramMessage `json:"message,omitempty"`
+	CallbackQuery *struct {
+		ID      string          `json:"id"`
+		Data    string          `json:"data"`
+		Message telegramMessage `json:"message"`
+	} `json:"callback_query,omitempty"`
+}
+
+type telegramMessage struct {
+	ID   int    `json:"message_id"`
+	Text string `json:"text,omitempty"`
+	Chat struct {
+		ID int64 `json:"id"`
+	} `json:"chat"`
 }
 
 // NewTelegram starts a fake Bot API that accepts token, closed when t ends.
@@ -106,15 +110,32 @@ func (f *Telegram) Fail(description string) {
 	f.failure = description
 }
 
-// queuePress queues a callback query for m and wakes waiting long polls.
-// The caller holds f.mu.
+// Say queues a message with text from the user in chat, such as a command.
+func (f *Telegram) Say(chat int64, text string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.nextID++
+	m := &telegramMessage{ID: f.nextID, Text: text}
+	m.Chat.ID = chat
+	f.queue(telegramUpdate{ID: 1000 + f.nextID, Message: m})
+}
+
+// queuePress queues a callback query for m. The caller holds f.mu.
 func (f *Telegram) queuePress(m TelegramMessage, data string) {
 	f.nextID++
 	u := telegramUpdate{ID: 1000 + f.nextID}
-	u.CallbackQuery.ID = fmt.Sprintf("cb%d", f.nextID)
-	u.CallbackQuery.Data = data
+	u.CallbackQuery = &struct {
+		ID      string          `json:"id"`
+		Data    string          `json:"data"`
+		Message telegramMessage `json:"message"`
+	}{ID: fmt.Sprintf("cb%d", f.nextID), Data: data}
 	u.CallbackQuery.Message.ID = m.ID
 	u.CallbackQuery.Message.Chat.ID = m.ChatID
+	f.queue(u)
+}
+
+// queue adds u and wakes waiting long polls. The caller holds f.mu.
+func (f *Telegram) queue(u telegramUpdate) {
 	f.updates = append(f.updates, u)
 	close(f.wake)
 	f.wake = make(chan struct{})

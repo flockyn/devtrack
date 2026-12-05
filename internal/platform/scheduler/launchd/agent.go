@@ -48,7 +48,20 @@ func (a Agent) Install(ctx context.Context, s scheduler.Schedule) error {
 
 // unload boots the agent out of the user's domain; it is fine if it is not loaded.
 func (a Agent) unload(ctx context.Context) error {
-	err := a.launchctl(ctx, "bootout", a.domain()+"/"+label)
+	return unload(ctx, a.Run, domain(a.UID)+"/"+label)
+}
+
+func (a Agent) launchctl(ctx context.Context, args ...string) error {
+	return runLaunchctl(ctx, a.Run, args...)
+}
+
+// domain is the user's GUI launchd domain, such as gui/501.
+func (a Agent) domain() string { return domain(a.UID) }
+
+// unload boots the agent target, such as gui/501/<label>, out of its domain;
+// it is fine if it is not loaded.
+func unload(ctx context.Context, run scheduler.Runner, target string) error {
+	err := runLaunchctl(ctx, run, "bootout", target)
 	if err != nil && (strings.Contains(err.Error(), "No such process") ||
 		strings.Contains(err.Error(), "Could not find specified service")) {
 		return nil
@@ -56,13 +69,13 @@ func (a Agent) unload(ctx context.Context) error {
 	return err
 }
 
-func (a Agent) launchctl(ctx context.Context, args ...string) error {
-	_, err := a.Run.Run(ctx, scheduler.Command{Name: "launchctl", Args: args})
+func runLaunchctl(ctx context.Context, run scheduler.Runner, args ...string) error {
+	_, err := run.Run(ctx, scheduler.Command{Name: "launchctl", Args: args})
 	return err
 }
 
-// domain is the user's GUI launchd domain, such as gui/501.
-func (a Agent) domain() string { return "gui/" + strconv.Itoa(a.UID) }
+// domain is uid's GUI launchd domain, such as gui/501.
+func domain(uid int) string { return "gui/" + strconv.Itoa(uid) }
 
 func (a Agent) path() string { return filepath.Join(a.Dir, label+".plist") }
 

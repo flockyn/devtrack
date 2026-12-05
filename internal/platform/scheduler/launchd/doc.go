@@ -9,4 +9,9 @@
 // machine was asleep when it wakes, and the daily run catches up on any days
 // it still missed. Its output goes to daily.log and daily.err.log in the
 // state directory.
+//
+// [Bot] keeps devtrack bot running with the agent
+// com.github.flockyn.devtrack.bot, which launchd starts at login and again
+// whenever the bot exits (KeepAlive). Its output goes to bot.log and
+// bot.err.log in the state directory.
 package launchd
