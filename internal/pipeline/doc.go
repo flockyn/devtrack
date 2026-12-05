@@ -19,8 +19,10 @@
 // # Lookup
 //
 // [Lookup] finds the merge and pull requests of the day's branches, the
-// distinct remote and branch pairs in the events, on every configured code
-// host. [NewLookup] builds it from the [[hosts]] sections and the schedule.
+// distinct remote and branch pairs in the events, on the configured code
+// hosts. [NewLookup] builds it from the [[hosts]] sections and the schedule.
+// Each host is asked only about the branches whose remote it owns; a host
+// that owns none of them is not asked at all, nor waited for.
 //
 // A host with requires_vpn is checked first with a TCP dial to its URL.
 // While it is unreachable the lookup checks again every minute until the

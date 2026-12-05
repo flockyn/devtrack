@@ -48,7 +48,7 @@ type Result struct {
 	Notes   []string
 }
 
-// Run returns the changes of the branches in evs on every host.
+// Run returns the changes of the branches in evs, each from the host that owns it.
 func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Result, error) {
 	var res Result
 	if l.Skip {
