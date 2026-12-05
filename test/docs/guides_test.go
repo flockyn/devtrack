@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
 )
 
 // root is the repository, relative to this package.
@@ -243,4 +244,34 @@ func TestConfigurationGuideMatchesSchema(t *testing.T) {
 				"the configuration guide documents %s %q, which is no plugin", kind, name)
 		}
 	}
+}
+
+// sectionOf returns the part of the Markdown text from the line heading up
+// to the next heading of level two.
+func sectionOf(text, heading string) string {
+	_, rest, _ := strings.Cut(text, "\n"+heading+"\n")
+	if i := strings.Index(rest, "\n## "); i >= 0 {
+		rest = rest[:i]
+	}
+	return rest
+}
+
+func TestFormatsGuideDocumentsEveryEventField(t *testing.T) {
+	t.Parallel()
+	var documented []string
+	for line := range strings.Lines(sectionOf(read(t, "docs/guides/formats.md"), "## Events")) {
+		first, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), "|")
+		if !strings.HasPrefix(line, "|") {
+			continue
+		}
+		for _, m := range codeSpan.FindAllString(first, -1) {
+			documented = append(documented, strings.Trim(m, "`"))
+		}
+	}
+	var fields []string
+	for f := range reflect.TypeFor[event.Event]().Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		fields = append(fields, name)
+	}
+	assert.ElementsMatch(t, fields, documented)
 }
