@@ -55,8 +55,7 @@ func TestNotifyFailsWhenTheReceiverRejectsTheSignature(t *testing.T) {
 // decisions returns a poller of n for the payload's day that polls at once.
 func decisions(n *fixtures.N8n, secret string) remote.Decisions {
 	return remote.Decisions{
-		Client: remote.Client{Secret: secret},
-		URL:    n.URL + fixtures.N8nDecisionPath,
+		Client: remote.Client{Webhook: n.Webhook(), Secret: secret},
 		Day:    time.Date(2026, 3, 2, 18, 0, 0, 0, time.UTC),
 		Every:  time.Millisecond,
 	}

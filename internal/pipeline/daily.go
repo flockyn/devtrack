@@ -53,7 +53,7 @@ var stages = []stage{
 	{"lookup", (*Daily).lookup, true, nil},
 	{"push", (*Daily).push, false, func(d *Daily) bool { return d.Push == nil }},
 	{"summarize", (*Daily).summarize, true, (*Daily).remote},
-	{"webhook", (*Daily).notify, false, func(d *Daily) bool { return !d.remote() || d.Notify == nil }},
+	{"webhook", (*Daily).notify, false, func(d *Daily) bool { return d.Notify == nil }},
 	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return d.remote() || len(d.Outputs) == 0 }},
 }
 
@@ -163,9 +163,7 @@ func (d *Daily) notify(ctx context.Context) error {
 			p.Repos = append(p.Repos, remote.Repo{Name: e.Repo, Branches: []string{}})
 			i = len(p.Repos) - 1
 		}
-		if e.Branch != "" && !slices.Contains(p.Repos[i].Branches, e.Branch) {
-			p.Repos[i].Branches = append(p.Repos[i].Branches, e.Branch)
-		}
+		p.Repos[i].Branches = appendNew(p.Repos[i].Branches, e.Branch)
 	}
 	return d.Notify(ctx, p)
 }

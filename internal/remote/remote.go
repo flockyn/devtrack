@@ -15,8 +15,8 @@ import (
 // Version is the payload version, sent as "v".
 const Version = 1
 
-// timeout bounds each call to n8n.
-const timeout = 30 * time.Second
+// client makes every call to n8n, each bounded to 30 seconds.
+var client = &http.Client{Timeout: 30 * time.Second}
 
 // Payload is the body of the webhook call; see the package doc.
 type Payload struct {
@@ -68,7 +68,7 @@ func (c Client) do(req *http.Request, signed []byte, out any) error {
 	if c.Secret != "" {
 		req.Header.Set(webhook.SignatureHeader, webhook.Sign(c.Secret, signed))
 	}
-	resp, err := (&http.Client{Timeout: timeout}).Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -79,17 +79,14 @@ func (c Client) do(req *http.Request, signed []byte, out any) error {
 	if out == nil {
 		return nil
 	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return err
-	}
-	return nil
+	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-// Decisions polls the decision endpoint for whether to keep waiting for a
-// VPN host on Day; it is an output.Asker.
+// Decisions polls the decision endpoint, the sibling path "decision" of the
+// webhook, for whether to keep waiting for a VPN host on Day; it is an
+// output.Asker.
 type Decisions struct {
 	Client
-	URL   string
 	Day   time.Time
 	Every time.Duration
 }
@@ -111,13 +108,18 @@ func (d Decisions) KeepWaiting(ctx context.Context, _ string) (bool, error) {
 
 // skip polls the decision endpoint once and reports whether it says skip.
 func (d Decisions) skip(ctx context.Context) bool {
-	q := url.Values{"date": {d.Day.Format(time.DateOnly)}}.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL+"?"+q, nil)
+	u, err := url.Parse(d.Webhook)
+	if err != nil {
+		return false
+	}
+	u = u.ResolveReference(&url.URL{Path: "decision"})
+	u.RawQuery = url.Values{"date": {d.Day.Format(time.DateOnly)}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return false
 	}
 	var answer struct {
 		Decision string `json:"decision"`
 	}
-	return d.do(req, []byte(q), &answer) == nil && answer.Decision == "skip"
+	return d.do(req, []byte(u.RawQuery), &answer) == nil && answer.Decision == "skip"
 }

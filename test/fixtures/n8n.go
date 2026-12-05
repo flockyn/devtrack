@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// N8n paths of the fake receiver.
+// Paths of the fake n8n.
 const (
-	N8nWebhookPath  = "/webhook/devtrack/daily"
-	N8nDecisionPath = "/webhook/devtrack/decision"
+	n8nWebhookPath  = "/webhook/devtrack/daily"
+	n8nDecisionPath = "/webhook/devtrack/decision"
 )
 
 // N8n is a fake n8n receiver. It accepts webhook calls and decision polls
@@ -38,20 +38,20 @@ func NewN8n(t *testing.T, header string, sign func(body []byte) string) *N8n {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		signed := body
+		if r.Method == http.MethodGet {
+			signed = []byte(r.URL.RawQuery) // a GET has no body
+		}
+		if r.Header.Get(header) != sign(signed) {
+			http.Error(w, "bad signature", http.StatusUnauthorized)
+			return
+		}
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == N8nWebhookPath:
-			if r.Header.Get(header) != sign(body) {
-				http.Error(w, "bad signature", http.StatusUnauthorized)
-				return
-			}
+		case r.Method == http.MethodPost && r.URL.Path == n8nWebhookPath:
 			n.mu.Lock()
 			n.received = append(n.received, body)
 			n.mu.Unlock()
-		case r.Method == http.MethodGet && r.URL.Path == N8nDecisionPath:
-			if r.Header.Get(header) != sign([]byte(r.URL.RawQuery)) {
-				http.Error(w, "bad signature", http.StatusUnauthorized)
-				return
-			}
+		case r.Method == http.MethodGet && r.URL.Path == n8nDecisionPath:
 			_ = json.NewEncoder(w).Encode(map[string]string{"decision": n.next(r.URL.RawQuery)})
 		default:
 			http.NotFound(w, r)
@@ -62,7 +62,7 @@ func NewN8n(t *testing.T, header string, sign func(body []byte) string) *N8n {
 }
 
 // Webhook returns the URL of the fake webhook.
-func (n *N8n) Webhook() string { return n.URL + N8nWebhookPath }
+func (n *N8n) Webhook() string { return n.URL + n8nWebhookPath }
 
 // Decide queues answers for the next decision polls: "skip", "keep" or ""
 // for none yet. Polls past the queue get no answer.

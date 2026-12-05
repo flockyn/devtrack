@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"time"
@@ -155,13 +154,8 @@ func (d *Daily) UseRemote(cfg *config.Config) error {
 	if err != nil {
 		return fmt.Errorf("pipeline.remote.secret: %w", err)
 	}
-	hook, err := url.Parse(cfg.Pipeline.Remote.Webhook)
-	if err != nil {
-		return fmt.Errorf("pipeline.remote.webhook: %w", err)
-	}
-	c := remote.Client{Webhook: hook.String(), Secret: secret}
+	c := remote.Client{Webhook: cfg.Pipeline.Remote.Webhook, Secret: secret}
 	d.Notify = c.Notify
-	decision := hook.ResolveReference(&url.URL{Path: "decision"})
-	d.Lookup.Asker = remote.Decisions{Client: c, URL: decision.String(), Day: d.Day, Every: time.Minute}
+	d.Lookup.Asker = remote.Decisions{Client: c, Day: d.Day, Every: time.Minute}
 	return nil
 }
