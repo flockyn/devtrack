@@ -180,7 +180,8 @@
       "position": [
         1440,
         0
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -343,6 +344,250 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- \"{{ $json.path }}\" && (git diff --cached --quiet || git commit -q -m \"docs: {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q))"
+      },
+      "id": "299b3207-6ecb-4e0d-ac96-45125e0ed8e2",
+      "name": "Commit report",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        180
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "command": "=mkdir -p /tmp/devtrack && \"{{ $('Config').first().json.config.devtrack }}\" convert docx \"{{ $('Config').first().json.config.logRepo }}/{{ $('Check answer').first().json.path }}\" -o \"/tmp/devtrack/{{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx\""
+      },
+      "id": "92e60942-e3b9-4d9b-abcc-04c0ac9eced2",
+      "name": "Convert to .docx",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "name",
+        "queryString": "={{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx",
+        "returnAll": false,
+        "limit": 1,
+        "filter": {
+          "folderId": {
+            "__rl": true,
+            "value": "={{ $('Config').first().json.config.driveFolderId }}",
+            "mode": "id"
+          },
+          "whatToSearch": "files"
+        },
+        "options": {}
+      },
+      "id": "d07ea85c-39a8-4f6d-aad6-52d58e5959f9",
+      "name": "Find in Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        3360,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive (DevTrack)"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "fileSelector": "=/tmp/devtrack/{{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "254cf0fe-3370-47ca-a461-8a24ead2972c",
+      "name": "Read .docx",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0ef4fd3f-bee4-46b0-a1f3-e552e7c4cc6a",
+              "leftValue": "={{ !!$('Find in Drive').first().json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0ef4fd3f-bee4-46b0-a1f3-e552e7c4cc6a",
+      "name": "In Drive?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Find in Drive').first().json.id }}",
+          "mode": "id"
+        },
+        "changeFileContent": true,
+        "inputDataFieldName": "data",
+        "updateFields": {}
+      },
+      "id": "18d516d0-4fc5-44c7-a6f9-185aeb869b12",
+      "name": "Update in Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        4080,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive (DevTrack)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "={{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Config').first().json.config.driveFolderId }}",
+          "mode": "id"
+        },
+        "inputDataFieldName": "data",
+        "options": {}
+      },
+      "id": "9e6dfc08-7a38-4c0e-af86-047c107f543a",
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        4080,
+        180
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive (DevTrack)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "={{ $('Check answer').first().json.section }}{{ $('Check answer').first().json.fallback ? '\\n(Plain list: the LLM answer was not used: ' + $('Check answer').first().json.problems.join('; ') + ')' : '' }}{{ $json.id ? '\\nDrive: ' + ($json.webViewLink || $json.name || $json.id) : '\\nThe Drive upload failed.' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b461712f-e4f5-4f44-a6b4-1eb0ec712a1a",
+      "name": "Send report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        4320,
+        0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "=No Git activity today ({{ $json.day }}).",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "5f864261-ba16-437b-a82c-d442eeed0262",
+      "name": "No activity",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2160,
+        180
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "=DevTrack: the summary failed: {{ $json.error && $json.error.message || $json.error || 'unknown error' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "aa531617-1b66-48ed-a059-dce394a45b42",
+      "name": "Report failure",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        180
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
     }
   ],
   "connections": {
@@ -420,6 +665,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -431,6 +683,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -439,6 +698,13 @@
         [
           {
             "node": "Ask LLM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No activity",
             "type": "main",
             "index": 0
           }
@@ -464,6 +730,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -475,6 +748,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Commit report",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -483,6 +763,104 @@
         [
           {
             "node": "Check answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit report": {
+      "main": [
+        [
+          {
+            "node": "Convert to .docx",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to .docx": {
+      "main": [
+        [
+          {
+            "node": "Find in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find in Drive": {
+      "main": [
+        [
+          {
+            "node": "Read .docx",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read .docx": {
+      "main": [
+        [
+          {
+            "node": "In Drive?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "In Drive?": {
+      "main": [
+        [
+          {
+            "node": "Update in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update in Drive": {
+      "main": [
+        [
+          {
+            "node": "Send report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Drive": {
+      "main": [
+        [
+          {
+            "node": "Send report",
             "type": "main",
             "index": 0
           }
