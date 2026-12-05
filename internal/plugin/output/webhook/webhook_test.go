@@ -80,3 +80,13 @@ func TestPublishWithoutASecretSendsNoSignature(t *testing.T) {
 	require.Len(t, *got, 1)
 	assert.NotContains(t, (*got)[0].header, "X-Devtrack-Signature")
 }
+
+func TestPublishFailsOnAStatusOtherThan2xx(t *testing.T) {
+	srv, _ := server(t, http.StatusBadGateway)
+	o, err := webhook.New(config.Section{"type": "webhook", "url": srv.URL})
+	require.NoError(t, err)
+
+	err = o.Publish(t.Context(), report)
+
+	assert.EqualError(t, err, "webhook: 502 Bad Gateway")
+}

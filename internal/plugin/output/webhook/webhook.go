@@ -57,5 +57,9 @@ func (o *Output) Publish(ctx context.Context, r output.Report) error {
 	if err != nil {
 		return fmt.Errorf("webhook: %w", err)
 	}
-	return resp.Body.Close()
+	_ = resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("webhook: %s", resp.Status)
+	}
+	return nil
 }
