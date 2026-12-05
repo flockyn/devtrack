@@ -1,6 +1,22 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.1.0...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.2.0-rc.1...0.x)
+
+## [v0.2.0-rc.1](https://github.com/flockyn/devtrack/compare/v0.1.0...v0.2.0-rc.1) - 2026-12-05
+
+* [0.x] List a stable release's changes since the previous stable one by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/67
+* [0.x] Add the plugin registry and code-host interface by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/68
+* [0.x] Sync events to the log repo with checkpoints by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/69
+* [0.x] Add the GitLab host plugin by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/70
+* [0.x] Add the GitHub host plugin by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/71
+* [0.x] Wait for hosts behind a VPN before looking up changes by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/72
+* [0.x] Schedule daily with a systemd user timer or cron by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/73
+* [0.x] Schedule daily with a launchd agent on macOS by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/75
+* [0.x] Add the daily command and pipeline by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/74
+* [0.x] Schedule daily with Windows Task Scheduler by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/76
+* [0.x] Push earlier log days that changed since the last sync by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/78
+* [0.x] Expand the log repo path and check its remote by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/80
+* [0.x] Show the last push and the last daily run in status by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/82
 
 ## [v0.1.0](https://github.com/flockyn/devtrack/releases/tag/v0.1.0) - 2026-12-04
 
