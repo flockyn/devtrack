@@ -164,6 +164,7 @@ func firstLine(b []byte) string {
 // hand-written lines, each under its parent bullet when the plain section has
 // it, the others first.
 func Fallback(old, plain []byte) []byte {
+	old = settle(old, plain, nil)
 	if len(handWritten(old, plain)) == 0 {
 		return plain
 	}

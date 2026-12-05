@@ -271,3 +271,15 @@ func TestValidateReportsAHandWrittenLineMovedFromItsParent(t *testing.T) {
 	assert.Equal(t, []string{`hand-written line indented without a parent bullet: "    - Pairing with QA on the login flow"`},
 		Validate([]byte(strings.Replace(moved, "- app\n", "- Login redirect fix\n", 1)), []byte(old), []byte(plain)))
 }
+
+func TestFallbackMakesAnIndentedLineWithoutAParentTopLevel(t *testing.T) {
+	plain := "## Saturday - Dec_06\n\n- app\n    - [app#7](https://github.com/acme/app/pull/7) open, checks passed\n"
+	old := "## Saturday - Dec_06\n\n    - Pairing with QA on the login flow\n        - with the release checklist\n\n" +
+		strings.TrimPrefix(plain, "## Saturday - Dec_06\n\n")
+
+	got := Fallback([]byte(old), []byte(plain))
+
+	assert.Equal(t, "## Saturday - Dec_06\n\n- Pairing with QA on the login flow\n    - with the release checklist\n\n"+
+		strings.TrimPrefix(plain, "## Saturday - Dec_06\n\n"), string(got))
+	assert.Empty(t, Validate(got, []byte(old), []byte(plain)))
+}
