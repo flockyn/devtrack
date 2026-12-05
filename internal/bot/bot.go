@@ -77,6 +77,9 @@ func (b *Bot) command(ctx context.Context, text string) error {
 	if err != nil {
 		reply = "Failed: " + err.Error()
 	}
+	if strings.TrimSpace(reply) == "" {
+		reply = "Nothing to show."
+	}
 	return b.API.Send(ctx, b.ChatID, reply)
 }
 

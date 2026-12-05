@@ -125,3 +125,11 @@ func TestRunningReportsARunningBot(t *testing.T) {
 	second := &bot.Bot{API: botapi.New(token, "http://127.0.0.1:0"), ChatID: 42, State: state}
 	assert.ErrorIs(t, second.Run(t.Context()), bot.ErrRunning)
 }
+
+func TestRunSaysSoWhenACommandHasNothingToShow(t *testing.T) {
+	f := start(t, map[string]bot.Command{"today": func(context.Context, string) (string, error) { return "", nil }})
+
+	f.Say(42, "/today")
+
+	assert.Equal(t, "Nothing to show.", waitSent(t, f, 1)[0].Text)
+}
