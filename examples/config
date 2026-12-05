@@ -42,12 +42,14 @@ type         = "gitlab"               # any GitLab, self-hosted included
 url          = "https://gitlab.example.com"
 token        = "env:GITLAB_TOKEN"
 requires_vpn = true                   # ask on Telegram and wait when it is unreachable
+ssl_verify   = true                   # false only for a server whose certificate cannot be verified; the token is then sent without checking who answers
 
 [[hosts]]
 type         = "github"
 url          = "https://github.example.com"  # GitHub Enterprise Server; omit for github.com
 token        = "env:GITHUB_TOKEN"
 requires_vpn = false
+ssl_verify   = true
 
 # The model that writes the daily summary (local mode).
 [llm]

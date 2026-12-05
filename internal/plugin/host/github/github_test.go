@@ -61,6 +61,7 @@ func TestSpecIsTheBuiltinOne(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, map[string]config.ValueType{
 		"url": config.TypeURL, "token": config.TypeSecret, "requires_vpn": config.TypeBool,
+		"ssl_verify": config.TypeBool,
 	}, spec.Keys)
 	assert.Equal(t, []string{"token"}, spec.Required)
 }
