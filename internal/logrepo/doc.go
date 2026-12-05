@@ -34,4 +34,37 @@
 // Write whose Commit failed or never came, leaves
 // the checkpoint, so missed days are caught up next time. LastPush reads the
 // recorded start time back, the zero time before the first push.
+//
+// # Change records
+//
+// A Repo with Changes set also writes the day's change records, the merge
+// and pull requests a lookup found, to events/YYYY/MM/DD.changes.json next to
+// the day file, replacing the file through a temporary one so a reader never
+// sees it half written. It is one JSON object, not appended lines, so it is
+// outside the merge=union rule and lies under events/ with the day files:
+//
+//	{
+//	  "v": 1,
+//	  "day": "2026-12-01",
+//	  "changes": [
+//	    {
+//	      "repo": "app",
+//	      "remote": "git@gitlab.example.com:team/app.git",
+//	      "branch": "feature/login",
+//	      "number": 12,
+//	      "title": "Add login form",
+//	      "state": "merged",
+//	      "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
+//	      "pipeline": "success"
+//	    }
+//	  ]
+//	}
+//
+// v is the format version. Each record has the local repo's name, the remote
+// and branch it was looked up for, and the request's number, title, state as
+// the host gives it, web URL and pipeline or check status, empty when there
+// is none. A later lookup of the day replaces the records of the branches it
+// looked up, those with no request included, and keeps the rest, so a host
+// that was skipped or unreachable keeps its earlier records. A lookup that
+// looked up no branch writes nothing. The file is committed with the events.
 package logrepo

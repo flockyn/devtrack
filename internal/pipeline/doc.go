@@ -7,14 +7,16 @@
 // push writes every unpushed day through the run's day to the log repo,
 // summarize merges the day into its report file with the [Reporter], and
 // outputs hands the report to each output. Each stage logs one line with its
-// duration. The changes and notes found are kept on the run and logged;
-// nothing stores them yet. A run without a push leaves it out, as does one
-// without outputs; [Daily.Run] without either is the report preview. A day
-// without events makes no report.
+// duration. The changes and notes found are kept on the run and logged. A
+// run without a push leaves it out, as does one without outputs;
+// [Daily.Run] without either is the report preview. A day without events
+// makes no report.
 //
 // [Daily.UseLogRepo] connects a run to the log repo and publishes the
 // report settings (the format's templates, the prompt and report.toml) to
-// .devtrack/ with each push, so remote mode can make the same report. In
+// .devtrack/ with each push, so remote mode can make the same report. Each
+// push also writes the changes found as the day's change records, each with
+// the name of the repo whose events have its remote (see package logrepo). In
 // local mode the push only writes the days, and the gitrepo output commits
 // them with the settings and the report file in one commit, "docs: <day>",
 // then pushes. In remote mode the push commits and pushes the days and the
@@ -54,6 +56,7 @@
 //
 // Every skipped host, and a skipped lookup, adds a note to the [Result], so
 // the events can be pushed without that host's requests and the gap recorded.
+// Result.Looked lists the branches of the hosts that answered.
 // The dial and the clock are fields, so tests replace them.
 //
 // # Report data
