@@ -1,0 +1,26 @@
+{
+  "name": "DevTrack fallback schedule",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e455ae6a-642c-4ab5-acb2-09f4dc461c83",
+      "name": "Every evening",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

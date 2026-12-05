@@ -1,0 +1,26 @@
+{
+  "name": "DevTrack VPN decision",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e3fb57c8-0a80-4c6c-ac6c-990f020c33e3",
+      "name": "Decision poll",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

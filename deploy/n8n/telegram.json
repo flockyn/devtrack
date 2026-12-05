@@ -1,0 +1,26 @@
+{
+  "name": "DevTrack Telegram",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f15e556d-87c6-4b57-a887-b9f9126ea5de",
+      "name": "Telegram",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

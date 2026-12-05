@@ -1,0 +1,26 @@
+{
+  "name": "DevTrack daily summary",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f055810f-d46d-4ef6-a554-4fa95c618357",
+      "name": "Daily webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
