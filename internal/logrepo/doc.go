@@ -67,4 +67,12 @@
 // looked up, those with no request included, and keeps the rest, so a host
 // that was skipped or unreachable keeps its earlier records. A lookup that
 // looked up no branch writes nothing. The file is committed with the events.
+//
+// # Year-end archive
+//
+// For the year-end archive, Pull clones the repo when it is missing and
+// rebases it on the remote's branch, Publish commits the changes under the
+// given paths, removals included, and pushes, and Pushed picks the store
+// days that are before the checkpoint day and unchanged since that sync, so
+// their local files can go.
 package logrepo

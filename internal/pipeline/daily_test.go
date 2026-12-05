@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/archive"
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
@@ -167,6 +168,35 @@ func TestDailyStopsWhenItCannotCollect(t *testing.T) {
 	require.ErrorContains(t, err, "collect: ")
 	assert.NotErrorIs(t, err, pipeline.ErrPartial)
 	assert.Empty(t, *pushed)
+}
+
+func TestDailyArchivesLastInEitherMode(t *testing.T) {
+	for _, mode := range []string{config.ModeLocal, config.ModeRemote} {
+		t.Run(mode, func(t *testing.T) {
+			d, log, _ := newDaily(t)
+			d.Mode = mode
+			var at []time.Time
+			d.Archive = func(_ context.Context, now time.Time) (archive.Plan, error) {
+				at = append(at, now)
+				return archive.Plan{Year: 2025, Zip: "archive/2025.zip", Files: []string{"a", "b"}}, nil
+			}
+
+			require.NoError(t, d.Run(t.Context()))
+
+			assert.Equal(t, []time.Time{d.Day}, at)
+			assert.Regexp(t, `archive: 2 files of 2025 in archive/2025.zip\narchive: done in \S+\n$`, log.String())
+		})
+	}
+}
+
+func TestDailyOnlyPartlyFailsWhenTheArchiveFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	assert.ErrorIs(t, err, archive.ErrCorrupt)
 }
 
 // failingHost returns a host whose lookup fails.

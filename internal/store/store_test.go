@@ -357,3 +357,14 @@ func TestUnderKeepsTheZoneForAnotherDataDir(t *testing.T) {
 	got := New(testPaths(t), jakarta).Under(data).Path(late)
 	assert.Equal(t, filepath.Join(data, EventsDir, "2026", "12", "01.jsonl"), got)
 }
+
+func TestRemoveDeletesTheDayFile(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	require.NoError(t, s.Append(t.Context(), newNote("a", at(1, 9, 0)), newNote("b", at(2, 9, 0))))
+
+	require.NoError(t, s.Remove(t.Context(), at(1, 0, 0)))
+	require.NoError(t, s.Remove(t.Context(), at(3, 0, 0)), "a day without a file")
+
+	assert.NoFileExists(t, s.Path(at(1, 0, 0)))
+	assert.FileExists(t, s.Path(at(2, 0, 0)))
+}

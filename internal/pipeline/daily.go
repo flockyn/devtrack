@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flockyn/devtrack/internal/archive"
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -29,7 +30,9 @@ type Daily struct {
 	Lookup Lookup
 	Push   func(ctx context.Context, through time.Time) error // syncs the log repo; nil skips it
 	Notify func(ctx context.Context, p remote.Payload) error  // calls the remote webhook; nil skips it
-	Log    io.Writer
+	// Archive archives a finished year once due; nil skips it.
+	Archive func(ctx context.Context, now time.Time) (archive.Plan, error)
+	Log     io.Writer
 
 	Reporter Reporter
 	Outputs  []output.Output
@@ -55,6 +58,7 @@ var stages = []stage{
 	{"summarize", (*Daily).summarize, true, (*Daily).remote},
 	{"webhook", (*Daily).notify, false, func(d *Daily) bool { return d.Notify == nil }},
 	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return d.remote() || len(d.Outputs) == 0 }},
+	{"archive", (*Daily).archive, true, func(d *Daily) bool { return d.Archive == nil }},
 }
 
 // Run runs the stages in order, logging each with its duration, and stops
@@ -180,6 +184,15 @@ func (d *Daily) publish(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// archive archives a finished year once it is due.
+func (d *Daily) archive(ctx context.Context) error {
+	p, err := d.Archive(ctx, d.Day)
+	if len(p.Files) > 0 {
+		d.logf("archive", "%d files of %d in %s", len(p.Files), p.Year, p.Zip)
+	}
+	return err
 }
 
 // logf writes one line for the stage called name.

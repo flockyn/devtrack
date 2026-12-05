@@ -105,6 +105,7 @@ devtrack status                    # today's events and the next scheduled run
 devtrack report preview            # the day's section, without committing anything
 devtrack daily                     # run the daily summary now
 devtrack convert docx <report.md>  # a Word copy of a report, next to it unless -o says otherwise
+devtrack archive --year 2025 --dry-run  # what the year-end archive would zip and remove
 ```
 
 `devtrack` on its own opens the Today view: the day's entries and Git events,

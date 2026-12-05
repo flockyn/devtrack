@@ -147,3 +147,25 @@ func (g *GDrive) drive(ctx context.Context) (*drive, error) {
 	}
 	return &drive{http: g.conf.Client(ctx, &tok), base: g.base}, nil
 }
+
+// Archive uploads the zip to the archive folder under the folder root, the
+// folder's leading names without a template.
+func (g *GDrive) Archive(ctx context.Context, a output.Archive) error {
+	d, err := g.drive(ctx)
+	if err != nil {
+		return err
+	}
+	var root []string
+	for _, name := range strings.Split(g.folder, "/") {
+		if name == "" || strings.Contains(name, "{{") {
+			break
+		}
+		root = append(root, name)
+	}
+	parent, err := d.folder(ctx, path.Join(append(root, "archive")...))
+	if err != nil {
+		return err
+	}
+	_, err = d.create(ctx, file{Name: path.Base(a.Path), MimeType: "application/zip", Parents: []string{parent}, Content: a.Content})
+	return err
+}

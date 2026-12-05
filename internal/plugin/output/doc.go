@@ -10,5 +10,6 @@
 // implements [Asker]. The daily pipeline uses it, when one is configured, to
 // ask whether to keep waiting for a code host behind a VPN that is not
 // reachable, instead of waiting until the deadline unasked. An output that
-// implements [Alerter] is told when a run fails or partly fails.
+// implements [Alerter] is told when a run fails or partly fails. An output
+// that implements [Archiver] gets each year's verified archive zip.
 package output
