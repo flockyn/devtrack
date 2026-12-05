@@ -73,9 +73,10 @@ secret  = "env:DEVTRACK_WEBHOOK_SECRET"
 
 # Where the report goes besides the log repository.
 [[outputs]]
-type    = "telegram"                  # also answers questions, such as VPN prompts
-token   = "env:TELEGRAM_BOT_TOKEN"
-chat_id = 123456789
+type     = "telegram"                 # also answers questions, such as VPN prompts
+token    = "env:TELEGRAM_BOT_TOKEN"
+chat_id  = 123456789
+base_url = ""                         # Bot API URL; empty = https://api.telegram.org
 
 [[outputs]]
 type          = "gdrive"
