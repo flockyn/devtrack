@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/tui"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -96,6 +99,26 @@ func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Review backlog\n", got)
+}
+
+func TestTUIPreviewDropsTheLinesAnEarlierRunGeneratedAsReportPreviewDoes(t *testing.T) {
+	path := useReportFile(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Old standup\n", "")
+	name, err := report.RenderFilename(report.WeeklyDaysFilename, tuesday)
+	require.NoError(t, err)
+	repo := strings.TrimSuffix(path, filepath.FromSlash(name))
+	generated := filepath.Join(repo, filepath.FromSlash(logrepo.GeneratedPath(tuesday)))
+	require.NoError(t, os.MkdirAll(filepath.Dir(generated), 0o755))
+	require.NoError(t, os.WriteFile(generated, []byte("- Old standup\n"), 0o600))
+	deps := testDeps(t)
+	require.NoError(t, deps.Add(context.Background(), tuesday, "Review backlog"))
+
+	got, err := deps.Preview(context.Background(), tuesday)
+
+	require.NoError(t, err)
+	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Review backlog\n", got)
+	want, err := run(t, "dev", "report", "preview", "--date", "2026-12-01")
+	require.NoError(t, err)
+	assert.Equal(t, want, got)
 }
 
 func TestTUIRunRunsDailyForTheDayAndReturnsItsLog(t *testing.T) {
