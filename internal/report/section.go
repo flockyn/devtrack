@@ -81,10 +81,8 @@ func ReplaceSection(doc, section []byte, date time.Time) ([]byte, error) {
 	body := bytes.TrimRight(section, "\r\n")
 	p := parsed{doc: doc, all: headings(doc)}
 
-	for i, h := range p.all {
-		if h.level == target.level && h.text == target.text {
-			return splice(doc, body, span{h.start, p.sectionEnd(i, h.level)}), nil
-		}
+	if s, ok := p.find(target); ok {
+		return splice(doc, body, s), nil
 	}
 	at := p.insertAt(target.level, date)
 	return splice(doc, body, span{at, at}), nil
@@ -99,6 +97,16 @@ type parsed struct {
 // span is a byte range [start, end) of a document.
 type span struct {
 	start, end int
+}
+
+// find returns the span of the section whose heading matches target.
+func (p parsed) find(target heading) (span, bool) {
+	for i, h := range p.all {
+		if h.level == target.level && h.text == target.text {
+			return span{h.start, p.sectionEnd(i, h.level)}, true
+		}
+	}
+	return span{}, false
 }
 
 // sectionEnd returns where the section of the i-th heading, of the given
@@ -203,6 +211,19 @@ func (f *Format) UpdateFile(path string, day Day) error {
 	}
 	if err := os.WriteFile(path, out, 0o644); err != nil {
 		return fmt.Errorf("report: write %s: %w", path, err)
+	}
+	return nil
+}
+
+// findSection returns the top-level section of doc that has the same heading
+// as section, or nil when doc has none.
+func findSection(doc, section []byte) []byte {
+	own := headings(section)
+	if len(own) == 0 || own[0].start != 0 {
+		return nil
+	}
+	if s, ok := (parsed{doc: doc, all: headings(doc)}).find(own[0]); ok {
+		return doc[s.start:s.end]
 	}
 	return nil
 }
