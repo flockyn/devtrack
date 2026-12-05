@@ -33,7 +33,7 @@ type Target struct {
 type Lookup struct {
 	Hosts    []Target
 	Skip     bool         // look up nothing
-	Deadline time.Time    // when to stop waiting for an unreachable host
+	Deadline time.Time    // when to stop waiting for an unreachable host; zero waits not at all
 	Asker    output.Asker // asks whether to keep waiting; nil waits unasked
 
 	// Logf writes a line to the run log; nil logs nothing.
@@ -157,6 +157,9 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 	}
 	for {
 		left := l.Deadline.Sub(l.Now())
+		if left <= 0 && l.Deadline.IsZero() {
+			return fmt.Sprintf("%s: lookup skipped, not reachable: %v", t.Name, err), nil
+		}
 		if left <= 0 {
 			return fmt.Sprintf("%s: lookup skipped, not reachable by the wait deadline %s: %v",
 				t.Name, l.Deadline.Format("15:04"), err), nil
