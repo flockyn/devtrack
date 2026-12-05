@@ -31,10 +31,14 @@ Git repository you own.`,
 			if up, _ := cmd.Flags().GetBool(updateFlag); up {
 				return runUpdate(cmd, false)
 			}
-			return cmd.Help()
+			if noTUI, _ := cmd.Flags().GetBool(noTUIFlag); noTUI || !stdoutIsTerminal(cmd.OutOrStdout()) {
+				return cmd.Help()
+			}
+			return openTUI(cmd, version)
 		},
 	}
 	root.Flags().Bool(updateFlag, false, "same as devtrack update")
+	root.Flags().Bool(noTUIFlag, false, "print this help instead of opening the terminal UI")
 	root.PersistentFlags().String(configFlag, "", "config file (default: the platform config directory)")
 	root.AddCommand(newInitCmd(), newConfigCmd(), newAddCmd(), newListCmd(), newRmCmd())
 	root.AddCommand(newInstallCmd(), newUninstallCmd(), newHookCmd(), newDoctorCmd(), newStatusCmd())
@@ -45,6 +49,7 @@ Git repository you own.`,
 const (
 	configFlag = "config"
 	updateFlag = "update"
+	noTUIFlag  = "no-tui"
 )
 
 // configPath returns the --config path, or the config file in the default
