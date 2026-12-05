@@ -55,7 +55,7 @@
 //
 // A day is merged again on each run. [Merged.Generated] holds the lines a
 // merge wrote itself: its section without the hand-written lines it kept.
-// Given them back, the next merge of the day drops those of its current
+// Given them back in [Current], the next merge of the day drops those of its current
 // section that the data no longer has before the prompt, the checks and the
 // fallback see it, so a branch that got a request is not listed twice. A
 // line the user added or edited in between is not among them and is kept. A rejected answer is asked for once more with the problems

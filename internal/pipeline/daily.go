@@ -172,7 +172,7 @@ func (d *Daily) notify(ctx context.Context) error {
 func (d *Daily) publish(ctx context.Context) error {
 	r := output.Report{
 		Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc, Section: d.Summary.Section,
-		Generated: d.Summary.Generated, GeneratedPath: d.Summary.GeneratedPath,
+		Generated: d.Summary.Generated,
 	}
 	for _, o := range d.Outputs {
 		if err := o.Publish(ctx, r); err != nil {

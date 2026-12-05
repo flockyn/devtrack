@@ -58,7 +58,6 @@ func TestReporterMergesADayAgainWithoutTheLinesOfTheEarlierRunGolden(t *testing.
 	r := newReporter(t)
 	first, err := r.Merge(t.Context(), branchDay(""))
 	require.NoError(t, err)
-	require.Equal(t, "events/2026/03/02.generated.md", first.GeneratedPath)
 	edited := strings.Replace(string(first.Doc), "## Monday - Mar_02\n\n", "## Monday - Mar_02\n\n- Called the bank about the sandbox\n", 1)
 	write(t, r.Dir, first.Path, edited)
 	write(t, r.Dir, "events/2026/03/02.generated.md", string(first.Generated))

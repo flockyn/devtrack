@@ -25,9 +25,7 @@ func (o *Output) Publish(ctx context.Context, r output.Report) error {
 	if r.Path == "" {
 		return o.repo.Commit(ctx, logrepo.EventsMessage(r.Day))
 	}
-	files := []logrepo.File{{Path: r.Path, Content: r.Content}}
-	if r.GeneratedPath != "" {
-		files = append(files, logrepo.File{Path: r.GeneratedPath, Content: r.Generated})
-	}
-	return o.repo.Commit(ctx, "docs: "+r.Day.Format(time.DateOnly), files...)
+	return o.repo.Commit(ctx, "docs: "+r.Day.Format(time.DateOnly),
+		logrepo.File{Path: r.Path, Content: r.Content},
+		logrepo.File{Path: logrepo.GeneratedPath(r.Day), Content: r.Generated})
 }

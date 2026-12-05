@@ -171,37 +171,12 @@ func lookupResult(t *testing.T, c reportCase) []host.Change {
 // LLM's calls and the report settings it publishes to .devtrack/.
 func localMode(t *testing.T, c reportCase) (pipeline.Summary, *scripted, map[string][]byte) {
 	t.Helper()
-	dir := t.TempDir()
-	f, err := report.LoadFormat(c.format, nil)
-	require.NoError(t, err)
-	if c.existing != "" {
-		date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
-		require.NoError(t, err)
-		name, err := report.RenderFilename(f.Filename, date)
-		require.NoError(t, err)
-		writeFile(t, dir, name, fixtures.N8nFile(t, c.existing))
-	}
-	sum, fake := localModeIn(t, c, dir)
-	settings, err := newReporter(t, c, dir, fake).Settings()
-	require.NoError(t, err)
-	return sum, fake, settings
+	return localModeIn(t, c, t.TempDir())
 }
 
-// newReporter returns local mode's reporter for c over the log repo dir.
-func newReporter(t *testing.T, c reportCase, dir string, fake *scripted) pipeline.Reporter {
-	t.Helper()
-	f, err := report.LoadFormat(c.format, nil)
-	require.NoError(t, err)
-	prompt, err := report.LoadPrompt("")
-	require.NoError(t, err)
-	return pipeline.Reporter{
-		Merger: report.Merger{Format: f, LLM: fake, Prompt: prompt, Language: c.language},
-		Dir:    dir, Filename: f.Filename,
-	}
-}
-
-// localModeIn merges the day as localMode does, into the log repo dir.
-func localModeIn(t *testing.T, c reportCase, dir string) (pipeline.Summary, *scripted) {
+// localModeIn merges the day as localMode does, in the log repo dir, which
+// gets the existing report file of c, if any.
+func localModeIn(t *testing.T, c reportCase, dir string) (pipeline.Summary, *scripted, map[string][]byte) {
 	t.Helper()
 	date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
 	require.NoError(t, err)
@@ -211,10 +186,26 @@ func localModeIn(t *testing.T, c reportCase, dir string) (pipeline.Summary, *scr
 	require.NoError(t, os.WriteFile(st.Path(date), append(local, remote...), 0o644))
 	evs, err := st.Day(context.Background(), date)
 	require.NoError(t, err)
-	fake := &scripted{answers: c.answers}
-	sum, err := newReporter(t, c, dir, fake).Merge(context.Background(), pipeline.BuildDay(date, evs, lookupResult(t, c)))
+
+	f, err := report.LoadFormat(c.format, nil)
 	require.NoError(t, err)
-	return sum, fake
+	prompt, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	fake := &scripted{answers: c.answers}
+	rep := pipeline.Reporter{
+		Merger: report.Merger{Format: f, LLM: fake, Prompt: prompt, Language: c.language},
+		Dir:    dir, Filename: f.Filename,
+	}
+	if c.existing != "" {
+		name, err := report.RenderFilename(f.Filename, date)
+		require.NoError(t, err)
+		writeFile(t, rep.Dir, name, fixtures.N8nFile(t, c.existing))
+	}
+	sum, err := rep.Merge(context.Background(), pipeline.BuildDay(date, evs, lookupResult(t, c)))
+	require.NoError(t, err)
+	settings, err := rep.Settings()
+	require.NoError(t, err)
+	return sum, fake, settings
 }
 
 // logRepo returns a log repo as devtrack pushes it in remote mode for c: the
@@ -464,9 +455,9 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 			sum, _, settings := localMode(t, first)
 			local := logRepo(t, first, settings, sum.Path)
 			writeFile(t, local, sum.Path, sum.Doc)
-			writeFile(t, local, sum.GeneratedPath, sum.Generated)
+			writeFile(t, local, generated, sum.Generated)
 			addLine(t, local, sum.Path, "## Thursday - Dec_03")
-			sum, fake := localModeIn(t, again, local)
+			sum, fake, _ := localModeIn(t, again, local)
 
 			remote := logRepo(t, first, settings, sum.Path)
 			remoteMode(t, w, remote, first)
@@ -484,7 +475,7 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 			got, err := os.ReadFile(filepath.Join(remote, filepath.FromSlash(sum.Path)))
 			require.NoError(t, err)
 			assert.Equal(t, string(sum.Doc), string(got))
-			assert.Equal(t, generated, sum.GeneratedPath)
+			assert.Equal(t, generated, logrepo.GeneratedPath(time.Date(2026, 12, 3, 0, 0, 0, 0, jakarta)))
 			got, err = os.ReadFile(filepath.Join(remote, filepath.FromSlash(generated)))
 			require.NoError(t, err)
 			assert.Equal(t, string(sum.Generated), string(got))

@@ -175,16 +175,30 @@ type Merged struct {
 	Problems  []string // why the last answer was rejected, or the LLM's error
 }
 
-// Merge returns the day's section merged into its current one in doc;
-// generated holds the lines an earlier merge of the day wrote, if any.
-func (m Merger) Merge(ctx context.Context, doc, generated []byte, day Day) (Merged, error) {
+// Current is the day's report before a merge: the whole report file and the
+// lines the day's last merge generated, nil when there are none.
+type Current struct {
+	Doc       []byte
+	Generated []byte
+}
+
+// Merge returns the day's section merged into its section of cur.Doc.
+func (m Merger) Merge(ctx context.Context, cur Current, day Day) (Merged, error) {
 	plain, err := m.Format.RenderDay(day)
 	if err != nil {
 		return Merged{}, err
 	}
-	old := withoutStale(findSection(doc, plain), plain, generated)
+	old := withoutStale(findSection(cur.Doc, plain), plain, cur.Generated)
+	merged := m.merge(ctx, old, plain)
+	merged.Generated = generatedLines(merged.Section, old, plain)
+	return merged, nil
+}
+
+// merge asks the LLM for the merge of old and plain, falling back to the
+// plain list.
+func (m Merger) merge(ctx context.Context, old, plain []byte) Merged {
 	if m.LLM == nil {
-		return made(Fallback(old, plain), old, plain, true, nil), nil
+		return Merged{Section: Fallback(old, plain), Fallback: true}
 	}
 	prompt := m.userPrompt(old, plain)
 	var problems []string
@@ -195,19 +209,19 @@ func (m Merger) Merge(ctx context.Context, doc, generated []byte, day Day) (Merg
 		}
 		answer, err := m.LLM.Complete(ctx, m.Prompt, prompt)
 		if err != nil {
-			return made(Fallback(old, plain), old, plain, true, []string{err.Error()}), nil
+			return Merged{Section: Fallback(old, plain), Fallback: true, Problems: []string{err.Error()}}
 		}
 		section := []byte(strings.TrimSpace(answer) + "\n")
 		if problems = Validate(section, old, plain); len(problems) == 0 {
-			return made(section, old, plain, false, nil), nil
+			return Merged{Section: section}
 		}
 	}
-	return made(Fallback(old, plain), old, plain, true, problems), nil
+	return Merged{Section: Fallback(old, plain), Fallback: true, Problems: problems}
 }
 
-// made returns section as merged from old and plain, with the lines it
-// generated: those that are not hand-written lines of old.
-func made(section, old, plain []byte, fallback bool, problems []string) Merged {
+// generatedLines returns the lines of section that are not hand-written
+// lines of old: the lines the merge generated.
+func generatedLines(section, old, plain []byte) []byte {
 	kept := map[string]bool{}
 	for _, line := range handWritten(old, plain) {
 		kept[normalize(line)] = true
@@ -218,15 +232,12 @@ func made(section, old, plain []byte, fallback bool, problems []string) Merged {
 			gen = append(gen, line)
 		}
 	}
-	return Merged{Section: section, Generated: []byte(strings.Join(gen, "\n") + "\n"), Fallback: fallback, Problems: problems}
+	return []byte(strings.Join(gen, "\n") + "\n")
 }
 
 // withoutStale returns old without the lines that an earlier merge generated
 // and the data no longer has, so they are not taken for hand-written lines.
 func withoutStale(old, plain, generated []byte) []byte {
-	if old == nil || generated == nil {
-		return old
-	}
 	gen, stale := lineSet(generated), map[string]bool{}
 	for _, line := range handWritten(old, plain) {
 		if n := normalize(line); gen[n] {

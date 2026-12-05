@@ -35,25 +35,17 @@ func written(t *testing.T) (*logrepo.Repo, string) {
 	return repo, remote
 }
 
-func TestPublishCommitsTheReportWithTheEvents(t *testing.T) {
-	repo, remote := written(t)
-
-	err := gitrepo.New(repo).Publish(t.Context(), output.Report{Day: day, Path: "logs/2026/2026-12-01.md", Content: []byte("# Log\n")})
-
-	require.NoError(t, err)
-	assert.Equal(t, "docs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
-	assert.Equal(t, "events/2026/12/01.jsonl\nlogs/2026/2026-12-01.md", fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"))
-}
-
-func TestPublishCommitsTheGeneratedLinesWithTheReport(t *testing.T) {
+func TestPublishCommitsTheReportAndItsGeneratedLinesWithTheEvents(t *testing.T) {
 	repo, remote := written(t)
 
 	err := gitrepo.New(repo).Publish(t.Context(), output.Report{
-		Day: day, Path: "logs/2026/2026-12-01.md", Content: []byte("# Log\n"),
-		Generated: []byte("## Tuesday\n"), GeneratedPath: "events/2026/12/01.generated.md",
+		Day: day, Path: "logs/2026/2026-12-01.md", Content: []byte("# Log\n"), Generated: []byte("## Tuesday\n"),
 	})
 
 	require.NoError(t, err)
+	assert.Equal(t, "docs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
+	assert.Equal(t, "events/2026/12/01.generated.md\nevents/2026/12/01.jsonl\nlogs/2026/2026-12-01.md",
+		fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"))
 	assert.Equal(t, "## Tuesday", fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.generated.md"))
 }
 

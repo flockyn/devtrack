@@ -5,12 +5,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
-	"time"
 
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/report"
-	"github.com/flockyn/devtrack/internal/store"
 )
 
 // Reporter merges a day into its report file in the log repo.
@@ -23,15 +21,8 @@ type Reporter struct {
 // Summary is a day merged into its report file.
 type Summary struct {
 	report.Merged
-	Path          string // the report file, slash-separated and relative to the log repo
-	Doc           []byte // the whole file with the merged section
-	GeneratedPath string // where the log repo keeps the day's Generated lines, like Path
-}
-
-// GeneratedPath returns where the log repo keeps the lines that the last
-// merge of the day generated: events/YYYY/MM/DD.generated.md.
-func GeneratedPath(day time.Time) string {
-	return path.Join(store.EventsDir, day.Format("2006/01/02")+".generated.md")
+	Path string // the report file, slash-separated and relative to the log repo
+	Doc  []byte // the whole file with the merged section
 }
 
 // Settings returns the files that let another machine make the same report.
@@ -54,11 +45,11 @@ func (r Reporter) Merge(ctx context.Context, day report.Day) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	generated, err := os.ReadFile(filepath.Join(r.Dir, filepath.FromSlash(GeneratedPath(day.Date))))
+	generated, err := os.ReadFile(filepath.Join(r.Dir, filepath.FromSlash(logrepo.GeneratedPath(day.Date))))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return Summary{}, err
 	}
-	merged, err := r.Merger.Merge(ctx, doc, generated, day)
+	merged, err := r.Merger.Merge(ctx, report.Current{Doc: doc, Generated: generated}, day)
 	if err != nil {
 		return Summary{}, err
 	}
@@ -66,5 +57,5 @@ func (r Reporter) Merge(ctx context.Context, day report.Day) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	return Summary{Merged: merged, Path: name, Doc: out, GeneratedPath: GeneratedPath(day.Date)}, nil
+	return Summary{Merged: merged, Path: name, Doc: out}, nil
 }
