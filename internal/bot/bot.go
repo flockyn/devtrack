@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/flockyn/devtrack/internal/botapi"
+	"github.com/flockyn/devtrack/internal/platform"
 )
 
 // Command answers a command's argument with the text to reply.
@@ -29,6 +30,17 @@ type Bot struct {
 
 // Run long-polls for updates and answers them until ctx is done.
 func (b *Bot) Run(ctx context.Context) error {
+	if err := os.MkdirAll(b.State, 0o700); err != nil {
+		return fmt.Errorf("create state dir: %w", err)
+	}
+	l, err := platform.TryLock(filepath.Join(b.State, lockFileName))
+	if errors.Is(err, platform.ErrLocked) {
+		return ErrRunning
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = l.Close() }()
 	offset := 0
 	for {
 		updates, err := b.API.Updates(ctx, offset, "message", "callback_query")
@@ -121,4 +133,20 @@ func WaitAnswer(ctx context.Context, state string, id int) (string, error) {
 		case <-tick.C:
 		}
 	}
+}
+
+// ErrRunning is returned by Run while another bot runs with the same state dir.
+var ErrRunning = errors.New("another bot is running")
+
+// lockFileName is the file in the state dir that a running bot holds.
+const lockFileName = "bot.lock"
+
+// Running reports whether a bot runs with the state dir.
+func Running(state string) bool {
+	l, err := platform.TryLock(filepath.Join(state, lockFileName))
+	if err != nil {
+		return errors.Is(err, platform.ErrLocked)
+	}
+	_ = l.Close()
+	return false
 }

@@ -115,3 +115,13 @@ func TestRunHandsAButtonPressToTheRunThatAsked(t *testing.T) {
 	assert.Equal(t, "skip", got)
 	assert.Equal(t, []string{"cb2"}, f.Answered())
 }
+
+func TestRunningReportsARunningBot(t *testing.T) {
+	state := t.TempDir()
+	assert.False(t, bot.Running(state))
+	startIn(t, state, nil)
+
+	assert.Eventually(t, func() bool { return bot.Running(state) }, 5*time.Second, 5*time.Millisecond)
+	second := &bot.Bot{API: botapi.New(token, "http://127.0.0.1:0"), ChatID: 42, State: state}
+	assert.ErrorIs(t, second.Run(t.Context()), bot.ErrRunning)
+}
