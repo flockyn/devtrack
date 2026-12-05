@@ -9,17 +9,37 @@ import (
 	"path/filepath"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 )
+
+// init registers the output under the built-in file spec, so config
+// validation stays the same.
+func init() {
+	spec, ok := config.Lookup(config.KindOutput, "file")
+	if !ok {
+		panic("file: no built-in config spec")
+	}
+	plugin.Register(config.KindOutput, "file", plugin.Def{
+		Spec: spec,
+		New:  func(s config.Section) (any, error) { return New(s) },
+	})
+}
 
 // Output copies the report into a folder.
 type Output struct {
 	dir string
 }
 
-// New makes an output from a valid [[outputs]] section.
+// New makes an output from a valid [[outputs]] section, expanding a leading ~
+// in its path.
 func New(s config.Section) (*Output, error) {
-	return &Output{dir: s.String("path")}, nil
+	dir, err := platform.ExpandHome(s.String("path"), platform.SystemEnv().Home)
+	if err != nil {
+		return nil, fmt.Errorf("file output path %w", err)
+	}
+	return &Output{dir: dir}, nil
 }
 
 // Publish writes the report into the folder through a temporary file, so the

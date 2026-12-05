@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/plugin/output/file"
 )
@@ -41,4 +42,16 @@ func TestPublishWithoutAReportWritesNothing(t *testing.T) {
 	require.NoError(t, o.Publish(t.Context(), output.Report{Day: report.Day}))
 
 	assert.NoDirExists(t, dir)
+}
+
+func TestBuildMakesAFileOutputUnderTheHomeFolder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+
+	o, err := plugin.Build[output.Output](config.KindOutput, config.Section{"type": "file", "path": "~/worklog"})
+	require.NoError(t, err)
+	require.NoError(t, o.Publish(t.Context(), report))
+
+	assert.FileExists(t, filepath.Join(home, "worklog", "2026-12-01.md"))
 }
