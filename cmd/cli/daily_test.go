@@ -76,4 +76,26 @@ func TestDailyExitsAtOnceWhileAnotherRuns(t *testing.T) {
 
 	assert.EqualError(t, err, "another daily run is in progress")
 	assert.Empty(t, fixtures.Git(t, remote, "branch", "--list"), "nothing pushed")
+	assert.NoFileExists(t, filepath.Join(paths.State, pipeline.LastRunFileName), "a refused run records nothing")
+}
+
+func TestDailyRecordsHowTheRunEnded(t *testing.T) {
+	t.Setenv("DEVTRACK_TEST_UNSET_TOKEN", "")
+	useLogRepo(t, "[[hosts]]\ntype = 'github'\ntoken = 'env:DEVTRACK_TEST_UNSET_TOKEN'\n")
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	before := time.Now()
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01")
+	require.Error(t, err)
+	last, err := pipeline.ReadLastRun(paths.State)
+	require.NoError(t, err)
+	assert.Equal(t, "failed", last.Outcome)
+	assert.False(t, last.At.Before(before), "the run started at %v, before %v", last.At, before)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+	require.NoError(t, err)
+	last, err = pipeline.ReadLastRun(paths.State)
+	require.NoError(t, err)
+	assert.Equal(t, "ok", last.Outcome)
 }
