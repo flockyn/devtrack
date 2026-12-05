@@ -1,9 +1,37 @@
 package cli
 
-import "github.com/spf13/cobra"
+import (
+	"context"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/tui"
+)
 
 // stdoutIsTerminal reports whether the root command's output is a terminal.
 var stdoutIsTerminal = isTerminal
 
 // openTUI runs the terminal UI until the user quits it.
 var openTUI = func(cmd *cobra.Command, version string) error { return nil }
+
+// tuiDeps wires the TUI to the store, the shared entry parser and the
+// pipeline, with the config that cmd's flags name.
+func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, error) {
+	n, err := openNotes(cmd)
+	if err != nil {
+		return tui.Deps{}, err
+	}
+	return tui.Deps{
+		Day: n.store.Day,
+		Add: func(ctx context.Context, day time.Time, line string) error {
+			e, err := collector.ParseEntry(line)
+			if err != nil {
+				return err
+			}
+			e.Text = n.redact.Redact(e.Text)
+			return n.store.Append(ctx, e.Note(day.Truncate(time.Second)))
+		},
+	}, nil
+}

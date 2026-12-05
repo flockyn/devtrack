@@ -1,10 +1,16 @@
 package cli
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/tui"
 )
 
 // fakeTerminal makes the root command see a terminal on stdout and records
@@ -39,4 +45,33 @@ func TestRootPrintsHelpWithNoTUIOrWithoutATerminal(t *testing.T) {
 	assert.NoError(t, err)
 	assert.False(t, *opened)
 	assert.Contains(t, out, "Usage:")
+}
+
+// testDeps returns the TUI's dependencies as the root command wires them.
+func testDeps(t *testing.T) tui.Deps {
+	t.Helper()
+	deps, err := tuiDeps(NewRootCmd("dev"), "dev")
+	require.NoError(t, err)
+	return deps
+}
+
+var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
+
+func TestTUIAddParsesRedactsAndStoresTheLine(t *testing.T) {
+	useNotes(t, "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
+	deps := testDeps(t)
+	ctx := context.Background()
+
+	require.NoError(t, deps.Add(ctx, tuesday, "@ Call Customer-42 10:00-11:00 #app"))
+	assert.ErrorContains(t, deps.Add(ctx, tuesday, "Late 25:00-26:00"), "25:00-26:00")
+
+	evs, err := deps.Day(ctx, tuesday)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, event.Note, evs[0].Type)
+	assert.Equal(t, "meeting", evs[0].Kind)
+	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
+	assert.Equal(t, "app", evs[0].Project)
+	assert.Equal(t, "10:00-11:00", evs[0].When(jakarta))
+	assert.Equal(t, "2026-12-01", evs[0].Time.In(jakarta).Format(time.DateOnly))
 }
