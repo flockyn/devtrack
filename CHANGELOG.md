@@ -1,6 +1,9 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.0-rc.2...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.3...1.x)
+
+## [v1.0.3](https://github.com/flockyn/devtrack/compare/v1.0.2...v1.0.3) - 2026-12-05
+
 
 ## [v1.0.0-rc.2](https://github.com/flockyn/devtrack/compare/v1.0.0-rc.1...v1.0.0-rc.2) - 2026-12-05
 
