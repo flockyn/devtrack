@@ -67,9 +67,9 @@ filename = "logs/{{.ISOYear}}/{{.ISOYear}}_W{{.ISOWeek}}_{{.Monday}}-{{.Friday}}
 [pipeline]
 mode = "local"                        # local | remote (n8n runs the summary and outputs)
 
-[pipeline.remote]
+[pipeline.remote]                     # VPN decisions are polled from .../devtrack/decision
 webhook = "https://n8n.example.com/webhook/devtrack/daily"
-secret  = "env:DEVTRACK_WEBHOOK_SECRET"
+secret  = "env:DEVTRACK_WEBHOOK_SECRET" # signs each request (X-DevTrack-Signature)
 
 # Where the report goes besides the log repository.
 [[outputs]]

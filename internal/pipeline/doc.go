@@ -18,10 +18,12 @@
 // local mode the push only writes the days, and the gitrepo output commits
 // them with the settings and the report file in one commit, "docs: <day>",
 // then pushes. In remote mode the push commits and pushes the days and the
-// settings alone, and the run stops there; calling the webhook is not
-// supported yet. [Daily.UseOutputs] adds the [[outputs]] sections that have
+// settings alone, then the webhook stage calls the remote webhook with the
+// day (see package remote), and the run stops there. [Daily.UseOutputs] adds the [[outputs]] sections that have
 // a plugin, logging the others as not supported yet, and makes the first one
-// that is an output.Asker the lookup's.
+// that is an output.Asker the lookup's. [Daily.UseRemote] then, in remote
+// mode only, sets the webhook call and makes the lookup ask through the
+// decision endpoint, the sibling path "decision" of the webhook URL, instead.
 //
 // A failed collect, push or output stops the run. A failed lookup adds a
 // note and a failed summary leaves the report out, and the run goes on, so

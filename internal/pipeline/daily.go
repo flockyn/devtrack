@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/output"
+	"github.com/flockyn/devtrack/internal/remote"
 	"github.com/flockyn/devtrack/internal/store"
 )
 
@@ -26,6 +28,7 @@ type Daily struct {
 	Store  *store.Store
 	Lookup Lookup
 	Push   func(ctx context.Context, through time.Time) error // syncs the log repo; nil skips it
+	Notify func(ctx context.Context, p remote.Payload) error  // calls the remote webhook; nil skips it
 	Log    io.Writer
 
 	Reporter Reporter
@@ -50,11 +53,12 @@ var stages = []stage{
 	{"lookup", (*Daily).lookup, true, nil},
 	{"push", (*Daily).push, false, func(d *Daily) bool { return d.Push == nil }},
 	{"summarize", (*Daily).summarize, true, (*Daily).remote},
+	{"webhook", (*Daily).notify, false, func(d *Daily) bool { return d.Notify == nil }},
 	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return d.remote() || len(d.Outputs) == 0 }},
 }
 
 // Run runs the stages in order, logging each with its duration, and stops
-// after the push in remote mode. It returns an error wrapping ErrPartial when
+// after the push and the webhook call in remote mode. It returns an error wrapping ErrPartial when
 // only optional stages failed, and sends any error to the alerting outputs.
 func (d *Daily) Run(ctx context.Context) error {
 	err := d.run(ctx)
@@ -95,13 +99,10 @@ func (d *Daily) run(ctx context.Context) error {
 		}
 		partial = fmt.Errorf("%w: %s: %w", ErrPartial, s.name, err)
 	}
-	if d.remote() {
-		d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
-	}
 	return partial
 }
 
-// remote reports whether the run is in remote mode, which ends at the push.
+// remote reports whether the run is in remote mode, which ends at the webhook.
 func (d *Daily) remote() bool {
 	return d.Mode == config.ModeRemote
 }
@@ -143,6 +144,28 @@ func (d *Daily) lookup(ctx context.Context) error {
 // push syncs every unpushed day through the run's day to the log repo.
 func (d *Daily) push(ctx context.Context) error {
 	return d.Push(ctx, d.Day)
+}
+
+// notify calls the remote webhook with the day, its repos and how the lookup went.
+func (d *Daily) notify(ctx context.Context) error {
+	p := remote.Payload{
+		Day:    d.Day.Format(time.DateOnly),
+		Events: len(d.Events),
+		Repos:  []remote.Repo{},
+		Lookup: remote.LookupStatus{Changes: len(d.Found.Changes), Notes: append([]string{}, d.Found.Notes...)},
+	}
+	for _, e := range d.Events {
+		if e.Repo == "" {
+			continue
+		}
+		i := slices.IndexFunc(p.Repos, func(r remote.Repo) bool { return r.Name == e.Repo })
+		if i < 0 {
+			p.Repos = append(p.Repos, remote.Repo{Name: e.Repo, Branches: []string{}})
+			i = len(p.Repos) - 1
+		}
+		p.Repos[i].Branches = appendNew(p.Repos[i].Branches, e.Branch)
+	}
+	return d.Notify(ctx, p)
 }
 
 // publish hands the day's report to every output, in order.

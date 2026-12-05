@@ -1,0 +1,1 @@
+{"v":1,"day":"2026-03-02","events":5,"repos":[{"name":"api","branches":["main","feature/login"]},{"name":"web","branches":["fix/header"]}],"lookup":{"changes":2,"notes":["gitlab.example.com: lookup skipped by the user, not reachable: no route to host"]}}
