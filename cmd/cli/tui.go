@@ -3,13 +3,19 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/tui"
 )
 
@@ -85,15 +91,23 @@ func (w *tuiWiring) preview(ctx context.Context, day time.Time) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	doc, err := readReport(cfg.LogRepo.Path, cfg.Report.Filename, day)
+	dir, err := logrepo.Dir(cfg.LogRepo)
 	if err != nil {
+		return "", err
+	}
+	name, err := report.RenderFilename(cfg.Report.Filename, day)
+	if err != nil {
+		return "", err
+	}
+	doc, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
 	evs, err := w.notes.store.Day(ctx, day)
 	if err != nil {
 		return "", err
 	}
-	merged, err := m.Merge(ctx, doc, pipeline.BuildDay(day, evs, nil))
+	merged, err := m.Merge(ctx, report.Current{Doc: doc}, pipeline.BuildDay(day, evs, nil))
 	return string(merged.Section), err
 }
 
