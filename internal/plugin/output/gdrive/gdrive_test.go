@@ -115,3 +115,32 @@ func TestPublishAsksToSignInFirst(t *testing.T) {
 	assert.ErrorContains(t, err, "gdrive is not signed in; run devtrack auth gdrive")
 	assert.ErrorIs(t, err, fs.ErrNotExist)
 }
+
+func TestArchiveUploadsTheZipToArchiveUnderTheFolderRoot(t *testing.T) {
+	tests := []struct {
+		name, folder string
+		want         []string // the folders down to the zip's
+	}{
+		{"folder pattern", "Activity/{{.ISOYear}}", []string{"Activity", "archive"}},
+		{"plain folder", "Work/Activity", []string{"Work", "Activity", "archive"}},
+		{"no folder", "", []string{"archive"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, g := newOutput(t, tt.folder, "")
+
+			require.NoError(t, g.Archive(t.Context(), output.Archive{Year: 2025, Path: "archive/2025.zip", Content: []byte("zip"), Files: 3}))
+
+			files := f.Files()
+			require.Len(t, files, len(tt.want)+1)
+			parent := "root"
+			for i, name := range tt.want {
+				assert.Equal(t, fixtures.GDriveFile{ID: files[i].ID, Name: name, MimeType: folderType, Parents: []string{parent}}, files[i])
+				parent = files[i].ID
+			}
+			assert.Equal(t, fixtures.GDriveFile{
+				ID: files[len(tt.want)].ID, Name: "2025.zip", MimeType: "application/zip", Parents: []string{parent}, Content: []byte("zip"),
+			}, files[len(tt.want)])
+		})
+	}
+}

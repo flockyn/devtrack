@@ -16,4 +16,8 @@
 // create it again only when Drive no longer has it. Uploads are multipart:
 // the metadata and the content in one request. A run without a report sends
 // nothing.
+//
+// Archive uploads a year's archive zip into the folder archive under the
+// folder root: the folder's leading names up to the first one with a
+// template, so Activity/{{.ISOYear}} archives into Activity/archive.
 package gdrive
