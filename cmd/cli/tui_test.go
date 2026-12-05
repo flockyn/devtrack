@@ -250,3 +250,22 @@ func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
 	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
 	assert.Contains(t, out.String(), "Added "+evs[0].ID[:8]+"  15:00  meeting  Call [REDACTED]\n")
 }
+
+func TestTUIRefusesNotesOfAnArchivedYear(t *testing.T) {
+	s := useArchived2025(t)
+	deps := testDeps(t)
+	ctx := context.Background()
+	at := time.Date(2025, 12, 1, 9, 0, 0, 0, jakarta)
+	note := event.Event{Type: event.Note, Time: at, Kind: "work", Text: "Lunch"}.Sealed()
+	require.NoError(t, s.Append(ctx, note))
+
+	assert.EqualError(t, deps.Add(ctx, at, "Review backlog"), archived2025)
+	assert.EqualError(t, deps.Save(ctx, at, collector.Entry{Kind: "work", Text: "Review backlog"}), archived2025)
+	assert.EqualError(t, deps.Edit(ctx, note, collector.Entry{Kind: "work", Text: "Long lunch"}), archived2025)
+	assert.EqualError(t, deps.Remove(ctx, note), archived2025)
+
+	raw, err := s.Raw(ctx, at)
+	require.NoError(t, err)
+	require.Len(t, raw, 1, "nothing is appended")
+	assert.Equal(t, note.ID, raw[0].ID)
+}
