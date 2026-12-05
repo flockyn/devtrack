@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/output"
@@ -181,4 +183,46 @@ func TestRunKeepsTheZipFromTheOutputsWhenSendToOutputsIsOff(t *testing.T) {
 	_, err := a.Run(t.Context(), 2025, january)
 
 	require.NoError(t, err)
+}
+
+func TestRunDeletesPushedLocalDaysOlderThanTheRetention(t *testing.T) {
+	day := func(y int, m time.Month, d int) time.Time { return time.Date(y, m, d, 9, 0, 0, 0, time.UTC) }
+	tests := []struct {
+		name      string
+		retention int
+		deleted   []time.Time
+	}{
+		{"delete once pushed", 0, []time.Time{day(2025, 11, 1), day(2025, 12, 20)}},
+		{"keep 35 days", 35, []time.Time{day(2025, 11, 1)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, a := newArchiver(t)
+			a.Config.LocalRetention = tt.retention
+			pushed := []time.Time{day(2025, 11, 1), day(2025, 12, 20), day(2026, 1, 15)}
+			hourAgo := time.Now().Add(-time.Hour)
+			for _, d := range pushed {
+				require.NoError(t, a.Store.Append(t.Context(), event.Event{Type: event.Note, Time: d, Kind: "work", Text: "x"}))
+				require.NoError(t, os.Chtimes(a.Store.Path(d), hourAgo, hourAgo))
+			}
+			require.NoError(t, a.Repo.Sync(t.Context(), day(2026, 1, 15)))
+			unpushed := day(2025, 12, 21)
+			require.NoError(t, a.Store.Append(t.Context(), event.Event{Type: event.Note, Time: unpushed, Kind: "work", Text: "y"}))
+
+			plan, err := a.Run(t.Context(), 2025, january)
+
+			require.NoError(t, err)
+			var want []time.Time
+			for _, d := range tt.deleted {
+				want = append(want, d.Truncate(24*time.Hour))
+				assert.NoFileExists(t, a.Store.Path(d))
+			}
+			assert.Equal(t, want, plan.Local)
+			for _, d := range append(pushed, unpushed) {
+				if !slices.Contains(tt.deleted, d) {
+					assert.FileExists(t, a.Store.Path(d))
+				}
+			}
+		})
+	}
 }

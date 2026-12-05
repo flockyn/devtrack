@@ -39,10 +39,10 @@ var (
 // Plan is what archiving a year writes and removes.
 type Plan struct {
 	Year   int
-	Zip    string   // slash-separated, relative to the log repo
-	Files  []string // the log repo files the zip holds
-	Remove []string // the log repo files removed once the zip is verified
-	Local  []string // the local day files deleted
+	Zip    string      // slash-separated, relative to the log repo
+	Files  []string    // the log repo files the zip holds
+	Remove []string    // the log repo files removed once the zip is verified
+	Local  []time.Time // the local days whose files are deleted
 }
 
 // Run pulls the log repo, archives year at now, pushes, and returns what it
@@ -79,7 +79,18 @@ func (a *Archiver) Run(ctx context.Context, year int, now time.Time) (Plan, erro
 	if err := a.Repo.Publish(ctx, "chore: archive "+strconv.Itoa(year), append([]string{p.Zip}, a.roots(year)...)...); err != nil {
 		return p, err
 	}
-	return p, a.send(ctx, output.Archive{Year: year, Path: p.Zip, Content: b, Files: len(p.Files)})
+	sent := a.send(ctx, output.Archive{Year: year, Path: p.Zip, Content: b, Files: len(p.Files)})
+	return p, errors.Join(sent, a.deleteLocal(ctx, p.Local))
+}
+
+// deleteLocal deletes the files of the local days.
+func (a *Archiver) deleteLocal(ctx context.Context, days []time.Time) error {
+	for _, day := range days {
+		if err := a.Store.Remove(ctx, day); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // send hands z to every output that archives, when send_to_outputs is on,
@@ -100,7 +111,7 @@ func (a *Archiver) send(ctx context.Context, z output.Archive) error {
 // Plan returns what archiving year at now would write and remove, reading
 // the log repo as it is. It fails with ErrNotOver before the year's last ISO
 // week ends and with ErrArchived when the zip exists.
-func (a *Archiver) Plan(_ context.Context, year int, now time.Time) (Plan, error) {
+func (a *Archiver) Plan(ctx context.Context, year int, now time.Time) (Plan, error) {
 	name, err := report.RenderFilename(a.Config.Name, time.Date(year, time.July, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		return Plan{}, fmt.Errorf("archive.name: %w", err)
@@ -122,7 +133,34 @@ func (a *Archiver) Plan(_ context.Context, year int, now time.Time) (Plan, error
 	if a.Config.RemoveOriginals {
 		p.Remove = p.Files
 	}
-	return p, nil
+	p.Local, err = a.local(ctx, year, now)
+	return p, err
+}
+
+// local returns the local days of year and before that were pushed and are
+// older than local_retention days at now.
+func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.Time, error) {
+	if a.Store == nil {
+		return nil, nil
+	}
+	days, err := a.Store.Days(ctx, time.Time{}, now)
+	if err != nil {
+		return nil, err
+	}
+	var old []time.Time
+	for _, day := range days {
+		if day.Year() > year || day.AddDate(0, 0, a.Config.LocalRetention+1).After(now) {
+			continue
+		}
+		pushed, err := a.Repo.Pushed(day)
+		if err != nil {
+			return nil, err
+		}
+		if pushed {
+			old = append(old, day)
+		}
+	}
+	return old, nil
 }
 
 // roots returns the slash-separated directories of the log repo that hold
