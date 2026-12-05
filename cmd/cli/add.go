@@ -43,7 +43,8 @@ func newAddCmd() *cobra.Command {
 		Long: `Add a manual entry for work Git can't see.
 
 With text, adds one entry. Without, reads one entry per line from stdin when
-it is piped, else opens $VISUAL or $EDITOR on a short template.
+it is piped, else opens the entry form in the terminal. --editor opens
+$VISUAL or $EDITOR on a short template instead.
 
 A line may start with @ (meeting), ! (blocker) or > (next step), and end with
 HH:MM-HH:MM (time range) and #project. The flags apply to every entry and win
