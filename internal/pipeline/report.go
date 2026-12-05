@@ -43,7 +43,7 @@ func (r Reporter) Merge(ctx context.Context, day report.Day) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	merged, err := r.Merger.Merge(ctx, doc, day)
+	merged, err := r.Merger.Merge(ctx, doc, nil, day)
 	if err != nil {
 		return Summary{}, err
 	}

@@ -99,10 +99,14 @@ func TestMergeUsesAValidAnswer(t *testing.T) {
 			strings.Contains(p, "Data:\n\n"+plainFriday)
 	})).Return(goodFriday+"\n\n", nil).Once()
 
-	got, err := newMerger(t, model).Merge(t.Context(), doc, fridayDay())
+	got, err := newMerger(t, model).Merge(t.Context(), doc, nil, fridayDay())
 
 	require.NoError(t, err)
-	assert.Equal(t, Merged{Section: []byte(goodFriday)}, got)
+	generated := "## Friday - Dec_05\n\n" +
+		"- Review onboarding docs\n" +
+		"- Payment tokenization release\n" +
+		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n"
+	assert.Equal(t, Merged{Section: []byte(goodFriday), Generated: []byte(generated)}, got)
 }
 
 // fridayDay is the day that renders as plainFriday.
@@ -125,10 +129,10 @@ func TestMergeRetriesOnceWithTheProblems(t *testing.T) {
 		return strings.Contains(p, "Your last answer was rejected:\n- the answer must start with the heading \"## Friday - Dec_05\"\n")
 	})).Return(answer, nil).Once()
 
-	got, err := newMerger(t, model).Merge(t.Context(), nil, day)
+	got, err := newMerger(t, model).Merge(t.Context(), nil, nil, day)
 
 	require.NoError(t, err)
-	assert.Equal(t, Merged{Section: []byte(answer)}, got)
+	assert.Equal(t, Merged{Section: []byte(answer), Generated: []byte(answer)}, got)
 }
 
 func TestMergeFallsBackWhenTheLLMDropsAHandWrittenLineGolden(t *testing.T) {
@@ -139,7 +143,7 @@ func TestMergeFallsBackWhenTheLLMDropsAHandWrittenLineGolden(t *testing.T) {
 	require.NoError(t, err)
 	model.EXPECT().Complete(mock.Anything, "the rules", mock.Anything).Return(string(plain), nil).Twice()
 
-	got, err := m.Merge(t.Context(), doc, sampleDay())
+	got, err := m.Merge(t.Context(), doc, nil, sampleDay())
 
 	require.NoError(t, err)
 	assert.True(t, got.Fallback)
@@ -152,10 +156,10 @@ func TestMergeWithoutAnLLMUsesThePlainList(t *testing.T) {
 	plain, err := m.Format.RenderDay(sampleDay())
 	require.NoError(t, err)
 
-	got, err := m.Merge(t.Context(), nil, sampleDay())
+	got, err := m.Merge(t.Context(), nil, nil, sampleDay())
 
 	require.NoError(t, err)
-	assert.Equal(t, Merged{Section: plain, Fallback: true}, got)
+	assert.Equal(t, Merged{Section: plain, Generated: plain, Fallback: true}, got)
 }
 
 func TestMergeFallsBackWhenTheLLMFails(t *testing.T) {
@@ -165,8 +169,49 @@ func TestMergeFallsBackWhenTheLLMFails(t *testing.T) {
 	plain, err := m.Format.RenderDay(sampleDay())
 	require.NoError(t, err)
 
-	got, err := m.Merge(t.Context(), nil, sampleDay())
+	got, err := m.Merge(t.Context(), nil, nil, sampleDay())
 
 	require.NoError(t, err)
-	assert.Equal(t, Merged{Section: plain, Fallback: true, Problems: []string{"overloaded"}}, got)
+	assert.Equal(t, Merged{Section: plain, Generated: plain, Fallback: true, Problems: []string{"overloaded"}}, got)
+}
+
+// branchDay is a day with a branch of app; with number set it has a request.
+func branchDay(number int) Day {
+	c := Change{Branch: "feat/login", State: "in progress"}
+	if number > 0 {
+		c = Change{Number: number, URL: "https://github.com/acme/app/pull/7", State: "open, checks failed"}
+	}
+	return Day{Date: date(2025, 12, 5), Tasks: []Task{{Repo: "app", Lines: []string{"Add login form"}, Changes: []Change{c}}}}
+}
+
+func TestMergeAgainReplacesTheLinesOfAnEarlierMergeGolden(t *testing.T) {
+	m := newMerger(t, nil)
+	first, err := m.Merge(t.Context(), nil, nil, branchDay(0))
+	require.NoError(t, err)
+	edited := strings.Replace(string(first.Section), "\n\n", "\n\n- Called the bank about the sandbox\n", 1)
+	doc := []byte("# Week\n\n" + edited)
+
+	got, err := m.Merge(t.Context(), doc, first.Generated, branchDay(7))
+
+	require.NoError(t, err)
+	fixtures.AssertReport(t, "weekly-days/merged_again_friday.golden.md", got.Section)
+}
+
+func TestMergeAgainAsksTheLLMWithoutTheLinesOfAnEarlierMerge(t *testing.T) {
+	first, err := newMerger(t, nil).Merge(t.Context(), nil, nil, branchDay(0))
+	require.NoError(t, err)
+	edited := strings.Replace(string(first.Section), "\n\n", "\n\n- Called the bank about the sandbox\n", 1)
+	current := "## Friday - Dec_05\n\n- Called the bank about the sandbox\n- app\n    - Add login form\n"
+	model := mocks.NewMockLLM(t)
+	m := newMerger(t, model)
+	plain, err := m.Format.RenderDay(branchDay(7))
+	require.NoError(t, err)
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.MatchedBy(func(p string) bool {
+		return strings.Contains(p, "Current section:\n\n"+current+"\nData:")
+	})).Return(string(plain), nil).Twice()
+
+	got, err := m.Merge(t.Context(), []byte(edited), first.Generated, branchDay(7))
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{`hand-written line missing: "- Called the bank about the sandbox"`}, got.Problems)
 }
