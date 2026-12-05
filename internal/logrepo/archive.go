@@ -23,3 +23,12 @@ func (r *Repo) Pull(ctx context.Context) error {
 	_, err = r.git(ctx, "pull", "-q", "--rebase", "origin", branch)
 	return err
 }
+
+// Publish commits the changes under the slash-separated paths, removals
+// included, with message and pushes. It needs a Pull first.
+func (r *Repo) Publish(ctx context.Context, message string, paths ...string) error {
+	if err := r.commit(ctx, message, paths...); err != nil {
+		return err
+	}
+	return r.push(ctx)
+}
