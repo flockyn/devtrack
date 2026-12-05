@@ -37,4 +37,12 @@
 // Every skipped host, and a skipped lookup, adds a note to the [Result], so
 // the events can be pushed without that host's requests and the gap recorded.
 // The dial and the clock are fields, so tests replace them.
+//
+// # Report data
+//
+// [BuildDay] turns the day's events and changes into report data: notes by
+// kind, and one task per repo with its request titles and commit subjects.
+// A request belongs to the repo whose remote holds its URL; a repo without
+// any request lists its branches as in progress. [NewMerger] builds the
+// report merger from the [report] and [llm] sections.
 package pipeline
