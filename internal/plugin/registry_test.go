@@ -42,6 +42,7 @@ func TestRegisterSetsTheConfigSpec(t *testing.T) {
 func TestBuildRejectsUnknownName(t *testing.T) {
 	_, err := Build[greeter]("unknown", config.Section{"type": "nope"})
 	assert.EqualError(t, err, `unknown type "nope"`)
+	assert.ErrorIs(t, err, ErrUnknown)
 }
 
 func TestBuildRejectsWrongType(t *testing.T) {

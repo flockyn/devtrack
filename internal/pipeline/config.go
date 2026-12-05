@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -123,12 +124,11 @@ func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
 // logged and skipped.
 func (d *Daily) UseOutputs(cfg *config.Config) error {
 	for _, s := range cfg.Outputs {
-		name := s.String(config.KindOutput.Selector())
-		if !plugin.Has(config.KindOutput, name) {
-			d.logf("outputs", "%s is not supported yet; skipped", name)
+		o, err := plugin.Build[output.Output](config.KindOutput, s)
+		if errors.Is(err, plugin.ErrUnknown) {
+			d.logf("outputs", "%s is not supported yet; skipped", s.String(config.KindOutput.Selector()))
 			continue
 		}
-		o, err := plugin.Build[output.Output](config.KindOutput, s)
 		if err != nil {
 			return err
 		}

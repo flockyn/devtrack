@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"sync"
@@ -31,14 +32,6 @@ func Register(kind config.Kind, name string, def Def) {
 	registry.defs[kind][name] = def
 }
 
-// Has reports whether a plugin called name is registered for kind.
-func Has(kind config.Kind, name string) bool {
-	registry.RLock()
-	defer registry.RUnlock()
-	_, ok := registry.defs[kind][name]
-	return ok
-}
-
 // Build makes the plugin that section s of kind selects.
 func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	var zero T
@@ -48,7 +41,7 @@ func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	def, ok := registry.defs[kind][name]
 	registry.RUnlock()
 	if !ok {
-		return zero, fmt.Errorf("unknown %s %q", sel, name)
+		return zero, fmt.Errorf("%w %s %q", ErrUnknown, sel, name)
 	}
 	p, err := def.New(s)
 	if err != nil {
@@ -60,3 +53,6 @@ func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	}
 	return t, nil
 }
+
+// ErrUnknown is wrapped by Build when no plugin has the selected name.
+var ErrUnknown = errors.New("unknown")
