@@ -1,0 +1,8 @@
+## {{.Heading}} ({{.Day.Date.Format "2006-01-02"}})
+{{if .HasItems}}{{range .Work}}- {{.}}
+{{end}}{{range .Meetings}}- meeting: {{.}}
+{{end}}{{range .Tasks}}- {{.Title}}
+{{range .Lines}}    - {{.}}
+{{end}}{{end}}{{end}}{{range .Blockers}}- blocker: {{.}}
+{{end}}{{range .Next}}- next: {{.}}
+{{end}}
