@@ -3,6 +3,7 @@ package pipeline_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"testing"
 	"time"
@@ -275,4 +276,57 @@ func TestLookupHandsEachHostOnlyItsOwnBranches(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []host.Change{{Number: 1}, {Number: 2}}, got.Changes)
+}
+
+// logged records the lines l logs.
+func logged(l *pipeline.Lookup) *[]string {
+	lines := &[]string{}
+	l.Logf = func(format string, args ...any) {
+		*lines = append(*lines, fmt.Sprintf(format, args...))
+	}
+	return lines
+}
+
+const waitingLine = "waiting for gitlab (VPN) until 19:00; connect the VPN or press Ctrl+C"
+
+func TestLookupSaysWhenAVPNHostItWaitedForIsReachable(t *testing.T) {
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return(nil, nil)
+	l, _ := vpnLookup(3, vpnHost(h))
+	lines := logged(&l)
+
+	_, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{waitingLine, "gitlab is reachable, looking up changes"}, *lines)
+}
+
+func TestLookupSaysNothingWhenItDoesNotWait(t *testing.T) {
+	for name, tc := range map[string]struct {
+		failures int
+		deadline time.Time
+		asked    bool
+	}{
+		"reachable at once": {deadline: start.Add(2 * time.Hour)},
+		"deadline passed":   {failures: 100, deadline: start.Add(-time.Minute)},
+		"user says skip":    {failures: 100, deadline: start.Add(2 * time.Hour), asked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := owning(t)
+			h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return(nil, nil).Maybe()
+			l, _ := vpnLookup(tc.failures, vpnHost(h))
+			l.Deadline = tc.deadline
+			if tc.asked {
+				asker := outputmocks.NewMockAsker(t)
+				asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
+				l.Asker = asker
+			}
+			lines := logged(&l)
+
+			_, err := l.Run(context.Background(), day, dayEvents())
+
+			require.NoError(t, err)
+			assert.Empty(t, *lines)
+		})
+	}
 }

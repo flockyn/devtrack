@@ -36,6 +36,9 @@ type Lookup struct {
 	Deadline time.Time    // when to stop waiting for an unreachable host
 	Asker    output.Asker // asks whether to keep waiting; nil waits unasked
 
+	// Logf writes a line to the run log; nil logs nothing.
+	Logf func(format string, args ...any)
+
 	// Reach, Now and Sleep stand in for the network and the clock; nil uses
 	// a TCP dial and the system clock.
 	Reach func(ctx context.Context, rawURL string) error
@@ -93,6 +96,9 @@ func (l *Lookup) setDefaults() {
 	if l.Sleep == nil {
 		l.Sleep = sleep
 	}
+	if l.Logf == nil {
+		l.Logf = func(string, ...any) {}
+	}
 }
 
 // dial opens and closes a TCP connection to the host and port of rawURL.
@@ -136,8 +142,12 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 	if err == nil {
 		return "", nil
 	}
-	if l.Asker != nil && l.Now().Before(l.Deadline) && !l.keepWaiting(ctx, t) {
+	waiting := l.Now().Before(l.Deadline)
+	if l.Asker != nil && waiting && !l.keepWaiting(ctx, t) {
 		return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
+	}
+	if waiting {
+		l.Logf("waiting for %s (VPN) until %s; connect the VPN or press Ctrl+C", t.Name, l.Deadline.Format("15:04"))
 	}
 	for {
 		left := l.Deadline.Sub(l.Now())
@@ -149,6 +159,7 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 			return "", err
 		}
 		if err = l.Reach(ctx, t.URL); err == nil {
+			l.Logf("%s is reachable, looking up changes", t.Name)
 			return "", nil
 		}
 	}

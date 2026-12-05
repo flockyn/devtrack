@@ -88,6 +88,19 @@ func TestDailyWarnsOfEachHostWhoseCertificateIsNotChecked(t *testing.T) {
 	assert.NotContains(t, log.String(), "github has ssl_verify")
 }
 
+func TestDailyLogsTheWaitForAVPNHost(t *testing.T) {
+	d, log, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, d.Day, mock.Anything).Return(nil, nil)
+	d.Lookup, _ = vpnLookup(1, vpnHost(h))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Contains(t, log.String(), "lookup: "+waitingLine+"\n"+
+		"lookup: gitlab is reachable, looking up changes\n")
+}
+
 func TestDailyPushesEvenWhenTheLookupFails(t *testing.T) {
 	d, log, pushed := newDaily(t)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
