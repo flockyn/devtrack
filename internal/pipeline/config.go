@@ -10,6 +10,8 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	_ "github.com/flockyn/devtrack/internal/plugin/host/github" // registers the plugin
 	_ "github.com/flockyn/devtrack/internal/plugin/host/gitlab" // registers the plugin
+	_ "github.com/flockyn/devtrack/internal/plugin/llm/ollama"  // registers the plugin
+	_ "github.com/flockyn/devtrack/internal/plugin/llm/openai"  // registers the plugin
 )
 
 // NewLookup makes the lookup of the hosts in cfg, waiting for unreachable
