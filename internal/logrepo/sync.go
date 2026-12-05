@@ -26,6 +26,8 @@ type Repo struct {
 	store *store.Store
 	state string
 	dir   string // the expanded repo path
+
+	written *checkpoint // what the last Write wrote, or nil
 }
 
 // New returns a Repo that syncs s with the log repository cfg, keeping its
@@ -35,8 +37,24 @@ func New(cfg config.LogRepo, s *store.Store, state string) *Repo {
 }
 
 // Sync pushes the store's unpushed and changed days through the day of
-// through.
+// through, with the settings.
 func (r *Repo) Sync(ctx context.Context, through time.Time) error {
+	if err := r.Write(ctx, through); err != nil {
+		return err
+	}
+	return r.Commit(ctx, EventsMessage(through))
+}
+
+// File is a file to commit, by its slash-separated path in the log repo.
+type File struct {
+	Path    string
+	Content []byte
+}
+
+// Write writes the store's unpushed and changed days through the day of
+// through, and the settings, into the log repo without committing them.
+func (r *Repo) Write(ctx context.Context, through time.Time) error {
+	r.written = nil
 	started := time.Now()
 	dir, err := platform.ExpandHome(r.cfg.Path, platform.SystemEnv().Home)
 	if err != nil {
@@ -65,13 +83,34 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 	if err := r.publishSettings(); err != nil {
 		return err
 	}
-	if err := r.commit(ctx, EventsMessage(through)); err != nil {
+	r.written = &checkpoint{day: through, synced: started}
+	return nil
+}
+
+// Commit writes files into the log repo and commits them with what Write
+// wrote, then pushes. It does nothing when Write wrote nothing.
+func (r *Repo) Commit(ctx context.Context, message string, files ...File) error {
+	if r.written == nil {
+		return nil
+	}
+	paths := []string{"events", settingsDir}
+	for _, f := range files {
+		path := filepath.Join(r.dir, filepath.FromSlash(f.Path))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return fmt.Errorf("create directory for %s: %w", f.Path, err)
+		}
+		if err := os.WriteFile(path, f.Content, 0o644); err != nil {
+			return fmt.Errorf("write %s: %w", f.Path, err)
+		}
+		paths = append(paths, f.Path)
+	}
+	if err := r.commit(ctx, message, paths...); err != nil {
 		return err
 	}
 	if err := r.push(ctx); err != nil {
 		return err
 	}
-	return r.setCheckpoint(checkpoint{day: through, synced: started})
+	return r.setCheckpoint(*r.written)
 }
 
 // fileTimeSlack widens "changed since the last sync" to cover coarse file
@@ -173,10 +212,9 @@ func (r *Repo) publishSettings() error {
 	return nil
 }
 
-// commit commits the changed day files and settings with message, if any
-// changed.
-func (r *Repo) commit(ctx context.Context, message string) error {
-	status, err := r.git(ctx, "status", "--porcelain", "-z", "--untracked-files=all", "--", "events", settingsDir)
+// commit commits the changed files under paths with message, if any changed.
+func (r *Repo) commit(ctx context.Context, message string, paths ...string) error {
+	status, err := r.git(ctx, append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, paths...)...)
 	if err != nil || status == "" {
 		return err
 	}

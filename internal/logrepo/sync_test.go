@@ -370,3 +370,22 @@ func TestSyncPublishesTheSettingsInPlaceOfTheOldOnes(t *testing.T) {
 	assert.Equal(t, "daily/day.md.tmpl\nprompt.md", fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD:.devtrack"))
 	assert.Equal(t, "new", remoteFile(t, remote, ".devtrack/prompt.md"))
 }
+
+func TestCommitPushesTheWrittenEventsAndTheFilesInOneCommit(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	m.repo.Settings = map[string][]byte{"prompt.md": []byte("Merge it.\n")}
+	require.NoError(t, m.repo.Write(t.Context(), at(1, 18)))
+	assert.Empty(t, fixtures.Git(t, remote, "for-each-ref"), "writing pushes nothing")
+
+	require.NoError(t, m.repo.Commit(t.Context(), "docs: 2026-12-01", File{Path: "logs/2026/12-01.md", Content: []byte("# Log\n")}))
+
+	assert.Equal(t, "docs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"), "one commit")
+	assert.Equal(t, ".devtrack/prompt.md\nevents/2026/12/01.jsonl\nlogs/2026/12-01.md",
+		fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"))
+	assert.Equal(t, "# Log", remoteFile(t, remote, "logs/2026/12-01.md"))
+	last, err := LastPush(m.state)
+	require.NoError(t, err)
+	assert.False(t, last.IsZero(), "the checkpoint is set")
+}
