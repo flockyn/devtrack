@@ -51,7 +51,9 @@ func runBot(cmd *cobra.Command, _ []string) error {
 	}
 	b := &bot.Bot{
 		API: botapi.New(token, s.String("base_url")), ChatID: s.Int("chat_id"), State: paths.State,
-		Commands: map[string]bot.Command{"add": self("add", "--"), "status": self("status")},
+		Commands: map[string]bot.Command{
+			"add": self("add", "--"), "status": self("status"), "today": self("report", "preview"),
+		},
 	}
 	return b.Run(cmd.Context())
 }

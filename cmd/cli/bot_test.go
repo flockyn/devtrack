@@ -72,3 +72,12 @@ func TestBotShowsTheStatus(t *testing.T) {
 	assert.Contains(t, got, "Events today:       1\n")
 	assert.Contains(t, got, "Next scheduled run: not scheduled\n")
 }
+
+func TestBotShowsTodaysSection(t *testing.T) {
+	f, _ := startBot(t, "[log_repo]\npath = '"+t.TempDir()+"'\nremote = 'git@git.example.com:you/log.git'\n")
+	reply(t, f, "/add Review backlog")
+
+	got := reply(t, f, "/today")
+
+	assert.Regexp(t, `^## \w+ - \w{3}_\d{2}\n\n- Review backlog\n$`, got)
+}
