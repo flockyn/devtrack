@@ -1,6 +1,13 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.2.0-rc.1...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.2.0-rc.2...0.x)
+
+## [v0.2.0-rc.2](https://github.com/flockyn/devtrack/compare/v0.2.0-rc.1...v0.2.0-rc.2) - 2026-12-05
+
+* [0.x] Look up requests updated any time on the day by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/85
+* [0.x] Wait only for VPN hosts the day's branches use by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/86
+* [0.x] Allow turning off certificate verification per code host by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/88
+* [0.x] Say when daily waits for a VPN host by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/90
 
 ## [v0.2.0-rc.1](https://github.com/flockyn/devtrack/compare/v0.1.0...v0.2.0-rc.1) - 2026-12-05
 
