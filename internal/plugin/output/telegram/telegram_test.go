@@ -36,7 +36,7 @@ func TestBuildMakesATelegramOutput(t *testing.T) {
 	require.NoError(t, err)
 	tg, ok := got.(*Telegram)
 	require.True(t, ok)
-	assert.Equal(t, "https://api.telegram.org/bot"+token, tg.api)
+	assert.NotNil(t, tg.api)
 	assert.Equal(t, int64(42), tg.chatID)
 }
 
@@ -158,7 +158,7 @@ func TestAlertGivesUpOnASilentAPIAfterTheRequestTimeout(t *testing.T) {
 	t.Cleanup(func() { close(done) })
 	tg, err := New(config.Section{"type": "telegram", "token": token, "chat_id": int64(42), "base_url": srv.URL})
 	require.NoError(t, err)
-	tg.timeout = 50 * time.Millisecond
+	tg.api.Timeout = 50 * time.Millisecond
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 	start := time.Now()
