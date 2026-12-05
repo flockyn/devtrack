@@ -3,12 +3,14 @@ package tui
 import (
 	"context"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -237,4 +239,33 @@ func TestQQuitsAndCtrlCQuitsEvenWhileAdding(t *testing.T) {
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	require.NotNil(t, cmd)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
+}
+
+// colorModel returns a model whose renderer writes to a true-color terminal
+// with the environment env.
+func colorModel(t *testing.T, env ...string) Model {
+	t.Helper()
+	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	r := lipgloss.NewRenderer(io.Discard, termenv.WithTTY(true), termenv.WithEnvironment(environ(env)))
+	m := New(context.Background(), (&fake{days: map[string][]event.Event{}}).deps(), tuesday, r)
+	return do(t, m, m.Init())
+}
+
+// environ is a fixed environment for termenv.
+type environ []string
+
+func (e environ) Environ() []string { return e }
+
+func (e environ) Getenv(key string) string {
+	for _, kv := range e {
+		if k, v, _ := strings.Cut(kv, "="); k == key {
+			return v
+		}
+	}
+	return ""
+}
+
+func TestViewIsColoredUnlessNOCOLORIsSet(t *testing.T) {
+	assert.Contains(t, colorModel(t).View(), "\x1b[")
+	assert.NotContains(t, colorModel(t, "NO_COLOR=1").View(), "\x1b[")
 }
