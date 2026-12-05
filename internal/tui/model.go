@@ -24,6 +24,7 @@ type Deps struct {
 	Preview func(ctx context.Context, day time.Time) (string, error)
 	Run     func(ctx context.Context, day time.Time) (string, error) // the daily run; returns its log
 	Status  func(ctx context.Context, day time.Time) (string, error) // the day is not used
+	Remove  func(ctx context.Context, target event.Event) error      // removes a manual entry
 }
 
 // Model is the Today view.
@@ -36,6 +37,7 @@ type Model struct {
 	sel    int    // the index of the selected entry
 	note   string // the last outcome or error, shown under the list
 	adding bool   // the quick-add prompt is open
+	delete bool   // the note asks to confirm deleting the selected entry
 	panel  string // the title of the open text panel, if any
 	body   string // the open text panel's text
 	input  textinput.Model
@@ -94,6 +96,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.adding {
 			return m.onAddKey(msg)
 		}
+		if m.delete {
+			return m.onDeleteKey(msg)
+		}
 		if m.panel != "" {
 			return m.onPanelKey(msg)
 		}
@@ -108,6 +113,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.body += "\n" + errNote(msg.err) + "\n"
 		}
 		m.panel, m.body = msg.title, msg.body
+	case deletedMsg:
+		m.note = "Deleted."
+		if msg.err != nil {
+			m.note = errNote(msg.err)
+		}
+		return m, m.load()
 	case addedMsg:
 		if msg.err != nil {
 			m.note = errNote(msg.err)
@@ -142,6 +153,13 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "a":
 		m.adding, m.note = true, ""
 		return m, m.input.Focus()
+	case "d":
+		e, ok := m.selected()
+		if !ok {
+			m.note = "Only manual entries can be deleted."
+			return m, nil
+		}
+		m.delete, m.note = true, fmt.Sprintf("Delete %q? y/n", e.Text)
 	case "p":
 		return m.open("Preview", m.deps.Preview)
 	case "r":
@@ -190,6 +208,27 @@ func (m Model) onPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+// deletedMsg is the outcome of a delete.
+type deletedMsg struct{ err error }
+
+// selected returns the selected entry when it is a manual one.
+func (m Model) selected() (event.Event, bool) {
+	if m.sel >= len(m.events) || m.events[m.sel].Type != event.Note {
+		return event.Event{}, false
+	}
+	return m.events[m.sel], true
+}
+
+// onDeleteKey deletes the selected entry on y and cancels on any other key.
+func (m Model) onDeleteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	m.delete, m.note = false, ""
+	if msg.String() != "y" {
+		return m, nil
+	}
+	ctx, target, remove := m.ctx, m.events[m.sel], m.deps.Remove
+	return m, func() tea.Msg { return deletedMsg{err: remove(ctx, target)} }
 }
 
 // onAddKey handles a key in the quick-add prompt.

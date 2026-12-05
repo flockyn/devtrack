@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,11 +27,12 @@ var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
 
 // fake records what the model asks of it and answers from its fields.
 type fake struct {
-	days   map[string][]event.Event
-	asked  []string // the days asked for, YYYY-MM-DD
-	added  []string // the quick-add lines, as "YYYY-MM-DD line"
-	ran    []string // the days run, YYYY-MM-DD
-	runErr error
+	days    map[string][]event.Event
+	asked   []string // the days asked for, YYYY-MM-DD
+	added   []string // the quick-add lines, as "YYYY-MM-DD line"
+	ran     []string // the days run, YYYY-MM-DD
+	removed []string // the ids of removed notes
+	runErr  error
 }
 
 func (f *fake) deps() Deps {
@@ -49,6 +51,12 @@ func (f *fake) deps() Deps {
 		},
 		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
+		},
+		Remove: func(_ context.Context, target event.Event) error {
+			f.removed = append(f.removed, target.ID)
+			d := target.Time.Format(time.DateOnly)
+			f.days[d] = slices.DeleteFunc(f.days[d], func(e event.Event) bool { return e.ID == target.ID })
+			return nil
 		},
 		Add: func(_ context.Context, day time.Time, line string) error {
 			if strings.HasPrefix(line, "bad") {
@@ -334,4 +342,41 @@ func TestUpAndDownSelectAnEntry(t *testing.T) {
 
 	m = press(t, m, key("k"))
 	assert.Contains(t, m.View(), "> 08:00")
+}
+
+// twoEntries is a day with a manual entry, selected first, and a commit.
+func twoEntries() *fake {
+	return &fake{days: map[string][]event.Event{"2026-12-01": {
+		{ID: "n1", Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog"},
+		{ID: "c1", Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
+	}}}
+}
+
+func TestDDeletesTheSelectedNoteOnceConfirmed(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("d"))
+	require.Contains(t, m.View(), `Delete "Review backlog"? y/n`)
+
+	m = press(t, m, key("y"))
+
+	assert.Equal(t, []string{"n1"}, f.removed)
+	assert.NotContains(t, m.View(), "Review backlog", "the day is read again")
+	assert.Contains(t, m.View(), "Deleted.")
+}
+
+func TestDDoesNothingUnlessConfirmed(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("d"), key("n"))
+
+	assert.Empty(t, f.removed)
+	assert.NotContains(t, m.View(), "y/n")
+	assert.Contains(t, m.View(), "Review backlog")
+}
+
+func TestDRefusesAGitEvent(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("down"), key("d"), key("y"))
+
+	assert.Empty(t, f.removed)
+	assert.Contains(t, m.View(), "Only manual entries can be deleted.")
 }
