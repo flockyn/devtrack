@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	dtconfig "github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/pipeline"
@@ -74,7 +75,7 @@ type reportCase struct {
 	format   string
 	language string
 	day      string
-	local    []string // fixtures the workstation pushed, in DD.jsonl: events/ ones, or n8n/ ones with that prefix
+	local    []string // events/ fixtures the workstation pushed, in DD.jsonl
 	changes  string   // n8n fixture of the requests the lookup found, in DD.changes.json
 	remote   []string // n8n/ fixtures of /add notes, in DD.remote.jsonl
 	existing string   // n8n fixture holding the report file, if any
@@ -110,11 +111,7 @@ func dayLines(t *testing.T, b []byte, day string) []byte {
 func eventFiles(t *testing.T, c reportCase) (local, remote []byte) {
 	t.Helper()
 	for _, path := range c.local {
-		b := fixtures.Events
-		if rest, ok := strings.CutPrefix(path, "n8n/"); ok {
-			b, path = fixtures.N8nFile, rest
-		}
-		local = append(local, dayLines(t, b(t, path), c.day)...)
+		local = append(local, dayLines(t, fixtures.Events(t, path), c.day)...)
 	}
 	for _, path := range c.remote {
 		remote = append(remote, dayLines(t, fixtures.N8nFile(t, path), c.day)...)
@@ -142,6 +139,16 @@ func writeFile(t *testing.T, dir, rel string, b []byte) {
 	require.NoError(t, os.WriteFile(path, b, 0o644))
 }
 
+// changeRecords returns the records of the n8n change records fixture at path.
+func changeRecords(t *testing.T, path string) []logrepo.Change {
+	t.Helper()
+	var f struct {
+		Changes []logrepo.Change `json:"changes"`
+	}
+	require.NoError(t, json.Unmarshal(fixtures.N8nFile(t, path), &f))
+	return f.Changes
+}
+
 // lookupResult returns the requests of c's change records as the lookup
 // found them, in the order devtrack recorded them.
 func lookupResult(t *testing.T, c reportCase) []host.Change {
@@ -149,16 +156,8 @@ func lookupResult(t *testing.T, c reportCase) []host.Change {
 	if c.changes == "" {
 		return nil
 	}
-	var f struct {
-		V       int              `json:"v"`
-		Day     string           `json:"day"`
-		Changes []logrepo.Change `json:"changes"`
-	}
-	require.NoError(t, json.Unmarshal(fixtures.N8nFile(t, c.changes), &f))
-	require.Equal(t, 1, f.V)
-	require.Equal(t, c.day, f.Day)
 	var out []host.Change
-	for _, r := range f.Changes {
+	for _, r := range changeRecords(t, c.changes) {
 		out = append(out, host.Change{
 			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline,
 			Branch: host.Branch{Remote: r.Remote, Name: r.Branch},
@@ -263,7 +262,7 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
 	local, remote := []string{"day.input.jsonl"}, []string{"add.golden.jsonl"}
-	requests := []string{"n8n/changes.events.jsonl"}
+	requests := []string{"requests.input.jsonl"}
 	cases := []reportCase{
 		{name: "new weekly file", format: "weekly-days", day: "2026-12-01", local: local, remote: remote, answers: []answer{titled}},
 		{name: "daily file in another language", format: "daily", language: "Bahasa Indonesia", day: "2026-12-01",
@@ -377,7 +376,7 @@ func TestLoadDayRefusesChangeRecordsItCannotRead(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			c := reportCase{day: "2026-12-03", local: []string{"n8n/changes.events.jsonl"}}
+			c := reportCase{day: "2026-12-03", local: []string{"requests.input.jsonl"}}
 			dir := logRepo(t, c, settings(t, "weekly-days"), "")
 			writeFile(t, dir, "events/2026/12/03.changes.json", []byte(b))
 			res := tryCode(t, w, "Load day", codeRun{
@@ -387,4 +386,33 @@ func TestLoadDayRefusesChangeRecordsItCannotRead(t *testing.T) {
 			assert.Contains(t, res.Error, "change records")
 		})
 	}
+}
+
+// TestChangeRecordsFixtureIsWhatDevtrackWrites pins the change records the
+// report cases read to the file devtrack's log repo sync writes for them.
+func TestChangeRecordsFixtureIsWhatDevtrackWrites(t *testing.T) {
+	fixtures.IsolateGit(t)
+	c := reportCase{day: "2026-12-03", local: []string{"requests.input.jsonl"}, changes: "changes.input.json"}
+	date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
+	require.NoError(t, err)
+	paths := platform.Paths{Data: t.TempDir(), State: t.TempDir()}
+	st := store.New(paths, jakarta)
+	local, _ := eventFiles(t, c)
+	writeFile(t, filepath.Dir(st.Path(date)), filepath.Base(st.Path(date)), local)
+	remote := filepath.Join(t.TempDir(), "log.git")
+	fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
+	dir := filepath.Join(t.TempDir(), "log")
+	repo := logrepo.New(dtconfig.LogRepo{Path: dir, Remote: remote}, st, paths.State)
+	records := changeRecords(t, c.changes)
+	looked := []host.Branch{{Remote: "git@gitlab.example.com:team/api.git", Name: "chore/deps"}}
+	for _, r := range records {
+		looked = append(looked, host.Branch{Remote: r.Remote, Name: r.Branch})
+	}
+	repo.Changes = &logrepo.Changes{Day: date, Looked: looked, Records: records}
+
+	require.NoError(t, repo.Write(context.Background(), date))
+
+	got, err := os.ReadFile(filepath.Join(dir, "events", "2026", "12", "03.changes.json"))
+	require.NoError(t, err)
+	assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
 }
