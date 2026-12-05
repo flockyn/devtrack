@@ -105,9 +105,22 @@ type checkpoint struct {
 	day, synced time.Time
 }
 
+// LastPush returns when the sync that last pushed from the state dir started,
+// or the zero time before any push.
+func LastPush(state string) (time.Time, error) {
+	cp, err := readCheckpoint(state)
+	return cp.synced, err
+}
+
 // checkpoint returns the last checkpoint, or zero times before any push.
 func (r *Repo) checkpoint() (checkpoint, error) {
-	b, err := os.ReadFile(filepath.Join(r.state, checkpointFile))
+	return readCheckpoint(r.state)
+}
+
+// readCheckpoint reads the checkpoint in the state dir, or zero times before
+// any push.
+func readCheckpoint(state string) (checkpoint, error) {
+	b, err := os.ReadFile(filepath.Join(state, checkpointFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return checkpoint{}, nil
 	}

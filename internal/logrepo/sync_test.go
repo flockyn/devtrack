@@ -339,3 +339,19 @@ func TestSyncAfterABackdatedPushPushesNothingNew(t *testing.T) {
 
 	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
 }
+
+func TestLastPushIsWhenTheLastPushingSyncStarted(t *testing.T) {
+	m := newMachine(t, newRemote(t))
+	last, err := LastPush(m.state)
+	require.NoError(t, err)
+	assert.True(t, last.IsZero(), "nothing pushed yet")
+
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	before := time.Now()
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	last, err = LastPush(m.state)
+	require.NoError(t, err)
+	assert.False(t, last.Before(before), "last push %v is before the sync %v", last, before)
+	assert.False(t, last.After(time.Now()))
+}
