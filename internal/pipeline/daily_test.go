@@ -21,6 +21,7 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/store"
+	"github.com/flockyn/devtrack/test/fixtures"
 	outputs "github.com/flockyn/devtrack/test/mocks/output"
 )
 
@@ -307,4 +308,29 @@ func TestDailyAlertsTheOutputsOfAFailedRunAndLogsAFailedAlert(t *testing.T) {
 
 	require.EqualError(t, d.Run(t.Context()), "push: remote rejected")
 	assert.Contains(t, log.String(), "alert: failed: offline\n")
+}
+
+func TestDailyGoesOnWithoutTheLookupWhenSkippedOnTelegram(t *testing.T) {
+	d, _, pushed := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	tg := fixtures.NewTelegram(t, "123456:test-token")
+	tg.PressOnAsk("skip")
+	d.Lookup = pipeline.Lookup{
+		Hosts:    []pipeline.Target{vpnHost(owning(t))},
+		Deadline: time.Now().Add(time.Hour),
+		Reach:    func(context.Context, string) error { return errors.New("no route to host") },
+		Sleep:    func(context.Context, time.Duration) error { return errors.New("waited instead of asking") },
+	}
+	cfg := config.Default()
+	cfg.Outputs = []config.Section{{"type": "telegram", "token": "123456:test-token", "chat_id": int64(42), "base_url": tg.URL}}
+	require.NoError(t, d.UseOutputs(&cfg))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"gitlab: lookup skipped by the user, not reachable: no route to host"}, d.Found.Notes)
+	assert.Equal(t, []time.Time{d.Day}, *pushed)
+	sent := tg.Sent()
+	require.Len(t, sent, 2)
+	assert.Contains(t, sent[0].Text, "gitlab is not reachable")
+	assert.Equal(t, string(d.Summary.Section), sent[1].Text)
 }
