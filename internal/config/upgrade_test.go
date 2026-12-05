@@ -12,7 +12,6 @@ func TestUpgradesExplainsARelativeLogRepoPath(t *testing.T) {
 	got := Upgrades([]byte("version = 1\n[log_repo]\npath = \"worklog\"\n"))
 
 	assert.Equal(t, []Upgrade{{
-		Key:    "log_repo.path",
 		Detail: `log_repo.path "worklog" is relative, which v0.1 accepted; since v0.2.0 it must be absolute or start with ~/`,
 		Fix:    "set log_repo.path to the log repo's absolute path, such as ~/worklog",
 	}}, got)

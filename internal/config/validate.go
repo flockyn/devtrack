@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -41,15 +42,13 @@ func validate(ps *problems, c *Config) {
 }
 
 func validateTop(ps *problems, c *Config) {
-	switch c.Version {
-	case Version:
-	case 0:
+	switch {
+	case c.Version == Version:
+	case c.Version == 0:
 		ps.add("version", "missing; add version = %d", Version)
+	case c.Version > Version:
+		ps.add("version", "%v", event.NewerVersion("config", c.Version, Version))
 	default:
-		if c.Version > Version {
-			ps.add("version", "version %d is newer than this devtrack reads (%d); update devtrack", c.Version, Version)
-			break
-		}
 		ps.add("version", "unsupported version %d; this build reads version %d", c.Version, Version)
 	}
 	if _, err := c.Location(); err != nil {

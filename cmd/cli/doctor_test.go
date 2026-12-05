@@ -86,7 +86,7 @@ func TestDoctorFailsInvalidConfig(t *testing.T) {
 	path := useDoctor(t, "version = 2\n")
 	out, err := run(t, "dev", "doctor")
 	require.Error(t, err)
-	assert.Contains(t, out, "[fail] config: "+path+":1: version: version 2 is newer than this devtrack reads (1); update devtrack\n"+
+	assert.Contains(t, out, "[fail] config: "+path+":1: version: config version 2 is newer than this devtrack reads (1); update devtrack\n"+
 		"       fix: edit "+path+", then run \"devtrack config validate\"\n")
 }
 

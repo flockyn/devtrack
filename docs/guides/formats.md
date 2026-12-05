@@ -12,7 +12,7 @@ later release can no longer read it.
 
 | Format | Version | Unknown keys or fields | A newer version |
 |---|---|---|---|
-| Config file | `version = 1` | an error, so a typo is caught | refused: "version 2 is newer than this devtrack reads (1); update devtrack" |
+| Config file | `version = 1` | an error, so a typo is caught | refused: "config version 2 is newer than this devtrack reads (1); update devtrack" |
 | Events (`DD.jsonl`) | `"v": 1` on every line | ignored | refused with the same message; nothing is skipped silently |
 | Change records (`DD.changes.json`) | `"v": 1` | ignored | refused with the same message, so the file is never rewritten as version 1 |
 | Remote mode webhook body | `"v": 1` | ignored by the shipped n8n workflows | refused by them with `400` |

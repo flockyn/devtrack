@@ -67,6 +67,12 @@ type Event struct {
 	TargetTime time.Time `json:"target_time,omitzero"` // time of that note
 }
 
+// NewerVersion returns ErrNewerVersion for a what of version got, newer than
+// the version want that this build reads, asking to update devtrack.
+func NewerVersion(what string, got, want int) error {
+	return fmt.Errorf("%s version %d is %w (%d); update devtrack", what, got, ErrNewerVersion, want)
+}
+
 // Known reports whether t is one of the defined event types.
 func (t Type) Known() bool {
 	switch t {
@@ -106,7 +112,7 @@ func (e Event) Sealed() Event {
 func (e Event) Validate() error {
 	switch {
 	case e.V > Version:
-		return fmt.Errorf("event version %d is %w (%d); update devtrack", e.V, ErrNewerVersion, Version)
+		return NewerVersion("event", e.V, Version)
 	case e.V != Version:
 		return fmt.Errorf("%w: %d", ErrWrongVersion, e.V)
 	case !e.Type.Known():

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 )
 
@@ -75,7 +76,7 @@ func keptChanges(path string, looked []host.Branch) ([]Change, error) {
 		err = json.Unmarshal(b, &old)
 	}
 	if err == nil && old.V > changesVersion {
-		err = fmt.Errorf("version %d is newer than this devtrack reads (%d); update devtrack", old.V, changesVersion)
+		err = event.NewerVersion("change records", old.V, changesVersion)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read change records: %w", err)

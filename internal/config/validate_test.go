@@ -83,7 +83,7 @@ func TestValidateRequiresVersion(t *testing.T) {
 func TestValidateRefusesANewerVersion(t *testing.T) {
 	_, err := Parse("config", []byte("version = 2\n"))
 	assert.Equal(t, []Problem{{Key: "version", Line: 1,
-		Message: "version 2 is newer than this devtrack reads (1); update devtrack"}}, problemsOf(t, err))
+		Message: "config version 2 is newer than this devtrack reads (1); update devtrack"}}, problemsOf(t, err))
 }
 
 func TestCheckURL(t *testing.T) {

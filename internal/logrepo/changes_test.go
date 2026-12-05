@@ -109,5 +109,5 @@ func TestKeptChangesRefusesANewerVersion(t *testing.T) {
 
 	_, err := keptChanges(path, nil)
 
-	assert.EqualError(t, err, "read change records: version 2 is newer than this devtrack reads (1); update devtrack")
+	assert.EqualError(t, err, "read change records: change records version 2 is newer than this devtrack reads (1); update devtrack")
 }
