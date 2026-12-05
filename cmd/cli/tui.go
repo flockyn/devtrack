@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"time"
 
@@ -37,6 +38,9 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, error) {
 		Preview: func(ctx context.Context, day time.Time) (string, error) {
 			return previewPlain(ctx, cmd, n, day)
 		},
+		Run: func(ctx context.Context, day time.Time) (string, error) {
+			return runCommand(ctx, cmd, version, "daily", "--date", day.Format(time.DateOnly))
+		},
 	}, nil
 }
 
@@ -63,4 +67,20 @@ func previewPlain(ctx context.Context, cmd *cobra.Command, n *notes, day time.Ti
 	}
 	merged, err := m.Merge(ctx, doc, pipeline.BuildDay(day, evs, nil))
 	return string(merged.Section), err
+}
+
+// runCommand runs the devtrack command args, with cmd's --config, and
+// returns what it printed.
+func runCommand(ctx context.Context, cmd *cobra.Command, version string, args ...string) (string, error) {
+	if path, _ := cmd.Flags().GetString(configFlag); path != "" {
+		args = append(args, "--"+configFlag, path)
+	}
+	root := NewRootCmd(version)
+	var out bytes.Buffer
+	root.SetIn(&bytes.Buffer{})
+	root.SetOut(&out)
+	root.SetErr(&out)
+	root.SetArgs(args)
+	err := root.ExecuteContext(ctx)
+	return out.String(), err
 }

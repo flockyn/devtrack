@@ -13,6 +13,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/tui"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // fakeTerminal makes the root command see a terminal on stdout and records
@@ -93,4 +94,16 @@ func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Review backlog\n", got)
+}
+
+func TestTUIRunRunsDailyForTheDayAndReturnsItsLog(t *testing.T) {
+	remote := useLogRepo(t, "")
+	deps := testDeps(t)
+	require.NoError(t, deps.Add(context.Background(), tuesday, "Review backlog"))
+
+	out, err := deps.Run(context.Background(), tuesday)
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "collect: 1 events\n")
+	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.jsonl"), `"text":"Review backlog"`)
 }
