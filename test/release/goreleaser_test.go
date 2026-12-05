@@ -118,3 +118,25 @@ func TestTapTemplatesRenderWithAndWithoutTheToken(t *testing.T) {
 		assert.Equal(t, "true", renderEnv(t, skip, map[string]string{}))
 	}
 }
+
+// A GitHub App's token makes GitHub sign the tap commits, but only when GoReleaser leaves out the author.
+func TestTapCommitsAreMadeAsTheGitHubApp(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", ".goreleaser.yaml"))
+	require.NoError(t, err)
+	type tap struct {
+		CommitAuthor struct {
+			UseGitHubAppToken bool `yaml:"use_github_app_token"`
+		} `yaml:"commit_author"`
+	}
+	var cfg struct {
+		Casks  []tap `yaml:"homebrew_casks"`
+		Scoops []tap `yaml:"scoops"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &cfg))
+	taps := append(cfg.Casks, cfg.Scoops...)
+	require.Len(t, taps, 2)
+	for _, tp := range taps {
+		assert.True(t, tp.CommitAuthor.UseGitHubAppToken)
+	}
+}

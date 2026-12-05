@@ -115,11 +115,24 @@ jobs:
           highest=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
           if [[ "v$VERSION" == "$highest" ]]; then echo "make_latest=true"; else echo "make_latest=false"; fi | tee -a "$GITHUB_OUTPUT"
 
+      # A token of the GitHub App installed on the Homebrew tap and the Scoop bucket; GitHub signs its commits.
+      # Without the app this step is skipped and the personal token, if any, is used instead.
+      - name: Get a token for the Homebrew tap and the Scoop bucket
+        id: tap
+        if: vars.TAP_APP_ID != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.TAP_APP_ID }}
+          private-key: ${{ secrets.TAP_APP_PRIVATE_KEY }}
+          owner: flockyn
+          repositories: homebrew-tap,scoop-bucket
+          permission-contents: write
+
       - name: Build and publish the release
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MAKE_LATEST: ${{ steps.latest.outputs.make_latest }}
-          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
+          TAP_GITHUB_TOKEN: ${{ steps.tap.outputs.token || secrets.TAP_GITHUB_TOKEN }}
         run: |
           goreleaser release --clean --release-notes "$RUNNER_TEMP/notes.md"
 
