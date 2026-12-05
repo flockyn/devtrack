@@ -206,3 +206,21 @@ func TestChangesAsksForRequestsUpdatedSinceTheStartOfTheDay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-03T00:00:00+01:00", (<-queries).Get("updated_after"))
 }
+
+func TestChangesChecksTheCertificateUnlessSSLVerifyIsFalse(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(srv.Close)
+	branches := []host.Branch{{Remote: srv.URL + "/group/sub/app.git", Name: "main"}}
+
+	h, err := New(config.Section{"type": "gitlab", "url": srv.URL, "token": "glpat-example"})
+	require.NoError(t, err)
+	_, err = h.Changes(context.Background(), day, branches)
+	assert.ErrorContains(t, err, "certificate")
+
+	h, err = New(config.Section{"type": "gitlab", "url": srv.URL, "token": "glpat-example", "ssl_verify": false})
+	require.NoError(t, err)
+	_, err = h.Changes(context.Background(), day, branches)
+	assert.NoError(t, err)
+}
