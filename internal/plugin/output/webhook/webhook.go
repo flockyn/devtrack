@@ -50,7 +50,9 @@ func (o *Output) Publish(ctx context.Context, r output.Report) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set(hook.SignatureHeader, hook.Sign(o.secret, body))
+	if o.secret != "" {
+		req.Header.Set(hook.SignatureHeader, hook.Sign(o.secret, body))
+	}
 	resp, err := o.client.Do(req)
 	if err != nil {
 		return fmt.Errorf("webhook: %w", err)

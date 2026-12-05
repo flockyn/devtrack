@@ -69,3 +69,14 @@ func TestPublishPostsTheReportSigned(t *testing.T) {
 		"content": "# Log\n\n## Tuesday\n\n- standup\n",
 	}, payload)
 }
+
+func TestPublishWithoutASecretSendsNoSignature(t *testing.T) {
+	srv, got := server(t, http.StatusOK)
+	o, err := webhook.New(config.Section{"type": "webhook", "url": srv.URL})
+	require.NoError(t, err)
+
+	require.NoError(t, o.Publish(t.Context(), report))
+
+	require.Len(t, *got, 1)
+	assert.NotContains(t, (*got)[0].header, "X-Devtrack-Signature")
+}
