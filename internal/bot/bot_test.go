@@ -3,6 +3,7 @@ package bot_test
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,4 +133,39 @@ func TestRunSaysSoWhenACommandHasNothingToShow(t *testing.T) {
 	f.Say(42, "/today")
 
 	assert.Equal(t, "Nothing to show.", waitSent(t, f, 1)[0].Text)
+}
+
+func TestRunStartsWhileRunningIsChecked(t *testing.T) {
+	state := t.TempDir()
+	ctx, stop := context.WithCancel(t.Context())
+	var wg sync.WaitGroup
+	defer func() { stop(); wg.Wait() }()
+	for range 4 {
+		wg.Go(func() {
+			for ctx.Err() == nil {
+				bot.Running(state)
+			}
+		})
+	}
+
+	for range 200 {
+		stopped, cancel := context.WithCancel(t.Context())
+		cancel()
+		b := &bot.Bot{API: botapi.New(token, "http://127.0.0.1:0"), ChatID: 42, State: state}
+		require.NoError(t, b.Run(stopped))
+	}
+}
+
+func TestRunStopsCleanlyWithAReplyInFlight(t *testing.T) {
+	f := fixtures.NewTelegram(t, token)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	b := &bot.Bot{API: botapi.New(token, f.URL), ChatID: 42, State: t.TempDir(),
+		Commands: map[string]bot.Command{"status": func(context.Context, string) (string, error) {
+			stop()
+			return "Events today: 3", nil
+		}}}
+	f.Say(42, "/status")
+
+	assert.NoError(t, b.Run(ctx))
 }

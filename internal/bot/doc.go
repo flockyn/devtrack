@@ -11,7 +11,8 @@
 // Telegram gives updates to one reader only, so a running bot also takes the
 // button presses on the daily run's VPN question: it writes each press to
 // answers/<message id> in the state dir and answers it, and [WaitAnswer]
-// reads it back there for the run that asked. A running bot holds bot.lock in
-// the state dir; a second bot fails with [ErrRunning], and [Running] tells the
-// daily run whether to wait for the bot instead of polling itself.
+// reads it back there for the run that asked. A running bot holds bot.lock and
+// bot.running in the state dir; a second bot fails with [ErrRunning], and
+// [Running] probes bot.running to tell the daily run whether to wait for the
+// bot instead of polling itself.
 package bot

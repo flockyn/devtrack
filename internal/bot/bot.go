@@ -41,6 +41,14 @@ func (b *Bot) Run(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = l.Close() }()
+	r, err := platform.Lock(ctx, filepath.Join(b.State, RunningFileName))
+	if ctx.Err() != nil {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer func() { _ = r.Close() }()
 	offset := 0
 	for {
 		updates, err := b.API.Updates(ctx, offset, "message", "callback_query")
@@ -58,6 +66,9 @@ func (b *Bot) Run(ctx context.Context) error {
 			}
 			if q := u.CallbackQuery; q != nil && q.Message.Chat.ID == b.ChatID {
 				err = b.press(ctx, q)
+			}
+			if ctx.Err() != nil {
+				return nil
 			}
 			if err != nil {
 				return err
@@ -141,12 +152,16 @@ func WaitAnswer(ctx context.Context, state string, id int) (string, error) {
 // ErrRunning is returned by Run while another bot runs with the same state dir.
 var ErrRunning = errors.New("another bot is running")
 
-// LockFileName is the file in the state dir that a running bot holds.
+// LockFileName is the file in the state dir that keeps a second bot out.
 const LockFileName = "bot.lock"
+
+// RunningFileName is the file in the state dir that a running bot holds and
+// Running probes, so that a probe never keeps a starting bot out.
+const RunningFileName = "bot.running"
 
 // Running reports whether a bot runs with the state dir.
 func Running(state string) bool {
-	l, err := platform.TryLock(filepath.Join(state, LockFileName))
+	l, err := platform.TryLockShared(filepath.Join(state, RunningFileName))
 	if err != nil {
 		return errors.Is(err, platform.ErrLocked)
 	}

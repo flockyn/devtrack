@@ -186,7 +186,7 @@ func state(t *testing.T) string {
 
 func TestKeepWaitingLeavesTheUpdatesToARunningBot(t *testing.T) {
 	f, tg := newFake(t)
-	l, err := platform.TryLock(filepath.Join(state(t), bot.LockFileName))
+	l, err := platform.TryLock(filepath.Join(state(t), bot.RunningFileName))
 	require.NoError(t, err)
 	defer func() { _ = l.Close() }()
 	f.PressOnAsk("skip")

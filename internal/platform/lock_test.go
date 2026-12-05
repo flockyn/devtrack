@@ -212,3 +212,22 @@ func TestTryLockFailsAtOnceWhileHeld(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, l.Close())
 }
+
+func TestTryLockSharedLetsOtherSharedHoldersIn(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.lock")
+	first, err := TryLockShared(path)
+	require.NoError(t, err)
+	second, err := TryLockShared(path)
+	require.NoError(t, err)
+
+	_, err = TryLock(path)
+	require.ErrorIs(t, err, ErrLocked)
+
+	require.NoError(t, first.Close())
+	require.NoError(t, second.Close())
+	held, err := TryLock(path)
+	require.NoError(t, err)
+	_, err = TryLockShared(path)
+	require.ErrorIs(t, err, ErrLocked)
+	require.NoError(t, held.Close())
+}
