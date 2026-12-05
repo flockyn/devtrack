@@ -2,13 +2,253 @@
   "name": "DevTrack Telegram",
   "nodes": [
     {
-      "parameters": {},
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
       "id": "f15e556d-87c6-4b57-a887-b9f9126ea5de",
       "name": "Telegram",
       "type": "n8n-nodes-base.telegramTrigger",
       "typeVersion": 1.2,
       "position": [
         0,
+        0
+      ],
+      "webhookId": "9e2ea07d-0ca1-4c46-a248-78c2e138068b",
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "88b4f8bf-a70b-4e22-a648-7df6d449211b",
+              "name": "config.secret",
+              "value": "={{ $env.DEVTRACK_SECRET }}",
+              "type": "string"
+            },
+            {
+              "id": "321afbdd-ad60-4018-aeac-80677ed5bbf1",
+              "name": "config.logRepo",
+              "value": "={{ $env.DEVTRACK_LOG_REPO || '/data/worklog' }}",
+              "type": "string"
+            },
+            {
+              "id": "cf3168c4-0ea8-4f21-a804-5f272083a946",
+              "name": "config.timezone",
+              "value": "={{ $env.DEVTRACK_TIMEZONE || $env.GENERIC_TIMEZONE || 'UTC' }}",
+              "type": "string"
+            },
+            {
+              "id": "a90ad7da-a599-4bc2-aa92-06567ee01ecb",
+              "name": "config.chatId",
+              "value": "={{ $env.DEVTRACK_TELEGRAM_CHAT_ID }}",
+              "type": "string"
+            },
+            {
+              "id": "d9988daf-a88c-44dd-a87a-0170bffe6c4c",
+              "name": "config.dailyUrl",
+              "value": "={{ $env.DEVTRACK_DAILY_URL || 'https://n8n.example.com/webhook/devtrack/daily' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "includeBinary": true,
+          "dotNotation": true
+        }
+      },
+      "id": "70e3a6e0-0fd7-4473-a56c-b0c73e784a45",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Answers only the configured chat, as devtrack bot does, and turns an\n// update into a command: add, today, week, status, button (a press on the\n// VPN question) or help.\nconst u = $input.first().json;\nconst chatId = String(u.config.chatId || '');\nconst help = 'Commands: /add, /status, /today, /week';\n\nif (u.callback_query) {\n  const q = u.callback_query;\n  const m = /^(skip|keep):(\\d{4}-\\d{2}-\\d{2})$/.exec(String(q.data || ''));\n  if (String(q.message && q.message.chat && q.message.chat.id) !== chatId || !m) return [];\n  const [, decision, day] = m;\n  return [{ json: {\n    command: 'button', callbackId: q.id,\n    reply: decision === 'skip' ? `Skipping the lookup for ${day}.` : `Waiting for the VPN on ${day}.`,\n    request: { target: 'decision', day, decision },\n  } }];\n}\n\nconst msg = u.message;\nif (!msg || String(msg.chat && msg.chat.id) !== chatId) return [];\nconst text = String(msg.text || '').trim();\nconst space = text.search(/\\s/);\nconst name = (space < 0 ? text : text.slice(0, space)).replace(/@\\S*$/, '');\nconst arg = space < 0 ? '' : text.slice(space).trim();\nswitch (name) {\n  case '/add':\n    return [{ json: { command: 'add', arg, date: msg.date } }];\n  case '/today':\n    return [{ json: { command: 'today', request: { rerun: true }, reply: 'Running the summary for today.' } }];\n  case '/week':\n    return [{ json: { command: 'week' } }];\n  case '/status':\n    return [{ json: { command: 'status' } }];\n  default:\n    return [{ json: { command: 'help', reply: help } }];\n}\n"
+      },
+      "id": "bbe78a43-ec44-49f1-ae8f-539503b414e9",
+      "name": "Route",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a599f1fb-2cd9-45ad-ae2b-4dc9c09ab34d",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "add",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "add"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6250867a-a0a4-4aa8-a695-289914adb799",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "today",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "today"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1621a8fa-ec7f-4698-a7e1-b815ce248fb6",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "week",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "week"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "08c5735d-4d06-4a0b-aba1-36ee60b1e962",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "status",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "status"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c3f08738-b22b-4939-a53e-4bfcf0cc50d2",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "button",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "button"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "5ad1eab5-2469-4731-a471-9fdaf9a1a73e",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "help",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "help"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8cc9701a-59ae-4c9f-abb9-417d4e1c300c",
+      "name": "Command",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        720,
         0
       ]
     },
@@ -22,8 +262,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        0,
-        180
+        960,
+        0
       ]
     },
     {
@@ -35,7 +275,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        240,
+        1200,
         0
       ]
     },
@@ -52,8 +292,203 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        480,
+        1440,
         0
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Signs a request to DevTrack's own webhooks the way devtrack does: the body\n// is JSON with \"v\": 1 and the day (today in the configured zone unless\n// given), and X-DevTrack-Signature is \"sha256=\" and the hex HMAC-SHA256 of\n// it. A request with target \"decision\" goes to the decision endpoint, the\n// daily webhook's sibling path.\nconst crypto = require('crypto');\nconst { secret, timezone, dailyUrl } = $('Config').first().json.config;\nconst { target, ...fields } = $input.first().json.request || {};\nconst today = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(new Date());\nconst body = JSON.stringify({ v: 1, day: fields.day || today, ...fields });\nconst signature = 'sha256=' + crypto.createHmac('sha256', String(secret || '')).update(body).digest('hex');\nconst url = target === 'decision' ? new URL('decision', dailyUrl).toString() : dailyUrl;\nreturn [{ json: { body, signature, url } }];\n"
+      },
+      "id": "07429eb8-0f27-4246-af99-12dc1bbe6798",
+      "name": "Sign run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-DevTrack-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "887de6e0-760f-42a5-af47-075e33a7d201",
+      "name": "Post run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "={{ $('Route').first().json.reply }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "6c2f1dee-741f-4185-ac9e-4b17c10961cd",
+      "name": "Reply running",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        180
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Sends this week's report file, as devtrack bot's /week does, split into\n// messages Telegram accepts.\nconst fs = require('fs');\nconst path = require('path');\nconst { logRepo, timezone } = $('Config').first().json.config;\n\n// ---- Shared with devtrack's report package (internal/report), kept in step by the tests.\n\nconst WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];\nconst MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];\nconst DAY_MS = 86400000;\n\n// parseDay returns the UTC midnight of a YYYY-MM-DD day.\nfunction parseDay(s) {\n  const m = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(String(s));\n  if (!m) throw new Error(`not a day: ${JSON.stringify(s)}`);\n  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));\n}\n\nconst pad = (n, w = 2) => String(n).padStart(w, '0');\nconst isoDate = (d) => `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;\nconst shortDate = (d) => `${MONTHS[d.getUTCMonth()]}_${pad(d.getUTCDate())}`;\nconst addDays = (d, n) => new Date(d.getTime() + n * DAY_MS);\nconst dayHeading = (d) => `${WEEKDAYS[d.getUTCDay()]} - ${shortDate(d)}`;\n\n// week returns the ISO 8601 week of d: its Monday, year and number.\nfunction week(d) {\n  const monday = addDays(d, -((d.getUTCDay() + 6) % 7));\n  const thursday = addDays(monday, 3);\n  const year = thursday.getUTCFullYear();\n  const jan4 = new Date(Date.UTC(year, 0, 4));\n  const firstMonday = addDays(jan4, -((jan4.getUTCDay() + 6) % 7));\n  return { monday, year, number: 1 + Math.round((monday - firstMonday) / (7 * DAY_MS)) };\n}\n\n// period returns the values a filename pattern or template can use for d.\nfunction period(d) {\n  const w = week(d);\n  return {\n    ISOYear: pad(w.year, 4),\n    ISOWeek: pad(w.number),\n    Monday: shortDate(w.monday),\n    Friday: shortDate(addDays(w.monday, 4)),\n    Date: isoDate(d),\n    Year: String(d.getUTCFullYear()),\n    Weekday: WEEKDAYS[d.getUTCDay()],\n    Heading: dayHeading(d),\n    Weekdays: [0, 1, 2, 3, 4].map((i) => dayHeading(addDays(w.monday, i))),\n  };\n}\n\n// headings lists the document's top-level ATX and setext headings with the\n// offset of their first line. It skips fenced code and list items, as\n// goldmark does for the cases a report holds; HTML blocks and block quotes\n// are not told apart.\nfunction headings(doc) {\n  const out = [];\n  let offset = 0;\n  let fence = null;\n  let para = null; // { start, lines } of the open top-level paragraph\n  let inList = false;\n  let blank = false;\n  for (const raw of doc.split('\\n')) {\n    const start = offset;\n    offset += raw.length + 1;\n    const line = raw.replace(/\\r$/, '');\n    if (fence) {\n      const close = /^ {0,3}(`{3,}|~{3,})[ \\t]*$/.exec(line);\n      if (close && close[1][0] === fence[0] && close[1].length >= fence.length) fence = null;\n      continue;\n    }\n    if (line.trim() === '') {\n      para = null;\n      blank = true;\n      continue;\n    }\n    const indent = /^ */.exec(line)[0].length;\n    const wasBlank = blank;\n    blank = false;\n    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);\n    if (open && !(open[1][0] === '`' && line.slice(open[0].length).includes('`'))) {\n      if (!(inList && indent >= 2)) inList = false;\n      fence = open[1];\n      para = null;\n      continue;\n    }\n    const atx = /^ {0,3}(#{1,6})(?:[ \\t]+(.*?))?[ \\t]*$/.exec(line);\n    if (atx && !(inList && indent >= 2)) {\n      const text = (atx[2] || '').replace(/(?:^|[ \\t]+)#+$/, '').trim();\n      out.push({ level: atx[1].length, text, start });\n      inList = false;\n      para = null;\n      continue;\n    }\n    const setext = /^ {0,3}(=+|-+)[ \\t]*$/.exec(line);\n    if (setext && para && !inList) {\n      out.push({ level: setext[1][0] === '=' ? 1 : 2, text: para.lines.map((l) => l.trim()).join(' '), start: para.start });\n      para = null;\n      continue;\n    }\n    if (/^ {0,3}((\\*[ \\t]*){3,}|(-[ \\t]*){3,}|(_[ \\t]*){3,})$/.test(line)) {\n      inList = false;\n      para = null;\n      continue;\n    }\n    if (/^ {0,3}([-+*]|\\d{1,9}[.)])([ \\t]|$)/.test(line)) {\n      inList = true;\n      para = null;\n      continue;\n    }\n    if (inList && (indent >= 2 || !wasBlank)) continue;\n    inList = false;\n    if (para) para.lines.push(line);\n    else para = { start, lines: [line] };\n  }\n  return out;\n}\n\n// lines splits b into lines without the trailing line breaks.\nconst lines = (b) => b.replace(/[\\r\\n]+$/, '').replace(/\\r\\n/g, '\\n').split('\\n');\n\n// normalize drops a line's list marker and collapses its spaces.\nfunction normalize(line) {\n  const fields = line.split(/\\s+/).filter((f) => f !== '');\n  if (fields.length > 0 && ['-', '*', '+'].includes(fields[0])) fields.shift();\n  return fields.join(' ');\n}\n\nconst lineSet = (b) => new Set(lines(b).map(normalize));\nconst URL_PATTERN = /https?:\\/\\/[^\\t\\n\\f\\r <>()[\\]]+/g;\nconst urls = (b) => [...new Set(b.match(URL_PATTERN) || [])];\nconst urlSet = (b) => new Set(urls(b));\nconst firstLine = (b) => b.split('\\n')[0].replace(/\\r$/, '');\n\n// sectionEnd returns where the section of the i-th heading ends.\nfunction sectionEnd(doc, all, i) {\n  for (const h of all.slice(i + 1)) if (h.level <= all[i].level) return h.start;\n  return doc.length;\n}\n\n// findSpan returns the span of the section with target's heading, or null.\nfunction findSpan(doc, all, target) {\n  const i = all.findIndex((h) => h.level === target.level && h.text === target.text);\n  return i < 0 ? null : { start: all[i].start, end: sectionEnd(doc, all, i) };\n}\n\n// findSection returns the section of doc with the same heading as section, or null.\nfunction findSection(doc, section) {\n  const own = headings(section);\n  if (own.length === 0 || own[0].start !== 0) return null;\n  const s = findSpan(doc, headings(doc), own[0]);\n  return s ? doc.slice(s.start, s.end) : null;\n}\n// ---- end of shared code.\n\nconst today = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(new Date());\nconst tomlPath = path.join(logRepo, '.devtrack', 'report.toml');\nconst toml = fs.existsSync(tomlPath) ? fs.readFileSync(tomlPath, 'utf8') : '';\nconst m = /^\\s*filename\\s*=\\s*(?:'([^']*)'|(\"(?:[^\"\\\\]|\\\\.)*\"))\\s*$/m.exec(toml);\nconst pattern = m ? (m[1] !== undefined ? m[1] : JSON.parse(m[2])) : '';\nconst p = period(parseDay(today));\nconst name = pattern.replace(/\\{\\{\\s*\\.(\\w+)\\s*\\}\\}/g, (all, field) => (typeof p[field] === 'string' ? p[field] : all));\nconst file = path.join(logRepo, name);\nif (pattern === '' || name.includes('{{') || !fs.existsSync(file) || !fs.statSync(file).isFile()) {\n  return [{ json: { reply: 'Nothing to show.' } }];\n}\nconst text = fs.readFileSync(file, 'utf8');\nif (text.trim() === '') return [{ json: { reply: 'Nothing to show.' } }];\n// Split at line ends into messages of at most 4096 characters.\nconst out = [];\nlet rest = text;\nwhile (rest.length > 4096) {\n  let cut = rest.lastIndexOf('\\n', 4095) + 1;\n  if (cut <= 0) cut = 4096;\n  out.push(rest.slice(0, cut));\n  rest = rest.slice(cut);\n}\nif (rest !== '') out.push(rest);\nreturn out.map((reply) => ({ json: { reply } }));\n"
+      },
+      "id": "0f64c7f2-cc1b-4068-a0aa-dac9fb9baf61",
+      "name": "Read week",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git log -1 --format='%cI %s'"
+      },
+      "id": "bf131e2c-068b-4003-aa2b-a18723ef3edb",
+      "name": "Last commit",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        960,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Answers /status: the log repo's last commit and today's event count, from\n// the events devtrack pushed and the notes added here.\nconst fs = require('fs');\nconst path = require('path');\nconst { logRepo, timezone } = $('Config').first().json.config;\nconst last = String($input.first().json.stdout || '').trim() || 'none';\nconst [y, m, d] = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(new Date()).split('-');\nconst ids = new Set();\nfor (const name of [`${d}.jsonl`, `${d}.remote.jsonl`]) {\n  const file = path.join(logRepo, 'events', y, m, name);\n  if (!fs.existsSync(file)) continue;\n  for (const line of fs.readFileSync(file, 'utf8').split('\\n')) {\n    try {\n      const e = JSON.parse(line);\n      if (e && e.id) ids.add(e.id);\n    } catch (err) {\n      // Not an event line.\n    }\n  }\n}\nreturn [{ json: { reply: `Last log repo commit: ${last}\\nEvents today: ${ids.size}` } }];\n"
+      },
+      "id": "22152f5e-c4eb-41b1-af6a-fb8c3c53362a",
+      "name": "Status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Signs a request to DevTrack's own webhooks the way devtrack does: the body\n// is JSON with \"v\": 1 and the day (today in the configured zone unless\n// given), and X-DevTrack-Signature is \"sha256=\" and the hex HMAC-SHA256 of\n// it. A request with target \"decision\" goes to the decision endpoint, the\n// daily webhook's sibling path.\nconst crypto = require('crypto');\nconst { secret, timezone, dailyUrl } = $('Config').first().json.config;\nconst { target, ...fields } = $input.first().json.request || {};\nconst today = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(new Date());\nconst body = JSON.stringify({ v: 1, day: fields.day || today, ...fields });\nconst signature = 'sha256=' + crypto.createHmac('sha256', String(secret || '')).update(body).digest('hex');\nconst url = target === 'decision' ? new URL('decision', dailyUrl).toString() : dailyUrl;\nreturn [{ json: { body, signature, url } }];\n"
+      },
+      "id": "bf4be3af-2ea1-410d-a062-ce439251dbb9",
+      "name": "Sign button",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        720
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-DevTrack-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "043f2a5a-dcc3-41e5-a027-bdaaa406dc2f",
+      "name": "Post button",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        540
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Route').first().json.callbackId }}",
+        "additionalFields": {
+          "text": "={{ $('Route').first().json.reply }}"
+        }
+      },
+      "id": "10586216-6345-4be6-abfd-bbea496e791e",
+      "name": "Answer button",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        360
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "={{ $json.reply }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "67c95778-3dd5-4e6f-ab7b-6e36e666aebc",
+      "name": "Reply",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        900
       ],
       "credentials": {
         "telegramApi": {
@@ -64,6 +499,39 @@
     }
   ],
   "connections": {
+    "Telegram": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route": {
+      "main": [
+        [
+          {
+            "node": "Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Add note": {
       "main": [
         [
@@ -80,6 +548,129 @@
         [
           {
             "node": "Reply added",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign run": {
+      "main": [
+        [
+          {
+            "node": "Post run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post run": {
+      "main": [
+        [
+          {
+            "node": "Reply running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last commit": {
+      "main": [
+        [
+          {
+            "node": "Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign button": {
+      "main": [
+        [
+          {
+            "node": "Post button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post button": {
+      "main": [
+        [
+          {
+            "node": "Answer button",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read week": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status": {
+      "main": [
+        [
+          {
+            "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Command": {
+      "main": [
+        [
+          {
+            "node": "Add note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sign run",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read week",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Last commit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sign button",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply",
             "type": "main",
             "index": 0
           }
