@@ -2,6 +2,7 @@ package docx
 
 import (
 	"encoding/xml"
+	"strconv"
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
@@ -30,7 +31,19 @@ func (w *writer) document(root ast.Node) {
 }
 
 func (w *writer) block(n ast.Node) {
+	style := ""
+	if h, ok := n.(*ast.Heading); ok {
+		style = "Heading" + strconv.Itoa(h.Level)
+	}
+	w.paragraph(n, style)
+}
+
+// paragraph writes the inlines of n as one paragraph in the given style.
+func (w *writer) paragraph(n ast.Node, style string) {
 	w.body.WriteString("<w:p>")
+	if style != "" {
+		w.body.WriteString(`<w:pPr><w:pStyle w:val="` + style + `"/></w:pPr>`)
+	}
 	w.inlines(n)
 	w.flush()
 	w.body.WriteString("</w:p>\n")

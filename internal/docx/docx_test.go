@@ -6,15 +6,17 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"regexp"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 func TestConvertGolden(t *testing.T) {
-	for _, name := range []string{"paragraphs"} {
+	for _, name := range []string{"paragraphs", "headings"} {
 		t.Run(name, func(t *testing.T) {
 			got, err := Convert(fixtures.Docx(t, name+".input.md"))
 			require.NoError(t, err)
@@ -42,6 +44,17 @@ func TestConvertWritesWellFormedParts(t *testing.T) {
 			}
 			require.NoError(t, err, name)
 		}
+	}
+}
+
+func TestConvertDefinesEveryStyleItUses(t *testing.T) {
+	got, err := Convert(fixtures.Docx(t, "headings.input.md"))
+	require.NoError(t, err)
+	used := regexp.MustCompile(`<w:[pr]Style w:val="([^"]+)"/>`).FindAllStringSubmatch(string(part(t, got, "word/document.xml")), -1)
+	require.NotEmpty(t, used)
+	styles := string(part(t, got, "word/styles.xml"))
+	for _, m := range used {
+		assert.Contains(t, styles, `w:styleId="`+m[1]+`"`)
 	}
 }
 

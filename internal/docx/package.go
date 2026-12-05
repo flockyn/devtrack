@@ -3,6 +3,9 @@ package docx
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
+	"strconv"
+	"strings"
 )
 
 const xmlHeader = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` + "\n"
@@ -21,10 +24,23 @@ const packageRels = xmlHeader + `<Relationships xmlns="http://schemas.openxmlfor
 </Relationships>
 `
 
-const styles = xmlHeader + `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+var styles = xmlHeader + `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
-</w:styles>
+` + headingStyles + `</w:styles>
 `
+
+// headingStyles holds Heading1 to Heading6, from 16 to 11 points, all bold.
+var headingStyles = func() string {
+	var b strings.Builder
+	for i := 1; i <= 6; i++ {
+		n := strconv.Itoa(i)
+		fmt.Fprintf(&b, `<w:style w:type="paragraph" w:styleId="Heading%[1]s"><w:name w:val="heading %[1]s"/>`+
+			`<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>`+
+			`<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="%[2]d"/></w:pPr>`+
+			`<w:rPr><w:b/><w:sz w:val="%[3]d"/></w:rPr></w:style>`+"\n", n, i-1, 34-2*i)
+	}
+	return b.String()
+}()
 
 const numbering = xmlHeader + `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 </w:numbering>
