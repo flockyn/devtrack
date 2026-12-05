@@ -112,6 +112,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MAKE_LATEST: ${{ steps.latest.outputs.make_latest }}
+          TAP_GITHUB_TOKEN: ${{ secrets.TAP_GITHUB_TOKEN }}
         run: |
           goreleaser release --clean --release-notes "$RUNNER_TEMP/notes.md"
 
