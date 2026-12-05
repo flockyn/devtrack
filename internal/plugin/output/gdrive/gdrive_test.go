@@ -1,12 +1,15 @@
 package gdrive
 
 import (
+	"io/fs"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -84,4 +87,31 @@ func TestPublishSendsNothingWithoutAReport(t *testing.T) {
 	require.NoError(t, g.Publish(t.Context(), output.Report{Day: time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)}))
 
 	assert.Empty(t, f.Files())
+}
+
+func TestBuildMakesAGDriveOutput(t *testing.T) {
+	t.Setenv("DEVTRACK_HOME", t.TempDir())
+	t.Setenv("DEVTRACK_TEST_GDRIVE_SECRET", clientSecret)
+	s := config.Section{
+		"type": "gdrive", "client_id": clientID, "client_secret": "env:DEVTRACK_TEST_GDRIVE_SECRET",
+		"folder": "Activity/{{.ISOYear}}",
+	}
+
+	got, err := plugin.Build[output.Output](config.KindOutput, s)
+	require.NoError(t, err)
+	g, ok := got.(*GDrive)
+	require.True(t, ok)
+	assert.Equal(t, clientSecret, g.conf.ClientSecret)
+	assert.Equal(t, "docx", g.format)
+}
+
+func TestPublishAsksToSignInFirst(t *testing.T) {
+	_, s, _ := newFake(t)
+	g, err := New(s)
+	require.NoError(t, err)
+
+	err = g.Publish(t.Context(), week("# Monday\n"))
+
+	assert.ErrorContains(t, err, "gdrive is not signed in; run devtrack auth gdrive")
+	assert.ErrorIs(t, err, fs.ErrNotExist)
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/docx"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/report"
 )
@@ -25,6 +26,19 @@ const (
 	folderType = "application/vnd.google-apps.folder"
 	docxType   = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 )
+
+// init registers the plugin under the built-in gdrive spec, so config
+// validation stays the same.
+func init() {
+	spec, ok := config.Lookup(config.KindOutput, "gdrive")
+	if !ok {
+		panic("gdrive: no built-in config spec")
+	}
+	plugin.Register(config.KindOutput, "gdrive", plugin.Def{
+		Spec: spec,
+		New:  func(s config.Section) (any, error) { return New(s) },
+	})
+}
 
 // GDrive keeps one file per report period in a Drive folder.
 type GDrive struct {
