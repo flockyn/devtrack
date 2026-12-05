@@ -16,7 +16,7 @@ func newDailyCmd() *cobra.Command {
 	var skipLookup bool
 	cmd := &cobra.Command{
 		Use:   "daily",
-		Short: "Run the day's pipeline: collect, look up changes, push to the log repo",
+		Short: "Run the day's pipeline: collect, look up changes, push, write the report",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			_, cfg, err := loadConfig(cmd)

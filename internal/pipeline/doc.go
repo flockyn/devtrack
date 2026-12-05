@@ -4,14 +4,27 @@
 //
 // [Daily] is one run and the context its stages share. Collect reads the
 // day's events from the store, lookup finds their merge and pull requests,
-// and push syncs every unpushed day through the run's day to the log repo.
-// Each stage logs one line with its duration. The changes and notes found
-// are kept on the run and logged; nothing stores them yet.
+// push writes every unpushed day through the run's day to the log repo,
+// summarize merges the day into its report file with the [Reporter], and
+// outputs hands the report to each output. Each stage logs one line with its
+// duration. The changes and notes found are kept on the run and logged;
+// nothing stores them yet. A run without a push leaves it out, as does one
+// without outputs; [Daily.Run] without either is the report preview. A day
+// without events makes no report.
 //
-// A failed collect or push stops the run. A failed lookup adds a note and
-// the run goes on, so the events still reach the log repo; the error it
-// returns then wraps [ErrPartial]. In remote mode the run stops after the
-// push; calling the webhook is not supported yet. [Lock] keeps a second run
+// [Daily.UseLogRepo] connects a run to the log repo and publishes the
+// report settings (the format's templates, the prompt and report.toml) to
+// .devtrack/ with each push, so remote mode can make the same report. In
+// local mode the push only writes the days, and the gitrepo output commits
+// them with the settings and the report file in one commit, "docs: <day>",
+// then pushes. In remote mode the push commits and pushes the days and the
+// settings alone, and the run stops there; calling the webhook is not
+// supported yet.
+//
+// A failed collect, push or output stops the run. A failed lookup adds a
+// note and a failed summary leaves the report out, and the run goes on, so
+// the events still reach the log repo; the error it returns then wraps
+// [ErrPartial]. [Lock] keeps a second run
 // from starting while one holds the lock file in the state dir. [RecordRun]
 // keeps when the last run started and whether it ended ok, partial or failed
 // in the state dir, and [ReadLastRun] reads it back.
@@ -44,5 +57,8 @@
 // kind, and one task per repo with its request titles and commit subjects.
 // A request belongs to the repo whose remote holds its URL; a repo without
 // any request lists its branches as in progress. [NewMerger] builds the
-// report merger from the [report] and [llm] sections.
+// report merger from the [report] and [llm] sections, and [NewReporter] adds
+// the log repo path and the report filename. [Reporter.Merge] reads the
+// day's report file from the log repo, or starts it from the format's file
+// template, and returns it with the merged section in place.
 package pipeline
