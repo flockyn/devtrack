@@ -13,7 +13,7 @@ func TestDailyCommitsTheReport(t *testing.T) {
 	assert.Equal(t, []string{"Ask again"}, w.next("Rejected?", 0))
 	assert.Equal(t, []string{"Commit report"}, w.next("Rejected?", 1))
 	cmd, _ := w.node(t, "Commit report").Parameters["command"].(string)
-	assert.Contains(t, cmd, `git add -- "{{ $json.path }}"`)
+	assert.Contains(t, cmd, `git add -- "{{ $json.path }}" "{{ $json.generated }}"`)
 	assert.Contains(t, cmd, `git commit -q -m "docs: {{ $json.day }}"`, "the message local mode commits with")
 	assert.Contains(t, cmd, "git push")
 }

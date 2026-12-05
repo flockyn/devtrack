@@ -171,6 +171,38 @@ func lookupResult(t *testing.T, c reportCase) []host.Change {
 // LLM's calls and the report settings it publishes to .devtrack/.
 func localMode(t *testing.T, c reportCase) (pipeline.Summary, *scripted, map[string][]byte) {
 	t.Helper()
+	dir := t.TempDir()
+	f, err := report.LoadFormat(c.format, nil)
+	require.NoError(t, err)
+	if c.existing != "" {
+		date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
+		require.NoError(t, err)
+		name, err := report.RenderFilename(f.Filename, date)
+		require.NoError(t, err)
+		writeFile(t, dir, name, fixtures.N8nFile(t, c.existing))
+	}
+	sum, fake := localModeIn(t, c, dir)
+	settings, err := newReporter(t, c, dir, fake).Settings()
+	require.NoError(t, err)
+	return sum, fake, settings
+}
+
+// newReporter returns local mode's reporter for c over the log repo dir.
+func newReporter(t *testing.T, c reportCase, dir string, fake *scripted) pipeline.Reporter {
+	t.Helper()
+	f, err := report.LoadFormat(c.format, nil)
+	require.NoError(t, err)
+	prompt, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	return pipeline.Reporter{
+		Merger: report.Merger{Format: f, LLM: fake, Prompt: prompt, Language: c.language},
+		Dir:    dir, Filename: f.Filename,
+	}
+}
+
+// localModeIn merges the day as localMode does, into the log repo dir.
+func localModeIn(t *testing.T, c reportCase, dir string) (pipeline.Summary, *scripted) {
+	t.Helper()
 	date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
 	require.NoError(t, err)
 	st := store.New(platform.Paths{Data: t.TempDir(), State: t.TempDir()}, jakarta)
@@ -179,26 +211,10 @@ func localMode(t *testing.T, c reportCase) (pipeline.Summary, *scripted, map[str
 	require.NoError(t, os.WriteFile(st.Path(date), append(local, remote...), 0o644))
 	evs, err := st.Day(context.Background(), date)
 	require.NoError(t, err)
-
-	f, err := report.LoadFormat(c.format, nil)
-	require.NoError(t, err)
-	prompt, err := report.LoadPrompt("")
-	require.NoError(t, err)
 	fake := &scripted{answers: c.answers}
-	rep := pipeline.Reporter{
-		Merger: report.Merger{Format: f, LLM: fake, Prompt: prompt, Language: c.language},
-		Dir:    t.TempDir(), Filename: f.Filename,
-	}
-	if c.existing != "" {
-		name, err := report.RenderFilename(f.Filename, date)
-		require.NoError(t, err)
-		writeFile(t, rep.Dir, name, fixtures.N8nFile(t, c.existing))
-	}
-	sum, err := rep.Merge(context.Background(), pipeline.BuildDay(date, evs, lookupResult(t, c)))
+	sum, err := newReporter(t, c, dir, fake).Merge(context.Background(), pipeline.BuildDay(date, evs, lookupResult(t, c)))
 	require.NoError(t, err)
-	settings, err := rep.Settings()
-	require.NoError(t, err)
-	return sum, fake, settings
+	return sum, fake
 }
 
 // logRepo returns a log repo as devtrack pushes it in remote mode for c: the
@@ -415,4 +431,64 @@ func TestChangeRecordsFixtureIsWhatDevtrackWrites(t *testing.T) {
 	got, err := os.ReadFile(filepath.Join(dir, "events", "2026", "12", "03.changes.json"))
 	require.NoError(t, err)
 	assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
+}
+
+// addLine adds a hand-written line under the heading of the day's section
+// in the report file at rel under dir.
+func addLine(t *testing.T, dir, rel, heading string) {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(rel))
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	edited := strings.Replace(string(b), heading+"\n\n", heading+"\n\n- Called the bank about the sandbox\n", 1)
+	require.Contains(t, edited, "Called the bank")
+	require.NoError(t, os.WriteFile(path, []byte(edited), 0o644))
+}
+
+// TestDailyMergesADayAgainAsLocalMode merges a day whose branches had no
+// requests yet, adds a line by hand, then merges it again with the requests.
+func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	for name, second := range map[string][]answer{
+		"LLM answer": {keepAll},
+		"fallback":   {failing},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			first := reportCase{format: "weekly-days", day: "2026-12-03", local: []string{"requests.input.jsonl"}, answers: []answer{dataOnly}}
+			again := first
+			again.changes, again.answers = "changes.input.json", second
+			generated := "events/2026/12/03.generated.md"
+
+			sum, _, settings := localMode(t, first)
+			local := logRepo(t, first, settings, sum.Path)
+			writeFile(t, local, sum.Path, sum.Doc)
+			writeFile(t, local, sum.GeneratedPath, sum.Generated)
+			addLine(t, local, sum.Path, "## Thursday - Dec_03")
+			sum, fake := localModeIn(t, again, local)
+
+			remote := logRepo(t, first, settings, sum.Path)
+			remoteMode(t, w, remote, first)
+			addLine(t, remote, sum.Path, "## Thursday - Dec_03")
+			writeFile(t, remote, "events/2026/12/03.changes.json", fixtures.N8nFile(t, again.changes))
+			out, prompts := remoteMode(t, w, remote, again)
+
+			assert.NotContains(t, string(sum.Section), "app#feature/login")
+			assert.Contains(t, string(sum.Section), "Called the bank")
+			require.Len(t, prompts, len(fake.calls), "LLM calls")
+			for i, call := range fake.calls {
+				assert.Equal(t, call[1], prompts[i], "user prompt %d", i)
+			}
+			assert.Equal(t, string(sum.Section), out["section"])
+			got, err := os.ReadFile(filepath.Join(remote, filepath.FromSlash(sum.Path)))
+			require.NoError(t, err)
+			assert.Equal(t, string(sum.Doc), string(got))
+			assert.Equal(t, generated, sum.GeneratedPath)
+			got, err = os.ReadFile(filepath.Join(remote, filepath.FromSlash(generated)))
+			require.NoError(t, err)
+			assert.Equal(t, string(sum.Generated), string(got))
+			assert.Equal(t, generated, out["generated"])
+		})
+	}
 }
