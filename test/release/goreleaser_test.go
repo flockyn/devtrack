@@ -69,3 +69,51 @@ func TestPackageNamesAreConventionalOnStableReleases(t *testing.T) {
 		}
 	}
 }
+
+// tapTemplates returns the token and skip_upload templates of the Homebrew cask and the Scoop manifest.
+func tapTemplates(t *testing.T) []string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", ".goreleaser.yaml"))
+	require.NoError(t, err)
+	type tap struct {
+		Repository struct {
+			Token string `yaml:"token"`
+		} `yaml:"repository"`
+		SkipUpload string `yaml:"skip_upload"`
+	}
+	var cfg struct {
+		Casks  []tap `yaml:"homebrew_casks"`
+		Scoops []tap `yaml:"scoops"`
+	}
+	require.NoError(t, yaml.Unmarshal(data, &cfg))
+	taps := append(cfg.Casks, cfg.Scoops...)
+	require.Len(t, taps, 2)
+	var out []string
+	for _, tp := range taps {
+		out = append(out, tp.Repository.Token, tp.SkipUpload)
+	}
+	return out
+}
+
+// renderEnv runs a template with only Go's built-in functions and the given environment as .Env, as
+// GoReleaser does when it publishes; GoReleaser has no envOrDefault.
+func renderEnv(t *testing.T, tmpl string, env map[string]string) string {
+	t.Helper()
+	parsed, err := template.New("tap").Parse(tmpl)
+	require.NoError(t, err)
+	var out strings.Builder
+	require.NoError(t, parsed.Execute(&out, map[string]any{"Env": env}))
+	return out.String()
+}
+
+func TestTapTemplatesRenderWithAndWithoutTheToken(t *testing.T) {
+	t.Parallel()
+	tmpls := tapTemplates(t)
+	for i := 0; i < len(tmpls); i += 2 {
+		token, skip := tmpls[i], tmpls[i+1]
+		assert.Equal(t, "secret", renderEnv(t, token, map[string]string{"TAP_GITHUB_TOKEN": "secret"}))
+		assert.Equal(t, "auto", renderEnv(t, skip, map[string]string{"TAP_GITHUB_TOKEN": "secret"}))
+		assert.Equal(t, "true", renderEnv(t, skip, map[string]string{}))
+		assert.Empty(t, renderEnv(t, token, map[string]string{}))
+	}
+}
