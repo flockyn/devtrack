@@ -2,7 +2,16 @@
   "name": "DevTrack fallback schedule",
   "nodes": [
     {
-      "parameters": {},
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 20 * * 1-5"
+            }
+          ]
+        }
+      },
       "id": "e455ae6a-642c-4ab5-acb2-09f4dc461c83",
       "name": "Every evening",
       "type": "n8n-nodes-base.scheduleTrigger",
@@ -11,9 +20,131 @@
         0,
         0
       ]
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "3498eafd-5e72-44c1-a281-9f838b5af7bd",
+              "name": "config.secret",
+              "value": "={{ $env.DEVTRACK_SECRET }}",
+              "type": "string"
+            },
+            {
+              "id": "e43edb44-0fb2-49bb-a7ac-62cd33ee2ddb",
+              "name": "config.timezone",
+              "value": "={{ $env.DEVTRACK_TIMEZONE || $env.GENERIC_TIMEZONE || 'UTC' }}",
+              "type": "string"
+            },
+            {
+              "id": "1520005c-8ed2-4da1-a424-27bfdae590da",
+              "name": "config.dailyUrl",
+              "value": "={{ $env.DEVTRACK_DAILY_URL || 'https://n8n.example.com/webhook/devtrack/daily' }}",
+              "type": "string"
+            },
+            {
+              "id": "6a8b4910-d63e-452a-a4f6-fb3cf71aff88",
+              "name": "request.fallback",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "includeBinary": true,
+          "dotNotation": true
+        }
+      },
+      "id": "0dc18d5e-ec87-41e6-ae04-10bd60aefd2e",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Signs a request to DevTrack's own webhooks the way devtrack does: the body\n// is JSON with \"v\": 1 and the day (today in the configured zone unless\n// given), and X-DevTrack-Signature is \"sha256=\" and the hex HMAC-SHA256 of\n// it. A request with target \"decision\" goes to the decision endpoint, the\n// daily webhook's sibling path.\nconst crypto = require('crypto');\nconst { secret, timezone, dailyUrl } = $('Config').first().json.config;\nconst { target, ...fields } = $input.first().json.request || {};\nconst today = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(new Date());\nconst body = JSON.stringify({ v: 1, day: fields.day || today, ...fields });\nconst signature = 'sha256=' + crypto.createHmac('sha256', String(secret || '')).update(body).digest('hex');\nconst url = target === 'decision' ? new URL('decision', dailyUrl).toString() : dailyUrl;\nreturn [{ json: { body, signature, url } }];\n"
+      },
+      "id": "bbcd0aa1-65b8-4147-ab32-edb9b86e57ea",
+      "name": "Sign request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-DevTrack-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "7ab57297-0ee1-4964-a5a8-af486baa6445",
+      "name": "Run the daily summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ]
     }
   ],
-  "connections": {},
+  "connections": {
+    "Every evening": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Sign request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign request": {
+      "main": [
+        [
+          {
+            "node": "Run the daily summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
   "active": false,
   "settings": {
     "executionOrder": "v1"
