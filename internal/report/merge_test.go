@@ -4,6 +4,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 const (
@@ -59,4 +61,17 @@ func TestValidateReportsUnknownURLs(t *testing.T) {
 
 	assert.Equal(t, []string{"unknown URL: https://ci.example.com/run/1"},
 		Validate([]byte(invented), []byte(oldFriday), []byte(plainFriday)))
+}
+
+func TestFallbackKeepsHandWrittenLinesAndAppendsThePlainList(t *testing.T) {
+	got := Fallback([]byte(oldFriday), []byte(plainFriday))
+
+	fixtures.AssertReport(t, "weekly-days/fallback_friday.golden.md", got)
+	assert.Empty(t, Validate(got, []byte(oldFriday), []byte(plainFriday)))
+	assert.Equal(t, string(got), string(Fallback(got, []byte(plainFriday))), "a second fallback changes nothing")
+}
+
+func TestFallbackWithoutHandWrittenLinesIsThePlainList(t *testing.T) {
+	assert.Equal(t, plainFriday, string(Fallback(nil, []byte(plainFriday))))
+	assert.Equal(t, plainFriday, string(Fallback([]byte("## Friday - Dec_05\n\n- Review onboarding docs\n"), []byte(plainFriday))))
 }

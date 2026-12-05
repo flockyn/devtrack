@@ -112,3 +112,38 @@ func firstLine(b []byte) string {
 	line, _, _ := bytes.Cut(b, []byte("\n"))
 	return string(bytes.TrimRight(line, "\r"))
 }
+
+// Fallback builds the section without the LLM: the old section's
+// hand-written lines, then the plain section's body.
+func Fallback(old, plain []byte) []byte {
+	if len(handWritten(old, plain)) == 0 {
+		return plain
+	}
+	data, urls := lineSet(plain), urlSet(plain)
+	all := lines(plain)
+	out := []string{all[0], ""}
+	for _, line := range lines(old)[1:] {
+		if normalize(line) != "" && (data[normalize(line)] || hasAny(line, urls)) {
+			continue
+		}
+		out = append(out, line)
+	}
+	out = append(out, "")
+	out = append(out, all[1:]...)
+	return []byte(strings.Join(squeeze(out), "\n") + "\n")
+}
+
+// squeeze turns each run of blank lines into one and drops trailing ones.
+func squeeze(in []string) []string {
+	out := in[:0:0]
+	for _, line := range in {
+		if normalize(line) == "" && (len(out) == 0 || normalize(out[len(out)-1]) == "") {
+			continue
+		}
+		out = append(out, line)
+	}
+	if n := len(out); n > 0 && normalize(out[n-1]) == "" {
+		out = out[:n-1]
+	}
+	return out
+}
