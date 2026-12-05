@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "day": "2026-12-01",
+  "changes": [
+    {
+      "repo": "app",
+      "remote": "git@gitlab.example.com:team/app.git",
+      "branch": "feature/login",
+      "number": 12,
+      "title": "Add login form",
+      "state": "merged",
+      "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
+      "pipeline": "success"
+    },
+    {
+      "repo": "web",
+      "remote": "https://github.example.com/team/web.git",
+      "branch": "fix/header",
+      "number": 7,
+      "title": "Fix the header",
+      "state": "open",
+      "url": "https://github.example.com/team/web/pull/7",
+      "pipeline": ""
+    }
+  ]
+}

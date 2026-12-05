@@ -86,7 +86,7 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 				return nil, err
 			}
 			out = append(out, host.Change{
-				Number: pr.Number, Title: pr.Title, State: pr.state(), URL: pr.HTMLURL, Pipeline: checks,
+				Number: pr.Number, Title: pr.Title, State: pr.state(), URL: pr.HTMLURL, Pipeline: checks, Branch: b,
 			})
 		}
 	}

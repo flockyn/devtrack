@@ -73,7 +73,10 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, changes...)
+		for _, c := range changes {
+			c.Branch = b
+			out = append(out, c)
+		}
 	}
 	return out, nil
 }

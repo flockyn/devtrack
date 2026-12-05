@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -114,13 +115,38 @@ func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
 		return err
 	}
 	repo.Settings = settings
+	push := repo.Write
 	if d.Mode == config.ModeRemote {
-		d.Push = repo.Sync
+		push = repo.Sync
+	}
+	d.Push = func(ctx context.Context, through time.Time) error {
+		repo.Changes = d.changeRecords()
+		return push(ctx, through)
+	}
+	if d.Mode == config.ModeRemote {
 		return nil
 	}
-	d.Push = repo.Write
 	d.Outputs = append([]output.Output{gitrepo.New(repo)}, d.Outputs...)
 	return nil
+}
+
+// changeRecords returns the changes found as the log repo records of the
+// run's day, each with the name of the repo its branch was pushed from.
+func (d *Daily) changeRecords() *logrepo.Changes {
+	repos := map[string]string{}
+	for _, e := range d.Events {
+		if _, ok := repos[e.Remote]; !ok {
+			repos[e.Remote] = e.Repo
+		}
+	}
+	c := &logrepo.Changes{Day: d.Day, Looked: d.Found.Looked}
+	for _, ch := range d.Found.Changes {
+		c.Records = append(c.Records, logrepo.Change{
+			Repo: repos[ch.Branch.Remote], Remote: ch.Branch.Remote, Branch: ch.Branch.Name, Number: ch.Number,
+			Title: ch.Title, State: ch.State, URL: ch.URL, Pipeline: ch.Pipeline,
+		})
+	}
+	return c
 }
 
 // UseOutputs adds the outputs configured in cfg, after any already set, and

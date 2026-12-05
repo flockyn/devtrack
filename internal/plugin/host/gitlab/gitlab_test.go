@@ -118,10 +118,10 @@ func TestChangesReportsMergeRequestsByState(t *testing.T) {
 	require.NoError(t, err)
 	const web = "https://gitlab.example.com/group/sub/app/-/merge_requests/"
 	assert.Equal(t, []host.Change{
-		{Number: 12, Title: "Add login form", State: "opened", URL: web + "12", Pipeline: "running"},
-		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success"},
-		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9"},
-		{Number: 13, Title: "Export reports as CSV", State: "opened", URL: web + "13", Pipeline: "failed"},
+		{Number: 12, Title: "Add login form", State: "opened", URL: web + "12", Pipeline: "running", Branch: branches[0]},
+		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success", Branch: branches[1]},
+		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9", Branch: branches[3]},
+		{Number: 13, Title: "Export reports as CSV", State: "opened", URL: web + "13", Pipeline: "failed", Branch: branches[4]},
 	}, got)
 }
 

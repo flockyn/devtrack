@@ -10,7 +10,8 @@
 //	go test ./internal/report ./internal/config -update
 //
 // Event store samples live under events/: hand-written day files and the
-// folded result expected from reading them.
+// folded result expected from reading them, and a day's change records as
+// the log repo holds them.
 //
 // Hook shim and global Git config goldens live under hooks/; rewrite them with
 // "go test ./internal/hooks -update".

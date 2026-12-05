@@ -12,6 +12,7 @@ type Change struct {
 	State    string // such as opened, merged or closed
 	URL      string
 	Pipeline string // pipeline or check status; empty when there is none
+	Branch   Branch // the branch it was looked up for
 }
 
 // Branch is a branch name and the remote URL it was pushed to.
