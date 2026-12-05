@@ -1,0 +1,10 @@
+[Unit]
+Description=DevTrack Telegram bot
+
+[Service]
+ExecStart="/home/you/My Apps/devtrack" bot
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

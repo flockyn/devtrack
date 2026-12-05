@@ -24,6 +24,17 @@ type Scheduler interface {
 	Installed(ctx context.Context) (bool, error)
 }
 
+// Service keeps "devtrack bot" running with one OS service manager.
+type Service interface {
+	// Name says where the bot is registered, for messages.
+	Name() string
+	// Install registers the bot run by binary and starts it, replacing an
+	// earlier registration.
+	Install(ctx context.Context, binary string) error
+	// Remove stops and deletes the registration; it does nothing when there is none.
+	Remove(ctx context.Context) error
+}
+
 // Command is a system command and the standard input it reads.
 type Command struct {
 	Name  string

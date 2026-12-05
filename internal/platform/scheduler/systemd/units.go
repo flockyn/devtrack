@@ -11,7 +11,7 @@ import (
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 )
 
-//go:embed daily.service.tmpl daily.timer.tmpl
+//go:embed daily.service.tmpl daily.timer.tmpl bot.service.tmpl
 var templates embed.FS
 
 var units = template.Must(template.ParseFS(templates, "*.tmpl"))
