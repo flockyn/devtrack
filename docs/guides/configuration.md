@@ -94,7 +94,7 @@ this section.
 |---|---|---|
 | `days` | `["mon", "tue", "wed", "thu", "fri"]` | Days to run, from `mon` to `sun`. |
 | `time` | `"17:00"` | Time to run. |
-| `wait_deadline` | `"19:00"` | How long a run waits for a code host with `requires_vpn` that is not reachable; then it goes on without that host. Must be later than `time`. |
+| `wait_deadline` | `"19:00"` | How long a run waits for a code host with `requires_vpn` that is not reachable; then it goes on without that host. Must be later than `time`. Empty means no wait: an unreachable host is skipped at once. |
 
 ### `[log_repo]`
 
