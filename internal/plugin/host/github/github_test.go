@@ -279,3 +279,27 @@ func TestChangesStopsAtRequestsLastUpdatedBeforeTheDay(t *testing.T) {
 	assert.Equal(t, "updated", query.Get("sort"))
 	assert.Equal(t, "desc", query.Get("direction"))
 }
+
+func TestChangesFindsRequestsUpdatedEarlierOnTheDay(t *testing.T) {
+	berlin := time.FixedZone("CET", 60*60)
+	late := time.Date(2026, time.December, 3, 23, 30, 0, 0, berlin)
+	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/pulls") {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		_, _ = w.Write([]byte(`[
+			{"number": 2, "updated_at": "2026-12-03T00:00:00+01:00"},
+			{"number": 1, "updated_at": "2026-12-02T23:59:59+01:00"}
+		]`))
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+
+	got, err := h.Changes(context.Background(), late, branches)
+	require.NoError(t, err)
+	var numbers []int
+	for _, c := range got {
+		numbers = append(numbers, c.Number)
+	}
+	assert.Equal(t, []int{2}, numbers)
+}
