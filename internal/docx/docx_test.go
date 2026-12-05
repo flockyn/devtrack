@@ -16,7 +16,7 @@ import (
 )
 
 // goldens names the fixture pairs under test/fixtures/docx.
-var goldens = []string{"paragraphs", "headings", "inline", "links", "lists", "code"}
+var goldens = []string{"paragraphs", "headings", "inline", "links", "lists", "code", "table"}
 
 func TestConvertGolden(t *testing.T) {
 	for _, name := range goldens {

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
+	extast "github.com/yuin/goldmark/extension/ast"
 )
 
 const docOpen = xmlHeader + `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"` +
@@ -50,6 +51,8 @@ func (w *writer) block(n ast.Node) {
 		w.paragraph(n, `<w:pStyle w:val="Heading`+strconv.Itoa(n.Level)+`"/>`)
 	case *ast.List:
 		w.list(n, 0)
+	case *extast.Table:
+		w.table(n)
 	case *ast.FencedCodeBlock, *ast.CodeBlock:
 		w.code(n)
 	default:
