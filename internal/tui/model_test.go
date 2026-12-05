@@ -43,6 +43,9 @@ func (f *fake) deps() Deps {
 			f.ran = append(f.ran, day.Format(time.DateOnly))
 			return "collect: 1 events\n", f.runErr
 		},
+		Status: func(context.Context) (string, error) {
+			return "Events today:       3\n", nil
+		},
 		Add: func(_ context.Context, day time.Time, line string) error {
 			if strings.HasPrefix(line, "bad") {
 				return errors.New("invalid time range")
@@ -203,4 +206,11 @@ func TestRShowsTheLogAndTheErrorOfAFailedRun(t *testing.T) {
 
 	assert.Contains(t, m.View(), "collect: 1 events\n")
 	assert.Contains(t, m.View(), "Error: push: remote rejected")
+}
+
+func TestSShowsTheStatus(t *testing.T) {
+	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("s"))
+
+	assert.Contains(t, m.View(), "Status")
+	assert.Contains(t, m.View(), "Events today:       3\n")
 }

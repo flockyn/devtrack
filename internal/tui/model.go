@@ -23,6 +23,7 @@ type Deps struct {
 	// Preview returns the day's report section, merged without the LLM.
 	Preview func(ctx context.Context, day time.Time) (string, error)
 	Run     func(ctx context.Context, day time.Time) (string, error) // the daily run; returns its log
+	Status  func(ctx context.Context) (string, error)
 }
 
 // Model is the Today view.
@@ -130,6 +131,9 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.open("Preview", m.deps.Preview)
 	case "r":
 		return m.open("Daily run", m.deps.Run)
+	case "s":
+		status := m.deps.Status
+		return m.open("Status", func(ctx context.Context, _ time.Time) (string, error) { return status(ctx) })
 	}
 	return m, nil
 }
