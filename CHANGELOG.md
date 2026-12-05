@@ -1,6 +1,10 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.3...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.4...1.x)
+
+## [v1.0.4](https://github.com/flockyn/devtrack/compare/v1.0.3...v1.0.4) - 2026-12-05
+
+* [1.x] Publish the taps with a GitHub App token by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/126
 
 ## [v1.0.3](https://github.com/flockyn/devtrack/compare/v1.0.2...v1.0.3) - 2026-12-05
 
