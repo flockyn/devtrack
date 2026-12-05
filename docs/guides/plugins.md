@@ -50,10 +50,12 @@ section (which may hold lines you wrote by hand) and the day's data, rendered as
 format, as user prompt.
 
 DevTrack checks the answer before using it: it must start with the day's heading, keep every hand-written line, keep
-every link from the data, and add no link that is in neither. A rejected answer is asked for once more with the
-problems listed. When it is rejected again, the LLM fails or there is no `[llm]` section at all, the section is the
-fallback: your hand-written lines, then the plain list. Each call times out after two minutes and asks for at most
-4096 tokens.
+every link from the data, and add no link that is in neither. A hand-written line indented under a bullet must stay
+under that bullet when the answer has it; when the bullet is gone from the data, the line becomes a top-level bullet.
+A rejected answer is asked for once more with the problems listed. When it is rejected again, the LLM fails or there
+is no `[llm]` section at all, the section is the fallback: the plain list with your hand-written lines under their
+bullets, after the line they followed, and your other hand-written lines first. Each call times out after two minutes
+and asks for at most 4096 tokens.
 
 A day is merged again on each run, so running `daily` twice in a day updates the section instead of adding to it.
 
