@@ -125,3 +125,16 @@ func TestDailyNeverPushesTheDaysOfAnArchivedYearAgain(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), "events/2025/")
 }
+
+func TestDailyRefusesADayOfAnArchivedYear(t *testing.T) {
+	remote := useLogRepo(t, "")
+	pushed2025(t)
+	_, err := run(t, "dev", "archive", "--year", "2025")
+	require.NoError(t, err)
+	head := fixtures.Git(t, remote, "rev-parse", "HEAD")
+
+	_, err = run(t, "dev", "daily", "--date", "2025-12-02", "--skip-lookup")
+
+	assert.EqualError(t, err, "2025 is archived in archive/2025.zip; its days can no longer run")
+	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
+}
