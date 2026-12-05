@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -15,26 +14,37 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 )
 
-// repoRoot returns the absolute path of the repository.
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	dir, err := filepath.Abs(filepath.Join("..", ".."))
-	require.NoError(t, err)
-	return dir
-}
+// root is the repository, relative to this package.
+const root = "../.."
+
+// Markers that keep Liquid, which GitHub Pages runs on every page, off a guide's Go templates.
+const (
+	rawOpen  = "<!-- {% raw %} -->"
+	rawClose = "<!-- {% endraw %} -->"
+)
 
 // guides returns the Markdown guides under docs/guides, relative to the repository.
 func guides(t *testing.T) []string {
 	t.Helper()
-	files, err := filepath.Glob(filepath.Join(repoRoot(t), "docs", "guides", "*.md"))
+	files, err := filepath.Glob(filepath.Join(root, "docs", "guides", "*.md"))
 	require.NoError(t, err)
-	rel := make([]string, 0, len(files))
-	for _, f := range files {
-		r, err := filepath.Rel(repoRoot(t), f)
-		require.NoError(t, err)
-		rel = append(rel, filepath.ToSlash(r))
+	for i, f := range files {
+		files[i] = "docs/guides/" + filepath.Base(f)
 	}
-	return rel
+	return files
+}
+
+// read returns the file at path, relative to the repository.
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, path))
+	require.NoError(t, err)
+	return string(b)
+}
+
+// target returns the path that target, linked from the document at from, names.
+func target(from, link string) string {
+	return filepath.Join(root, filepath.Dir(from), filepath.FromSlash(link))
 }
 
 // linkedDocs returns the documents whose relative links are checked.
@@ -49,8 +59,6 @@ var (
 	mdLink     = regexp.MustCompile(`\]\(([^)\s]+)(?:\s+"[^"]*")?\)`)
 	hrefLink   = regexp.MustCompile(`(?:href|src)="([^"]+)"`)
 	liquidTag  = regexp.MustCompile(`\{\{|\{%`)
-	rawOpen    = "<!-- {% raw %} -->"
-	rawClose   = "<!-- {% endraw %} -->"
 	keyCell    = regexp.MustCompile("^\\|\\s*`([a-z_]+)`\\s*\\|")
 	tableName  = regexp.MustCompile("`\\[\\[?([a-z_.]+)\\]\\]?`")
 	pluginName = regexp.MustCompile("`(?:type|provider) = \"([a-z-]+)\"`")
@@ -60,9 +68,7 @@ var (
 // leaving out code, absolute URLs and links within the page.
 func relativeLinks(t *testing.T, path string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), path))
-	require.NoError(t, err)
-	text := codeSpan.ReplaceAllString(fence.ReplaceAllString(string(b), ""), "")
+	text := codeSpan.ReplaceAllString(fence.ReplaceAllString(read(t, path), ""), "")
 	var links []string
 	for _, re := range []*regexp.Regexp{mdLink, hrefLink} {
 		for _, m := range re.FindAllStringSubmatch(text, -1) {
@@ -80,8 +86,8 @@ func relativeLinks(t *testing.T, path string) []string {
 // resolves reports whether target, linked from the document at from, names a
 // file or folder. Under docs/ a link to page.html also resolves to page.md,
 // which GitHub Pages renders to that name.
-func resolves(root, from, target string) bool {
-	path := filepath.Join(root, filepath.Dir(from), filepath.FromSlash(target))
+func resolves(from, link string) bool {
+	path := target(from, link)
 	if _, err := os.Stat(path); err == nil {
 		return true
 	}
@@ -94,23 +100,20 @@ func resolves(root, from, target string) bool {
 
 func TestRelativeLinksResolve(t *testing.T) {
 	t.Parallel()
-	root := repoRoot(t)
 	for _, doc := range linkedDocs(t) {
-		for _, target := range relativeLinks(t, doc) {
-			assert.True(t, resolves(root, doc, target), "%s links to %s, which does not exist", doc, target)
+		for _, link := range relativeLinks(t, doc) {
+			assert.True(t, resolves(doc, link), "%s links to %s, which does not exist", doc, link)
 		}
 	}
 }
 
 func TestGuideLinksStayOnGitHubPages(t *testing.T) {
 	t.Parallel()
-	root := repoRoot(t)
 	docs := filepath.Join(root, "docs") + string(filepath.Separator)
 	for _, guide := range guides(t) {
-		for _, target := range relativeLinks(t, guide) {
-			path := filepath.Join(root, filepath.Dir(guide), filepath.FromSlash(target))
-			assert.True(t, strings.HasPrefix(path, docs),
-				"%s links to %s, outside docs/, which GitHub Pages does not serve; use a github.com URL", guide, target)
+		for _, link := range relativeLinks(t, guide) {
+			assert.True(t, strings.HasPrefix(target(guide, link), docs),
+				"%s links to %s, outside docs/, which GitHub Pages does not serve; use a github.com URL", guide, link)
 		}
 	}
 }
@@ -118,13 +121,18 @@ func TestGuideLinksStayOnGitHubPages(t *testing.T) {
 func TestGuidesWithTemplatesAreRawForLiquid(t *testing.T) {
 	t.Parallel()
 	for _, guide := range guides(t) {
-		b, err := os.ReadFile(filepath.Join(repoRoot(t), guide))
-		require.NoError(t, err)
-		text := string(b)
-		outside, rest, found := strings.Cut(text, rawOpen)
-		if found {
-			_, after, _ := strings.Cut(rest, rawClose)
-			outside += after
+		outside, rest := "", read(t, guide)
+		for {
+			before, inside, found := strings.Cut(rest, rawOpen)
+			outside += before
+			if !found {
+				break
+			}
+			var closed bool
+			_, rest, closed = strings.Cut(inside, rawClose)
+			if !assert.True(t, closed, "%s has %s without %s", guide, rawOpen, rawClose) {
+				break
+			}
 		}
 		assert.False(t, liquidTag.MatchString(outside),
 			"%s holds {{ or {%% outside %s … %s, which GitHub Pages' Liquid would eat", guide, rawOpen, rawClose)
@@ -154,11 +162,9 @@ func TestEveryGuideIsLinkedFromReadmeAndLandingPage(t *testing.T) {
 // the heading with its type or provider.
 func guideKeys(t *testing.T) (core []string, plugins map[config.Kind]map[string][]string) {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "guides", "configuration.md"))
-	require.NoError(t, err)
 	plugins = map[config.Kind]map[string][]string{}
 	section, plugin := "", ""
-	for line := range strings.Lines(string(b)) {
+	for line := range strings.Lines(read(t, "docs/guides/configuration.md")) {
 		switch {
 		case strings.HasPrefix(line, "### "):
 			section, plugin = "", ""
@@ -232,7 +238,8 @@ func TestConfigurationGuideMatchesSchema(t *testing.T) {
 			}
 		}
 		for name := range plugins[kind] {
-			assert.True(t, slices.Contains(config.Names(kind), name),
+			_, ok := config.Lookup(kind, name)
+			assert.True(t, ok,
 				"the configuration guide documents %s %q, which is no plugin", kind, name)
 		}
 	}
