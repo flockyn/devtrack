@@ -9,9 +9,26 @@ import (
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	hook "github.com/flockyn/devtrack/internal/webhook"
 )
+
+// init registers the output under the built-in webhook spec, so config
+// validation stays the same.
+func init() {
+	spec, ok := config.Lookup(config.KindOutput, "webhook")
+	if !ok {
+		panic("webhook: no built-in config spec")
+	}
+	plugin.Register(config.KindOutput, "webhook", plugin.Def{
+		Spec: spec,
+		New:  func(s config.Section) (any, error) { return New(s) },
+	})
+}
+
+// Timeout bounds each post.
+const Timeout = 30 * time.Second
 
 // Output posts the report to a webhook.
 type Output struct {
@@ -26,7 +43,7 @@ func New(s config.Section) (*Output, error) {
 	if err != nil {
 		return nil, fmt.Errorf("webhook secret: %w", err)
 	}
-	return &Output{url: s.String("url"), secret: secret, client: &http.Client{}}, nil
+	return &Output{url: s.String("url"), secret: secret, client: &http.Client{Timeout: Timeout}}, nil
 }
 
 // payload is the JSON body of the post.

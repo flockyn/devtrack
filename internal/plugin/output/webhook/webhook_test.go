@@ -1,4 +1,4 @@
-package webhook_test
+package webhook
 
 import (
 	"crypto/hmac"
@@ -15,8 +15,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/output"
-	"github.com/flockyn/devtrack/internal/plugin/output/webhook"
 )
 
 var report = output.Report{
@@ -49,7 +49,7 @@ func server(t *testing.T, status int) (*httptest.Server, *[]received) {
 
 func TestPublishPostsTheReportSigned(t *testing.T) {
 	srv, got := server(t, http.StatusNoContent)
-	o, err := webhook.New(config.Section{"type": "webhook", "url": srv.URL + "/hook", "secret": "s3cret"})
+	o, err := New(config.Section{"type": "webhook", "url": srv.URL + "/hook", "secret": "s3cret"})
 	require.NoError(t, err)
 
 	require.NoError(t, o.Publish(t.Context(), report))
@@ -72,7 +72,7 @@ func TestPublishPostsTheReportSigned(t *testing.T) {
 
 func TestPublishWithoutASecretSendsNoSignature(t *testing.T) {
 	srv, got := server(t, http.StatusOK)
-	o, err := webhook.New(config.Section{"type": "webhook", "url": srv.URL})
+	o, err := New(config.Section{"type": "webhook", "url": srv.URL})
 	require.NoError(t, err)
 
 	require.NoError(t, o.Publish(t.Context(), report))
@@ -83,7 +83,7 @@ func TestPublishWithoutASecretSendsNoSignature(t *testing.T) {
 
 func TestPublishFailsOnAStatusOtherThan2xx(t *testing.T) {
 	srv, _ := server(t, http.StatusBadGateway)
-	o, err := webhook.New(config.Section{"type": "webhook", "url": srv.URL})
+	o, err := New(config.Section{"type": "webhook", "url": srv.URL})
 	require.NoError(t, err)
 
 	err = o.Publish(t.Context(), report)
@@ -93,10 +93,23 @@ func TestPublishFailsOnAStatusOtherThan2xx(t *testing.T) {
 
 func TestPublishWithoutAReportPostsNothing(t *testing.T) {
 	srv, got := server(t, http.StatusOK)
-	o, err := webhook.New(config.Section{"type": "webhook", "url": srv.URL})
+	o, err := New(config.Section{"type": "webhook", "url": srv.URL})
 	require.NoError(t, err)
 
 	require.NoError(t, o.Publish(t.Context(), output.Report{Day: report.Day}))
 
 	assert.Empty(t, *got)
+}
+
+func TestBuildMakesAWebhookOutput(t *testing.T) {
+	t.Setenv("DEVTRACK_TEST_WEBHOOK_SECRET", "s3cret")
+	s := config.Section{"type": "webhook", "url": "https://hooks.example.com/devtrack", "secret": "env:DEVTRACK_TEST_WEBHOOK_SECRET"}
+
+	got, err := plugin.Build[output.Output](config.KindOutput, s)
+	require.NoError(t, err)
+	o, ok := got.(*Output)
+	require.True(t, ok)
+	assert.Equal(t, "https://hooks.example.com/devtrack", o.url)
+	assert.Equal(t, "s3cret", o.secret)
+	assert.Equal(t, Timeout, o.client.Timeout)
 }
