@@ -95,3 +95,16 @@ func TestCompleteSendsNoAuthorizationWithoutAKey(t *testing.T) {
 	_, err = o.Complete(context.Background(), "system", "prompt")
 	assert.NoError(t, err)
 }
+
+func TestCompleteFailsOnAReplyWithoutChoices(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices": []}`))
+	}))
+	t.Cleanup(srv.Close)
+	o, err := New(config.Section{"provider": "openai", "base_url": srv.URL})
+	require.NoError(t, err)
+
+	_, err = o.Complete(context.Background(), "system", "prompt")
+	assert.EqualError(t, err, "openai: the reply has no choices")
+}

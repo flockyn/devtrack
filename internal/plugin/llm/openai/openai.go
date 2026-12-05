@@ -103,5 +103,8 @@ func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, erro
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("openai: %s: %s", resp.Status, r.Error.Message)
 	}
+	if len(r.Choices) == 0 {
+		return "", fmt.Errorf("openai: the reply has no choices")
+	}
 	return r.Choices[0].Message.Content, nil
 }
