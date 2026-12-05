@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -74,4 +76,21 @@ func TestTUIAddParsesRedactsAndStoresTheLine(t *testing.T) {
 	assert.Equal(t, "app", evs[0].Project)
 	assert.Equal(t, "10:00-11:00", evs[0].When(jakarta))
 	assert.Equal(t, "2026-12-01", evs[0].Time.In(jakarta).Format(time.DateOnly))
+}
+
+func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("the preview called the LLM")
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+	useReportFile(t, "## Tuesday - Dec_01\n\n- Called the bank\n",
+		"[llm]\nprovider = 'anthropic'\napi_key = 'sk-test'\nbase_url = '"+srv.URL+"'\n")
+	deps := testDeps(t)
+	require.NoError(t, deps.Add(context.Background(), tuesday, "Review backlog"))
+
+	got, err := deps.Preview(context.Background(), tuesday)
+
+	require.NoError(t, err)
+	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Review backlog\n", got)
 }

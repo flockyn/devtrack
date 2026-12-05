@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/tui"
 )
 
@@ -33,5 +34,33 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, error) {
 			e.Text = n.redact.Redact(e.Text)
 			return n.store.Append(ctx, e.Note(day.Truncate(time.Second)))
 		},
+		Preview: func(ctx context.Context, day time.Time) (string, error) {
+			return previewPlain(ctx, cmd, n, day)
+		},
 	}, nil
+}
+
+// previewPlain returns the day's report section merged without the LLM and
+// without looking up changes, so that it is quick and works offline.
+func previewPlain(ctx context.Context, cmd *cobra.Command, n *notes, day time.Time) (string, error) {
+	_, cfg, err := loadConfig(cmd)
+	if err != nil {
+		return "", err
+	}
+	plain := *cfg
+	plain.LLM = nil
+	m, err := pipeline.NewMerger(&plain)
+	if err != nil {
+		return "", err
+	}
+	doc, err := readReport(cfg.LogRepo.Path, cfg.Report.Filename, day)
+	if err != nil {
+		return "", err
+	}
+	evs, err := n.store.Day(ctx, day)
+	if err != nil {
+		return "", err
+	}
+	merged, err := m.Merge(ctx, doc, pipeline.BuildDay(day, evs, nil))
+	return string(merged.Section), err
 }
