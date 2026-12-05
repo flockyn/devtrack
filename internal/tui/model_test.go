@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -32,6 +34,7 @@ type fake struct {
 	added   []string // the quick-add lines, as "YYYY-MM-DD line"
 	ran     []string // the days run, YYYY-MM-DD
 	removed []string // the ids of removed notes
+	saved   []string // the form's entries, as "YYYY-MM-DD kind|text|from-to|project"
 	runErr  error
 }
 
@@ -56,6 +59,12 @@ func (f *fake) deps() Deps {
 			f.removed = append(f.removed, target.ID)
 			d := target.Time.Format(time.DateOnly)
 			f.days[d] = slices.DeleteFunc(f.days[d], func(e event.Event) bool { return e.ID == target.ID })
+			return nil
+		},
+		Save: func(_ context.Context, day time.Time, e collector.Entry) error {
+			d := day.Format(time.DateOnly)
+			f.saved = append(f.saved, fmt.Sprintf("%s %s|%s|%s-%s|%s", d, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
+			f.days[d] = append(f.days[d], event.Event{Type: event.Note, Time: day, Kind: e.Kind, Text: e.Text})
 			return nil
 		},
 		Add: func(_ context.Context, day time.Time, line string) error {
@@ -166,7 +175,7 @@ func typeText(t *testing.T, m Model, s string) Model {
 
 func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
-	m := press(t, newModel(t, f), key("left"), key("a"))
+	m := press(t, newModel(t, f), key("left"), key("i"))
 	require.Contains(t, m.View(), "Add: ")
 
 	m = typeText(t, m, "@ Planning #app")
@@ -179,7 +188,7 @@ func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
 
 func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
-	m := typeText(t, press(t, newModel(t, f), key("a")), "bad 25:00-26:00")
+	m := typeText(t, press(t, newModel(t, f), key("i")), "bad 25:00-26:00")
 
 	m = press(t, m, key("enter"))
 
@@ -190,7 +199,7 @@ func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
 
 func TestQuickAddEscCancels(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
-	m := typeText(t, press(t, newModel(t, f), key("a")), "q")
+	m := typeText(t, press(t, newModel(t, f), key("i")), "q")
 
 	m = press(t, m, key("esc"))
 
@@ -251,7 +260,7 @@ func TestQQuitsAndCtrlCQuitsEvenWhileAdding(t *testing.T) {
 	require.NotNil(t, cmd)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
 
-	m = press(t, m, key("a"))
+	m = press(t, m, key("i"))
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	require.NotNil(t, cmd)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
@@ -318,7 +327,7 @@ func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
 func TestScreens(t *testing.T) {
 	t.Run("today", func(t *testing.T) { assertScreen(t, "today.golden.txt", "") })
 	t.Run("quick add", func(t *testing.T) {
-		keys := []tea.KeyMsg{key("a")}
+		keys := []tea.KeyMsg{key("i")}
 		for _, r := range "! Waiting for review 14:00-15:00 #app" {
 			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 		}

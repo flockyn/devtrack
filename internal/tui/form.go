@@ -1,0 +1,103 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/event"
+)
+
+// The form's fields, in the order they show.
+const (
+	fieldKind = iota
+	fieldText
+	fieldTime
+	fieldProject
+	fieldDate
+)
+
+var fieldLabels = []string{"Kind", "Text", "Time", "Project", "Date"}
+
+// form is the full entry form: one input per field.
+type form struct {
+	inputs []textinput.Model
+	focus  int
+}
+
+// newForm returns a form filled from e, its date on day.
+func newForm(day time.Time, e event.Event) *form {
+	f := &form{inputs: make([]textinput.Model, len(fieldLabels)), focus: fieldText}
+	for i, label := range fieldLabels {
+		in := textinput.New()
+		in.Prompt = fmt.Sprintf("%-9s", label)
+		in.Cursor.SetMode(cursor.CursorStatic)
+		f.inputs[i] = in
+	}
+	kind := e.Kind
+	if kind == "" {
+		kind = collector.KindWork
+	}
+	f.inputs[fieldKind].SetValue(kind)
+	f.inputs[fieldText].SetValue(e.Text)
+	if e.TimeFrom != "" {
+		f.inputs[fieldTime].SetValue(e.TimeFrom + "-" + e.TimeTo)
+	}
+	f.inputs[fieldTime].Placeholder = "HH:MM-HH:MM"
+	f.inputs[fieldProject].SetValue(e.Project)
+	f.inputs[fieldDate].SetValue(day.Format(time.DateOnly))
+	f.inputs[fieldDate].Placeholder = "YYYY-MM-DD"
+	f.inputs[fieldText].Focus()
+	return f
+}
+
+// move focuses the field n fields away, wrapping around.
+func (f *form) move(n int) tea.Cmd {
+	f.inputs[f.focus].Blur()
+	f.focus = (f.focus + n + len(f.inputs)) % len(f.inputs)
+	return f.inputs[f.focus].Focus()
+}
+
+// update passes msg to the focused input.
+func (f *form) update(msg tea.Msg) tea.Cmd {
+	var cmd tea.Cmd
+	f.inputs[f.focus], cmd = f.inputs[f.focus].Update(msg)
+	return cmd
+}
+
+// entry returns the form's entry and its day at the clock of at, or why
+// they are not valid.
+func (f *form) entry(at time.Time) (collector.Entry, time.Time, error) {
+	value := func(i int) string { return strings.TrimSpace(f.inputs[i].Value()) }
+	e := collector.Entry{Kind: value(fieldKind), Text: value(fieldText), Project: strings.TrimPrefix(value(fieldProject), "#")}
+	var err error
+	if r := value(fieldTime); r != "" {
+		if e.TimeFrom, e.TimeTo, err = collector.ParseTimeRange(r); err != nil {
+			return e, at, err
+		}
+	}
+	d, err := time.ParseInLocation(time.DateOnly, value(fieldDate), at.Location())
+	if err != nil {
+		return e, at, fmt.Errorf("invalid date %q: use YYYY-MM-DD", value(fieldDate))
+	}
+	day := time.Date(d.Year(), d.Month(), d.Day(), at.Hour(), at.Minute(), at.Second(), 0, at.Location())
+	return e, day, nil
+}
+
+// view renders the fields, the focused one marked.
+func (f *form) view() string {
+	var b strings.Builder
+	for i, in := range f.inputs {
+		mark := "  "
+		if i == f.focus {
+			mark = "> "
+		}
+		b.WriteString(mark + in.View() + "\n")
+	}
+	return b.String()
+}

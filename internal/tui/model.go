@@ -12,6 +12,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
 )
 
@@ -22,9 +23,10 @@ type Deps struct {
 	Add func(ctx context.Context, day time.Time, line string) error // parses and adds one entry
 	// Preview returns the day's report section, merged without the LLM.
 	Preview func(ctx context.Context, day time.Time) (string, error)
-	Run     func(ctx context.Context, day time.Time) (string, error) // the daily run; returns its log
-	Status  func(ctx context.Context, day time.Time) (string, error) // the day is not used
-	Remove  func(ctx context.Context, target event.Event) error      // removes a manual entry
+	Run     func(ctx context.Context, day time.Time) (string, error)          // the daily run; returns its log
+	Status  func(ctx context.Context, day time.Time) (string, error)          // the day is not used
+	Remove  func(ctx context.Context, target event.Event) error               // removes a manual entry
+	Save    func(ctx context.Context, day time.Time, e collector.Entry) error // adds the form's entry
 }
 
 // Model is the Today view.
@@ -38,6 +40,7 @@ type Model struct {
 	note   string // the last outcome or error, shown under the list
 	adding bool   // the quick-add prompt is open
 	delete bool   // the note asks to confirm deleting the selected entry
+	form   *form  // the open entry form, if any
 	panel  string // the title of the open text panel, if any
 	body   string // the open text panel's text
 	input  textinput.Model
@@ -99,6 +102,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.delete {
 			return m.onDeleteKey(msg)
 		}
+		if m.form != nil {
+			return m.onFormKey(msg)
+		}
 		if m.panel != "" {
 			return m.onPanelKey(msg)
 		}
@@ -118,6 +124,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.note = errNote(msg.err)
 		}
+		return m, m.load()
+	case savedMsg:
+		if msg.err != nil {
+			m.note = errNote(msg.err)
+			return m, nil
+		}
+		m.form, m.note = nil, "Added."
 		return m, m.load()
 	case addedMsg:
 		if msg.err != nil {
@@ -151,6 +164,9 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.sel = max(0, min(m.sel+1, len(m.events)-1))
 	case "a":
+		m.form, m.note = newForm(m.day, event.Event{}), ""
+		return m, nil
+	case "i":
 		m.adding, m.note = true, ""
 		return m, m.input.Focus()
 	case "d":
@@ -185,6 +201,9 @@ s    show the status
 q    quit; esc closes a panel or the prompt
 `
 
+// formHints is the key line under the form.
+const formHints = "tab/↑/↓ field · enter save · esc cancel"
+
 // hints is the key line under the list.
 const hints = "←/→ day · a add · p preview · r run · s status · ? help · q quit"
 
@@ -208,6 +227,30 @@ func (m Model) onPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+// savedMsg is the outcome of saving the form.
+type savedMsg struct{ err error }
+
+// onFormKey handles a key in the entry form.
+func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyEsc:
+		m.form = nil
+		return m, nil
+	case tea.KeyTab, tea.KeyDown:
+		return m, m.form.move(1)
+	case tea.KeyShiftTab, tea.KeyUp:
+		return m, m.form.move(-1)
+	case tea.KeyEnter:
+		e, day, err := m.form.entry(m.day)
+		if err != nil {
+			return m, nil
+		}
+		ctx, save := m.ctx, m.deps.Save
+		return m, func() tea.Msg { return savedMsg{err: save(ctx, day, e)} }
+	}
+	return m, m.form.update(msg)
 }
 
 // deletedMsg is the outcome of a delete.
@@ -284,6 +327,15 @@ func (m Model) View() string {
 		b.WriteString(m.title(m.panel + " · "))
 		b.WriteString(m.body)
 		b.WriteString("\n" + m.style.dim.Render("esc back") + "\n")
+		return b.String()
+	}
+	if m.form != nil {
+		b.WriteString(m.title("Add · "))
+		b.WriteString(m.form.view())
+		if m.note != "" {
+			b.WriteString("\n" + m.note + "\n")
+		}
+		b.WriteString("\n" + m.style.dim.Render(formHints) + "\n")
 		return b.String()
 	}
 	b.WriteString(m.title(""))
