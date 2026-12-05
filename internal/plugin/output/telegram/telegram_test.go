@@ -133,3 +133,12 @@ func TestKeepWaitingIgnoresOtherMessagesUntilTheDeadline(t *testing.T) {
 
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
+
+func TestAlertSendsTheFailure(t *testing.T) {
+	f, tg := newFake(t)
+	var _ output.Alerter = tg
+
+	require.NoError(t, tg.Alert(t.Context(), "devtrack daily 2026-03-02: push: remote rejected"))
+
+	assert.Equal(t, []fixtures.TelegramMessage{{ID: 1, ChatID: 42, Text: "devtrack daily 2026-03-02: push: remote rejected"}}, f.Sent())
+}

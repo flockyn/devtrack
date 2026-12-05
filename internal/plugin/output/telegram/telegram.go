@@ -224,3 +224,8 @@ func pollSeconds(ctx context.Context) int {
 	}
 	return int(max(0, (wait+time.Second-1)/time.Second))
 }
+
+// Alert sends text, which says what failed.
+func (t *Telegram) Alert(ctx context.Context, text string) error {
+	return t.send(ctx, text)
+}
