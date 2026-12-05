@@ -259,11 +259,16 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 
 	assert.Contains(t, m.View(), "Help")
 	assert.Regexp(t, `a +add an entry`, m.View())
+	assert.Regexp(t, `i +quick add`, m.View())
+	assert.Regexp(t, `e +edit the selected entry`, m.View())
+	assert.Regexp(t, `d +delete the selected entry`, m.View())
 	assert.Regexp(t, `q +quit`, m.View())
 }
 
 func TestListShowsTheKeyHints(t *testing.T) {
-	assert.Contains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "? help")
+	view := newModel(t, &fake{days: map[string][]event.Event{}}).View()
+	assert.Contains(t, view, "e edit · d delete")
+	assert.Contains(t, view, "? help")
 }
 
 func TestQQuitsAndCtrlCQuitsEvenWhileAdding(t *testing.T) {

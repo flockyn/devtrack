@@ -7,4 +7,4 @@ DevTrack · Tue 2026-12-01
 
 Add: ! Waiting for review 14:00-15:00 #app 
 
-←/→ day · a add · p preview · r run · s status · ? help · q quit
+←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit

@@ -218,20 +218,24 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // help is the Help panel's text.
 const help = `←/→  previous and next day
-a    add an entry: @ meeting, ! blocker, > next step,
+↑/↓  select an entry
+a    add an entry in a form: tab completes the kind and project
+i    quick add: @ meeting, ! blocker, > next step,
      then HH:MM-HH:MM and #project at the end
+e    edit the selected entry
+d    delete the selected entry
 p    preview the day's report section
 r    run daily for the day
 s    show the status
 ?    help
-q    quit; esc closes a panel or the prompt
+q    quit; esc closes a panel, the form or the prompt
 `
 
 // formHints is the key line under the form.
 const formHints = "tab/↑/↓ field · enter save · esc cancel"
 
 // hints is the key line under the list.
-const hints = "←/→ day · a add · p preview · r run · s status · ? help · q quit"
+const hints = "←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit"
 
 // open runs fn for the day in the background and shows its text in a
 // panel called title.
