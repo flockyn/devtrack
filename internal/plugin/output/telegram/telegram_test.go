@@ -213,5 +213,5 @@ func TestKeepWaitingTakesTheAnswerFromARunningBot(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.False(t, keep)
-	assert.Equal(t, []string{"cb2"}, f.Answered())
+	assert.Eventually(t, func() bool { return len(f.Answered()) == 1 && f.Answered()[0] == "cb2" }, 5*time.Second, 5*time.Millisecond)
 }
