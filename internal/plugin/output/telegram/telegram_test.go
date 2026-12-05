@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -46,4 +47,20 @@ func TestPublishSendsTheDaysSection(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []fixtures.TelegramMessage{{ID: 1, ChatID: 42, Text: "## Monday\n\n- standup\n"}}, f.Sent())
+}
+
+func TestPublishSplitsALongSectionOnLines(t *testing.T) {
+	f, tg := newFake(t)
+	a, b := strings.Repeat("a", 3000)+"\n", strings.Repeat("b", 1094)+"\n"
+	long := strings.Repeat("c", 5000)
+	wide := strings.Repeat("é", 4095)
+
+	err := tg.Publish(t.Context(), output.Report{Section: []byte(a + b + a + long + "\n" + wide + "\n")})
+
+	require.NoError(t, err)
+	var got []string
+	for _, m := range f.Sent() {
+		got = append(got, m.Text)
+	}
+	assert.Equal(t, []string{a + b, a, strings.Repeat("c", 4096), strings.Repeat("c", 904) + "\n", wide + "\n"}, got)
 }
