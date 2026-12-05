@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -86,4 +87,49 @@ func TestErrorsDoNotShowTheToken(t *testing.T) {
 
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), token)
+}
+
+func TestKeepWaitingAsksWithButtonsAndSkipsOnSkip(t *testing.T) {
+	f, tg := newFake(t)
+	f.PressOnAsk("skip")
+	deadline := time.Now().Add(time.Hour)
+	ctx, cancel := context.WithDeadline(t.Context(), deadline)
+	defer cancel()
+
+	keep, err := tg.KeepWaiting(ctx, "https://gitlab.example.com")
+
+	require.NoError(t, err)
+	assert.False(t, keep)
+	assert.Equal(t, []fixtures.TelegramMessage{{
+		ID: 1, ChatID: 42,
+		Text: "https://gitlab.example.com is not reachable. Connect the VPN and keep waiting until " +
+			deadline.Format("15:04") + ", or skip its lookup.",
+		Buttons: []fixtures.TelegramButton{{Text: "Keep waiting", Data: "keep"}, {Text: "Skip", Data: "skip"}},
+	}}, f.Sent())
+	assert.Equal(t, []string{"cb2"}, f.Answered())
+}
+
+func TestKeepWaitingKeepsWaitingOnKeep(t *testing.T) {
+	f, tg := newFake(t)
+	f.PressOnAsk("keep")
+
+	keep, err := tg.KeepWaiting(t.Context(), "gitlab")
+
+	require.NoError(t, err)
+	assert.True(t, keep)
+}
+
+func TestKeepWaitingIgnoresOtherMessagesUntilTheDeadline(t *testing.T) {
+	f, tg := newFake(t)
+	f.PressOnAsk("skip")
+	_, err := tg.KeepWaiting(t.Context(), "gitlab")
+	require.NoError(t, err)
+	f.PressOnAsk("")
+	f.Press(1, "skip")
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+
+	_, err = tg.KeepWaiting(ctx, "gitlab")
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }

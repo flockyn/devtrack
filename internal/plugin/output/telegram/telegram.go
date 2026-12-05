@@ -39,6 +39,7 @@ type Telegram struct {
 	api    string // base URL of the bot's API, with the token
 	chatID int64
 	client *http.Client
+	offset int // the next update to read
 }
 
 // New makes a Telegram output from a valid [[outputs]] section.
@@ -156,4 +157,70 @@ func (t *Telegram) call(ctx context.Context, method string, in, out any) error {
 		return nil
 	}
 	return json.Unmarshal(r.Result, out)
+}
+
+// longPoll is the longest a getUpdates call waits for an update.
+const longPoll = 30 * time.Second
+
+// KeepWaiting asks whether to keep waiting for the unreachable host called
+// name, with Keep waiting and Skip buttons, and waits for a press until ctx
+// is done.
+func (t *Telegram) KeepWaiting(ctx context.Context, name string) (bool, error) {
+	until := ""
+	if d, ok := ctx.Deadline(); ok {
+		until = " until " + d.Format("15:04")
+	}
+	var sent struct {
+		ID int `json:"message_id"`
+	}
+	err := t.call(ctx, "sendMessage", map[string]any{
+		"chat_id": t.chatID,
+		"text":    fmt.Sprintf("%s is not reachable. Connect the VPN and keep waiting%s, or skip its lookup.", name, until),
+		"reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{{
+			{"text": "Keep waiting", "callback_data": "keep"}, {"text": "Skip", "callback_data": "skip"},
+		}}},
+	}, &sent)
+	if err != nil {
+		return false, err
+	}
+	for {
+		var updates []update
+		err := t.call(ctx, "getUpdates", map[string]any{
+			"offset": t.offset, "timeout": pollSeconds(ctx), "allowed_updates": []string{"callback_query"},
+		}, &updates)
+		if err != nil {
+			return false, err
+		}
+		for _, u := range updates {
+			t.offset = u.ID + 1
+			q := u.CallbackQuery
+			if q == nil || q.Message.ID != sent.ID {
+				continue
+			}
+			err := t.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": q.ID}, nil)
+			return q.Data == "keep", err
+		}
+	}
+}
+
+// update is a Bot API update; only button presses are asked for.
+type update struct {
+	ID            int `json:"update_id"`
+	CallbackQuery *struct {
+		ID      string `json:"id"`
+		Data    string `json:"data"`
+		Message struct {
+			ID int `json:"message_id"`
+		} `json:"message"`
+	} `json:"callback_query"`
+}
+
+// pollSeconds returns how long a long poll may wait, in whole seconds: at
+// most longPoll, and no longer than ctx has left, rounded up.
+func pollSeconds(ctx context.Context) int {
+	wait := longPoll
+	if d, ok := ctx.Deadline(); ok {
+		wait = min(wait, time.Until(d))
+	}
+	return int(max(0, (wait+time.Second-1)/time.Second))
 }
