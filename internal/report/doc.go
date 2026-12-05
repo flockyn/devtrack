@@ -51,7 +51,14 @@
 // every hand-written line (a line of the current section that is not in the
 // plain list and holds none of its URLs, compared without list marker and
 // extra spaces), keep every URL of the plain list and add no URL that is in
-// neither section. A rejected answer is asked for once more with the problems
+// neither section.
+//
+// A day is merged again on each run. [Merged.Generated] holds the lines a
+// merge wrote itself: its section without the hand-written lines it kept.
+// Given them back in [Current], the next merge of the day drops those of its current
+// section that the data no longer has before the prompt, the checks and the
+// fallback see it, so a branch that got a request is not listed twice. A
+// line the user added or edited in between is not among them and is kept. A rejected answer is asked for once more with the problems
 // appended; a second rejection, an LLM error or no LLM at all gives
 // [Fallback]: the hand-written lines, then the plain list. The fallback
 // passes validation and is stable when run again.

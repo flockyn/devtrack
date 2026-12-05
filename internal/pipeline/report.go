@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -30,7 +31,8 @@ func (r Reporter) Settings() (map[string][]byte, error) {
 }
 
 // Merge merges day into its section of the report file, starting the file
-// from the format's template when it does not exist yet.
+// from the format's template when it does not exist yet, and replaces the
+// lines that the day's last merge generated.
 func (r Reporter) Merge(ctx context.Context, day report.Day) (Summary, error) {
 	name, err := report.RenderFilename(r.Filename, day.Date)
 	if err != nil {
@@ -43,7 +45,11 @@ func (r Reporter) Merge(ctx context.Context, day report.Day) (Summary, error) {
 	if err != nil {
 		return Summary{}, err
 	}
-	merged, err := r.Merger.Merge(ctx, doc, day)
+	generated, err := os.ReadFile(filepath.Join(r.Dir, filepath.FromSlash(logrepo.GeneratedPath(day.Date))))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return Summary{}, err
+	}
+	merged, err := r.Merger.Merge(ctx, report.Current{Doc: doc, Generated: generated}, day)
 	if err != nil {
 		return Summary{}, err
 	}

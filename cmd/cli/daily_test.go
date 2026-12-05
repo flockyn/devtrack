@@ -117,6 +117,7 @@ func TestDailyCommitsTheEventsTheSettingsAndTheReportInOneCommit(t *testing.T) {
 		".devtrack/report.toml\n"+
 		".devtrack/weekly-days/day.md.tmpl\n"+
 		".devtrack/weekly-days/file.md.tmpl\n"+
+		"events/2026/12/01.generated.md\n"+
 		"events/2026/12/01.jsonl\n"+
 		"logs/2026/2026_W49_Nov_30-Dec_04.md", fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"))
 	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:logs/2026/2026_W49_Nov_30-Dec_04.md"),

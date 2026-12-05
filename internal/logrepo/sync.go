@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -59,6 +60,12 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 type File struct {
 	Path    string
 	Content []byte
+}
+
+// GeneratedPath returns where the log repo keeps the lines that the day's
+// last report merge generated: events/YYYY/MM/DD.generated.md.
+func GeneratedPath(day time.Time) string {
+	return path.Join(store.EventsDir, day.Format("2006/01/02")+".generated.md")
 }
 
 // Write writes the store's unpushed and changed days through the day of
