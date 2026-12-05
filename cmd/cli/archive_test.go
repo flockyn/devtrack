@@ -50,6 +50,18 @@ func TestArchiveArchivesTheYear(t *testing.T) {
 	}
 }
 
+func TestArchivePushesTheUnpushedDaysOfTheYearFirst(t *testing.T) {
+	remote := useLogRepo(t, "")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2025-12-01")
+	require.NoError(t, err)
+
+	out, err := run(t, "dev", "archive", "--year", "2025")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "archived 2025: 1 files in archive/2025.zip\n")
+	assert.Equal(t, "events/2025/12/01.jsonl", fixtures.Git(t, remote, "show", "--name-only", "--format=", "HEAD~1", "--", "events"))
+}
+
 func TestArchiveOfAnArchivedYearSaysSo(t *testing.T) {
 	useLogRepo(t, "")
 	pushed2025(t)
