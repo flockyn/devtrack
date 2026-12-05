@@ -342,7 +342,7 @@ func generatedLines(section, old, plain []byte) []byte {
 
 // settle returns old without the lines that an earlier merge generated and
 // the data no longer has, and with each indented hand-written line whose parent
-// is gone moved to the top level, with the lines below it.
+// is gone moved to the top as a top-level bullet, with the lines below it.
 func settle(old, plain, generated []byte) []byte {
 	if old == nil {
 		return nil
@@ -354,11 +354,10 @@ func settle(old, plain, generated []byte) []byte {
 	hand := func(i int) bool { return isHandWritten(body[i], data, urls) }
 	stale := func(i int) bool { return i >= 0 && hand(i) && gen[normalize(body[i])] }
 	cut := make([]int, len(body))
-	out, changed := all[:1:1], false
+	var moved, rest []string
 	for i, line := range body {
 		switch p := par[i]; {
 		case stale(i):
-			changed = true
 			continue
 		case !hand(i):
 		case p >= 0 && cut[p] > 0:
@@ -369,13 +368,19 @@ func settle(old, plain, generated []byte) []byte {
 				line = strings.Repeat(" ", cut[i]) + "- " + line[cut[i]:]
 			}
 		}
-		changed = changed || cut[i] > 0
-		out = append(out, line[cut[i]:])
+		if cut[i] > 0 {
+			moved = append(moved, line[cut[i]:])
+		} else {
+			rest = append(rest, line)
+		}
 	}
-	if !changed {
+	if len(rest) == len(body) {
 		return old
 	}
-	return []byte(strings.Join(out, "\n") + "\n")
+	if moved != nil {
+		moved = append([]string{""}, moved...)
+	}
+	return []byte(strings.Join(slices.Concat(all[:1], moved, rest), "\n") + "\n")
 }
 
 // userPrompt asks for the merge of the old section, if any, with plain.

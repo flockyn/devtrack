@@ -283,3 +283,20 @@ func TestFallbackMakesAnIndentedLineWithoutAParentTopLevel(t *testing.T) {
 		strings.TrimPrefix(plain, "## Saturday - Dec_06\n\n"), string(got))
 	assert.Empty(t, Validate(got, []byte(old), []byte(plain)))
 }
+
+func TestMergeAgainAsksTheLLMWithALineWhoseParentIsGoneAtTheTop(t *testing.T) {
+	cur := mergedWith(t, requestDay("Review onboarding docs", "passed"), "checks passed", "        - Waiting on the design review")
+	cur.Doc = []byte(strings.Replace(string(cur.Doc), "open, checks passed", "open", 1))
+	cur.Generated = []byte(strings.Replace(string(cur.Generated), "open, checks passed", "open", 1))
+	current := "## Friday - Dec_05\n\n- Waiting on the design review\n\n- Review onboarding docs\n- app\n" +
+		"    - Add login form\n"
+	model := mocks.NewMockLLM(t)
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.MatchedBy(func(p string) bool {
+		return strings.Contains(p, "Current section:\n\n"+current+"\nData:")
+	})).Return("", errors.New("overloaded")).Once()
+
+	_, err := newMerger(t, model).Merge(t.Context(), cur, Day{Date: date(2025, 12, 5), Work: []Entry{{Text: "Review onboarding docs"}},
+		Tasks: []Task{{Repo: "app", Lines: []string{"Add login form"}}}})
+
+	require.NoError(t, err)
+}
