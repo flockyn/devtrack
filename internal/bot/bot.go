@@ -42,13 +42,16 @@ func (b *Bot) Run(ctx context.Context) error {
 	}
 	defer func() { _ = l.Close() }()
 	r, err := platform.Lock(ctx, filepath.Join(b.State, RunningFileName))
-	if ctx.Err() != nil {
-		return nil
-	}
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	defer func() { _ = r.Close() }()
+	if ctx.Err() != nil {
+		return nil
+	}
 	offset := 0
 	for {
 		updates, err := b.API.Updates(ctx, offset, "message", "callback_query")

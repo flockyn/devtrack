@@ -75,9 +75,39 @@ func dir(tag string) string {
 // binary with the given content, and lists it in the tag's checksums.txt.
 func (r *Release) Publish(t *testing.T, tag, goos, goarch, content string) {
 	t.Helper()
-	asset, archive := "devtrack_"+goos+"_"+goarch+".tar.gz", tarGz(t, "devtrack", content)
+	r.publish(t, tag, goos, goarch, []archived{{name: "devtrack", content: []byte(content)}})
+}
+
+// PublishBuild adds the archive for goos/goarch to a tag laid out as the
+// release build makes it: the binary at bin, with LICENSE and README.md from
+// the repository at repo.
+func (r *Release) PublishBuild(t *testing.T, tag, goos, goarch, bin, repo string) {
+	t.Helper()
+	files := []archived{{name: "devtrack", path: bin}, {name: "LICENSE"}, {name: "README.md"}}
+	for i, f := range files {
+		if f.path == "" {
+			f.path = filepath.Join(repo, f.name)
+		}
+		b, err := os.ReadFile(f.path)
+		require.NoError(t, err)
+		files[i].content = b
+	}
+	r.publish(t, tag, goos, goarch, files)
+}
+
+// archived is a file in a release archive.
+type archived struct {
+	name    string
+	path    string
+	content []byte
+}
+
+func (r *Release) publish(t *testing.T, tag, goos, goarch string, files []archived) {
+	t.Helper()
+	asset, archive := "devtrack_"+goos+"_"+goarch+".tar.gz", tarGz(t, files)
 	if goos == "windows" {
-		asset, archive = "devtrack_"+goos+"_"+goarch+".zip", zipped(t, "devtrack.exe", content)
+		files[0].name += ".exe"
+		asset, archive = "devtrack_"+goos+"_"+goarch+".zip", zipped(t, files)
 	}
 	sum := sha256.Sum256(archive)
 	r.add(tag, asset, archive, hex.EncodeToString(sum[:]))
@@ -141,27 +171,32 @@ func (r *Release) Requests() []string {
 	return append([]string(nil), r.requested...)
 }
 
-func tarGz(t *testing.T, name, content string) []byte {
+func tarGz(t *testing.T, files []archived) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	tw := tar.NewWriter(gz)
-	require.NoError(t, tw.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(content))}))
-	_, err := tw.Write([]byte(content))
+	gz, err := gzip.NewWriterLevel(&buf, gzip.NoCompression) // fast with a real binary inside
 	require.NoError(t, err)
+	tw := tar.NewWriter(gz)
+	for _, f := range files {
+		require.NoError(t, tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.content))}))
+		_, err := tw.Write(f.content)
+		require.NoError(t, err)
+	}
 	require.NoError(t, tw.Close())
 	require.NoError(t, gz.Close())
 	return buf.Bytes()
 }
 
-func zipped(t *testing.T, name, content string) []byte {
+func zipped(t *testing.T, files []archived) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	w, err := zw.Create(name)
-	require.NoError(t, err)
-	_, err = w.Write([]byte(content))
-	require.NoError(t, err)
+	for _, f := range files {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: f.name, Method: zip.Store})
+		require.NoError(t, err)
+		_, err = w.Write(f.content)
+		require.NoError(t, err)
+	}
 	require.NoError(t, zw.Close())
 	return buf.Bytes()
 }
