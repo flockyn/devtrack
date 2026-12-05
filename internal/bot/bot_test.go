@@ -156,6 +156,17 @@ func TestRunStartsWhileRunningIsChecked(t *testing.T) {
 	}
 }
 
+func TestRunStoppedAtOnceLetsGoOfTheRunningFile(t *testing.T) {
+	state := t.TempDir()
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+	b := &bot.Bot{API: botapi.New(token, "http://127.0.0.1:0"), ChatID: 42, State: state}
+
+	require.NoError(t, b.Run(stopped))
+
+	assert.False(t, bot.Running(state))
+}
+
 func TestRunStopsCleanlyWithAReplyInFlight(t *testing.T) {
 	f := fixtures.NewTelegram(t, token)
 	ctx, stop := context.WithCancel(t.Context())
