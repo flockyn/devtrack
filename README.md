@@ -15,9 +15,7 @@
   <a href="#how-it-works">How it works</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#recording-work-git-cant-see">Manual entries</a> ·
-  <a href="#configuration">Configuration</a> ·
-  <a href="#plugins">Plugins</a> ·
+  <a href="#documentation">Documentation</a> ·
   <a href="#privacy">Privacy</a>
 </p>
 
@@ -53,7 +51,7 @@ If a code host is only reachable over a VPN, DevTrack waits for it and asks you 
 to skip the lookup for the day.
 
 The daily summary can run on your machine (`local` mode) or on your own n8n instance (`remote` mode), using the same
-template and prompt from your log repository. The n8n workflows and their setup are in [`deploy/n8n`](deploy/n8n).
+template and prompt from your log repository.
 
 ## Installation
 
@@ -69,31 +67,14 @@ curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash
 iwr https://flockyn.github.io/devtrack/install.ps1 | iex
 ```
 
-Both scripts verify the download against the release checksums. To install a specific version, set
-`DEVTRACK_VERSION` (for example `DEVTRACK_VERSION=v0.1.0`).
-
-**Package managers**
-
-```bash
-brew install flockyn/tap/devtrack           # macOS, Linux
-scoop bucket add flockyn https://github.com/flockyn/scoop-bucket
-scoop install devtrack                       # Windows
-```
-
-`.deb` and `.rpm` packages are attached to every [release](https://github.com/flockyn/devtrack/releases).
-
-**From source** (Go 1.27.4 or later)
-
-```bash
-go install github.com/flockyn/devtrack@latest
-```
-
-DevTrack needs Git 2.13 or later. On Windows it uses the `sh` that comes with Git for Windows.
+Both scripts verify the download against the release checksums. DevTrack needs Git 2.13 or later; on Windows it uses
+the `sh` that comes with Git for Windows. The [install guide](docs/guides/install.md) covers the options, installing
+from a release with `gh`, building from source, updating and uninstalling.
 
 ## Quick start
 
 ```bash
-devtrack init      # write ~/.config/devtrack/config and open it in your editor
+devtrack init      # write a starter config and open it in your editor
 devtrack install   # set up the Git hooks and the daily schedule
 devtrack doctor    # check the whole setup
 ```
@@ -101,108 +82,33 @@ devtrack doctor    # check the whole setup
 Then work as usual. To see what was recorded and what will be written:
 
 ```bash
-devtrack status                    # today's events and the next scheduled run
-devtrack report preview            # the day's section, without committing anything
-devtrack daily                     # run the daily summary now
-devtrack convert docx <report.md>  # a Word copy of a report, next to it unless -o says otherwise
-devtrack archive --year 2025 --dry-run  # what the year-end archive would zip and remove
+devtrack status            # today's events and the next scheduled run
+devtrack report preview    # the day's section, without committing anything
+devtrack daily             # run the daily summary now
+devtrack add "@ Sprint planning 10:00-11:00"   # record a meeting
+devtrack                   # open the Today view
 ```
 
-`devtrack` on its own opens the Today view: the day's entries and Git events,
-`←`/`→` to change day, `↑`/`↓` to select an entry, `a` to add one in a form,
-`i` to quick-add one line, `e` and `d` to edit or delete the selected manual
-entry, `p` to preview the day's section (without the LLM), `r` to run `daily`
-for that day, `s` for the status, `?` for help and `q` to quit. `--no-tui` prints the help instead, and `NO_COLOR` turns
-off its colors.
+## Documentation
 
-## Recording work Git can't see
+- [Install](docs/guides/install.md): one-line installers, releases, building from source, updating.
+- [Configuration](docs/guides/configuration.md): every key of the config file, with defaults;
+  [`examples/config`](examples/config) is the same as a commented file.
+- [Plugins](docs/guides/plugins.md): code hosts, LLMs, outputs and report formats.
+- [Manual entries and the Today view](docs/guides/manual-entries.md): recording work Git can't see.
+- [Remote mode](docs/guides/remote-mode.md): running the summary on n8n, with the workflows in
+  [`deploy/n8n`](deploy/n8n).
+- [Privacy](docs/guides/privacy.md): what is and isn't recorded, and where it goes.
 
-```bash
-devtrack add "Support tokenization testing on preprod" --time 09:00-12:00
-devtrack add "Sprint planning" --kind meeting --time 10:00-11:00
-devtrack add "Waiting for DB access from infra" --kind blocker
-devtrack add "Finish the refund flow" --kind next
-devtrack add                                  # open the entry form in the terminal
-devtrack add --editor                         # open $EDITOR, one entry per line
-devtrack list
-devtrack rm <id>
-```
-
-Kinds are `work` (default), `meeting`, `blocker` and `next`. `--project` ties an entry to a repository; meetings
-without one are grouped under their own heading. Running `devtrack` with no arguments opens a terminal UI for the day.
-
-With a Telegram output, `devtrack install` also runs `devtrack bot` as a service. In your chat it answers `/today`,
-`/week`, `/status` and `/add <text>`, which takes the same text as `devtrack add`, such as
-`/add @ Sprint planning 10:00-11:00`.
-
-With a Google Drive output, run `devtrack auth gdrive` once to sign in with your own Google OAuth client (a desktop
-app client). DevTrack asks only for the files it makes, and keeps one file per report period in the output's folder,
-updated with each run.
-
-## Configuration
-
-DevTrack reads one TOML file: `~/.config/devtrack/config` on Linux and macOS, `%APPDATA%\devtrack\config` on Windows.
-It may hold secrets, so DevTrack refuses to run if other users can read it. Any secret can instead be read from an
-environment variable with `env:NAME`.
-
-```toml
-version    = 1
-timezone   = "Europe/Berlin"
-identities = ["you@example.com"]
-
-[collect]
-roots = ["~/code"]
-
-[schedule]
-days = ["mon", "tue", "wed", "thu", "fri"]
-time = "17:00"
-
-[log_repo]
-path   = "~/worklog"
-remote = "git@github.com:you/worklog.git"
-
-[[hosts]]
-type  = "github"
-token = "env:GITHUB_TOKEN"
-
-[llm]
-provider = "anthropic"
-model    = "claude-sonnet-5-5"
-api_key  = "env:ANTHROPIC_API_KEY"
-
-[[outputs]]
-type    = "telegram"
-token   = "env:TELEGRAM_BOT_TOKEN"
-chat_id = 123456789
-```
-
-`devtrack config validate` checks the file and `devtrack config show` prints it with secrets masked.
-
-## Plugins
-
-| Kind | Built in |
-|---|---|
-| Code hosts | `gitlab` (including self-hosted), `github` (including Enterprise) |
-| LLMs | `anthropic`, `openai` (any OpenAI-compatible API), `ollama` |
-| Outputs | `gitrepo`, `telegram`, `gdrive`, `webhook`, `file` |
-| Report formats | `weekly-days` (one file per ISO week, a section per day), `daily` |
+The guides are also published at [flockyn.github.io/devtrack](https://flockyn.github.io/devtrack).
 
 ## Privacy
 
-DevTrack records metadata only: repository, branch, commit subject, SHA and the type and time of each Git operation.
-It never reads source code or diffs. Events are recorded only for the email addresses you list and only inside your
-configured folders, and redaction rules can mask text before anything leaves your machine. Your log lives in a
-repository you control.
-
-## Updating
-
-```bash
-devtrack update
-```
-
-`update` stays within your installed major version; pass `--major` to move to the next one. Installs made with
-Homebrew, Scoop or a system package are updated with that package manager instead. When `devtrack install` runs
-the bot as a service, `update` restarts it on the new binary.
+DevTrack records metadata only: the type and time of each Git operation, the repository, remote and branch, the
+commit SHA and subject line, and the author email. It never reads source code, diffs or file names, records only
+your own activity inside your configured folders, and can mask patterns in subjects, branch names and notes before
+they are stored. The log lives in a repository you control. See the [privacy guide](docs/guides/privacy.md) for where
+each piece goes.
 
 ## Development
 
