@@ -3,7 +3,9 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -26,11 +29,14 @@ var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
 
 // fake records what the model asks of it and answers from its fields.
 type fake struct {
-	days   map[string][]event.Event
-	asked  []string // the days asked for, YYYY-MM-DD
-	added  []string // the quick-add lines, as "YYYY-MM-DD line"
-	ran    []string // the days run, YYYY-MM-DD
-	runErr error
+	days    map[string][]event.Event
+	asked   []string // the days asked for, YYYY-MM-DD
+	added   []string // the quick-add lines, as "YYYY-MM-DD line"
+	ran     []string // the days run, YYYY-MM-DD
+	removed []string // the ids of removed notes
+	saved   []string // the form's entries, as "YYYY-MM-DD kind|text|from-to|project"
+	edited  []string // the edits, as "id kind|text|from-to|project"
+	runErr  error
 }
 
 func (f *fake) deps() Deps {
@@ -49,6 +55,29 @@ func (f *fake) deps() Deps {
 		},
 		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
+		},
+		Projects: func(context.Context, time.Time) ([]string, error) { return []string{"app", "shop"}, nil },
+		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
+			f.edited = append(f.edited, fmt.Sprintf("%s %s|%s|%s-%s|%s", target.ID, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
+			d := target.Time.Format(time.DateOnly)
+			for i, old := range f.days[d] {
+				if old.ID == target.ID {
+					f.days[d][i].Kind, f.days[d][i].Text = e.Kind, e.Text
+				}
+			}
+			return nil
+		},
+		Remove: func(_ context.Context, target event.Event) error {
+			f.removed = append(f.removed, target.ID)
+			d := target.Time.Format(time.DateOnly)
+			f.days[d] = slices.DeleteFunc(f.days[d], func(e event.Event) bool { return e.ID == target.ID })
+			return nil
+		},
+		Save: func(_ context.Context, day time.Time, e collector.Entry) error {
+			d := day.Format(time.DateOnly)
+			f.saved = append(f.saved, fmt.Sprintf("%s %s|%s|%s-%s|%s", d, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
+			f.days[d] = append(f.days[d], event.Event{Type: event.Note, Time: day, Kind: e.Kind, Text: e.Text})
+			return nil
 		},
 		Add: func(_ context.Context, day time.Time, line string) error {
 			if strings.HasPrefix(line, "bad") {
@@ -100,6 +129,12 @@ func key(s string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyEnter}
 	case "esc":
 		return tea.KeyMsg{Type: tea.KeyEsc}
+	case "up":
+		return tea.KeyMsg{Type: tea.KeyUp}
+	case "down":
+		return tea.KeyMsg{Type: tea.KeyDown}
+	case "tab":
+		return tea.KeyMsg{Type: tea.KeyTab}
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }
@@ -117,8 +152,8 @@ func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
 
 	require.Contains(t, view, "Tue 2026-12-01")
 	assert.Regexp(t, `(?s)08:00 +work +Review backlog #app\n`+
-		`09:30 +commit +app main: Fix login\n`+
-		`10:00-11:00 +meeting +Planning\n`, view)
+		`  09:30 +commit +app main: Fix login\n`+
+		`  10:00-11:00 +meeting +Planning\n`, view)
 }
 
 func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
@@ -152,7 +187,7 @@ func typeText(t *testing.T, m Model, s string) Model {
 
 func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
-	m := press(t, newModel(t, f), key("left"), key("a"))
+	m := press(t, newModel(t, f), key("left"), key("i"))
 	require.Contains(t, m.View(), "Add: ")
 
 	m = typeText(t, m, "@ Planning #app")
@@ -165,7 +200,7 @@ func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
 
 func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
-	m := typeText(t, press(t, newModel(t, f), key("a")), "bad 25:00-26:00")
+	m := typeText(t, press(t, newModel(t, f), key("i")), "bad 25:00-26:00")
 
 	m = press(t, m, key("enter"))
 
@@ -176,7 +211,7 @@ func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
 
 func TestQuickAddEscCancels(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
-	m := typeText(t, press(t, newModel(t, f), key("a")), "q")
+	m := typeText(t, press(t, newModel(t, f), key("i")), "q")
 
 	m = press(t, m, key("esc"))
 
@@ -224,11 +259,16 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 
 	assert.Contains(t, m.View(), "Help")
 	assert.Regexp(t, `a +add an entry`, m.View())
+	assert.Regexp(t, `i +quick add`, m.View())
+	assert.Regexp(t, `e +edit the selected entry`, m.View())
+	assert.Regexp(t, `d +delete the selected entry`, m.View())
 	assert.Regexp(t, `q +quit`, m.View())
 }
 
 func TestListShowsTheKeyHints(t *testing.T) {
-	assert.Contains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "? help")
+	view := newModel(t, &fake{days: map[string][]event.Event{}}).View()
+	assert.Contains(t, view, "e edit · d delete")
+	assert.Contains(t, view, "? help")
 }
 
 func TestQQuitsAndCtrlCQuitsEvenWhileAdding(t *testing.T) {
@@ -237,7 +277,7 @@ func TestQQuitsAndCtrlCQuitsEvenWhileAdding(t *testing.T) {
 	require.NotNil(t, cmd)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
 
-	m = press(t, m, key("a"))
+	m = press(t, m, key("i"))
 	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
 	require.NotNil(t, cmd)
 	assert.Equal(t, tea.QuitMsg{}, cmd())
@@ -304,12 +344,76 @@ func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
 func TestScreens(t *testing.T) {
 	t.Run("today", func(t *testing.T) { assertScreen(t, "today.golden.txt", "") })
 	t.Run("quick add", func(t *testing.T) {
-		keys := []tea.KeyMsg{key("a")}
+		keys := []tea.KeyMsg{key("i")}
 		for _, r := range "! Waiting for review 14:00-15:00 #app" {
 			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 		}
 		assertScreen(t, "quick_add.golden.txt", "15:00 #app", keys...)
 	})
+	t.Run("add form", func(t *testing.T) {
+		keys := []tea.KeyMsg{key("a")}
+		for _, r := range "Pair on the release" {
+			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		assertScreen(t, "add_form.golden.txt", "Pair on the release", keys...)
+	})
+	t.Run("edit form", func(t *testing.T) {
+		assertScreen(t, "edit_form.golden.txt", "Edit", key("down"), key("down"), key("e"))
+	})
+	t.Run("delete", func(t *testing.T) { assertScreen(t, "delete.golden.txt", "y/n", key("d")) })
 	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
 	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
+}
+
+func TestUpAndDownSelectAnEntry(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog"},
+		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
+	}}}
+	m := newModel(t, f)
+	assert.Contains(t, m.View(), "> 08:00")
+
+	m = press(t, m, key("down"), key("down"))
+	assert.Contains(t, m.View(), "  08:00")
+	assert.Contains(t, m.View(), "> 09:30", "the selection stops at the last entry")
+
+	m = press(t, m, key("k"))
+	assert.Contains(t, m.View(), "> 08:00")
+}
+
+// twoEntries is a day with a manual entry, selected first, and a commit.
+func twoEntries() *fake {
+	return &fake{days: map[string][]event.Event{"2026-12-01": {
+		{ID: "n1", Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog"},
+		{ID: "c1", Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
+	}}}
+}
+
+func TestDDeletesTheSelectedNoteOnceConfirmed(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("d"))
+	require.Contains(t, m.View(), `Delete "Review backlog"? y/n`)
+
+	m = press(t, m, key("y"))
+
+	assert.Equal(t, []string{"n1"}, f.removed)
+	assert.NotContains(t, m.View(), "Review backlog", "the day is read again")
+	assert.Contains(t, m.View(), "Deleted.")
+}
+
+func TestDDoesNothingUnlessConfirmed(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("d"), key("n"))
+
+	assert.Empty(t, f.removed)
+	assert.NotContains(t, m.View(), "y/n")
+	assert.Contains(t, m.View(), "Review backlog")
+}
+
+func TestDRefusesAGitEvent(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("down"), key("d"), key("y"))
+
+	assert.Empty(t, f.removed)
+	assert.Contains(t, m.View(), "Only manual entries can be deleted.")
 }

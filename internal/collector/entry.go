@@ -90,6 +90,15 @@ func ParseTimeRange(s string) (from, to string, err error) {
 	return from, to, nil
 }
 
+// ParseDay returns at moved to date, a YYYY-MM-DD day in at's zone.
+func ParseDay(date string, at time.Time) (time.Time, error) {
+	d, err := time.ParseInLocation(time.DateOnly, date, at.Location())
+	if err != nil {
+		return time.Time{}, fmt.Errorf("invalid date %q: use YYYY-MM-DD", date)
+	}
+	return time.Date(d.Year(), d.Month(), d.Day(), at.Hour(), at.Minute(), at.Second(), at.Nanosecond(), at.Location()), nil
+}
+
 // ParseKind returns s when it is one of Kinds, else an error.
 func ParseKind(s string) (string, error) {
 	if slices.Contains(Kinds, s) {

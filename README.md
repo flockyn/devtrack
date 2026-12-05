@@ -109,9 +109,10 @@ devtrack archive --year 2025 --dry-run  # what the year-end archive would zip an
 ```
 
 `devtrack` on its own opens the Today view: the day's entries and Git events,
-`←`/`→` to change day, `a` to add an entry, `p` to preview the day's section
-(without the LLM), `r` to run `daily` for that day, `s` for the status, `?` for
-help and `q` to quit. `--no-tui` prints the help instead, and `NO_COLOR` turns
+`←`/`→` to change day, `↑`/`↓` to select an entry, `a` to add one in a form,
+`i` to quick-add one line, `e` and `d` to edit or delete the selected manual
+entry, `p` to preview the day's section (without the LLM), `r` to run `daily`
+for that day, `s` for the status, `?` for help and `q` to quit. `--no-tui` prints the help instead, and `NO_COLOR` turns
 off its colors.
 
 ## Recording work Git can't see
@@ -121,7 +122,8 @@ devtrack add "Support tokenization testing on preprod" --time 09:00-12:00
 devtrack add "Sprint planning" --kind meeting --time 10:00-11:00
 devtrack add "Waiting for DB access from infra" --kind blocker
 devtrack add "Finish the refund flow" --kind next
-devtrack add                                  # open $EDITOR, one entry per line
+devtrack add                                  # open the entry form in the terminal
+devtrack add --editor                         # open $EDITOR, one entry per line
 devtrack list
 devtrack rm <id>
 ```

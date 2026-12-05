@@ -3,12 +3,15 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"slices"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/tui"
 )
@@ -20,7 +23,7 @@ var stdoutIsTerminal = isTerminal
 // the TUI runs commands of the root that calls it.
 var openTUI func(cmd *cobra.Command, version string) error
 
-func init() { openTUI = runTUI }
+func init() { openTUI, openAddForm = runTUI, runAddForm }
 
 // runTUI runs the terminal UI on today until the user quits it. Colors
 // follow the terminal through the default renderer, and NO_COLOR turns them off.
@@ -34,6 +37,17 @@ func runTUI(cmd *cobra.Command, version string) error {
 	_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
 	return err
+}
+
+// runAddForm runs the TUI form for one entry on the day of e.Time, filled
+// from e, and prints the entry it adds.
+func runAddForm(cmd *cobra.Command, n *notes, e event.Event) error {
+	w := &tuiWiring{cmd: cmd, notes: n}
+	deps := tui.Deps{Save: w.save, Projects: w.projects}
+	ctx := cmd.Context()
+	_, err := tea.NewProgram(tui.New(ctx, deps, e.Time).OnlyForm(e), tea.WithContext(ctx),
+		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	return errors.Join(err, printAdded(cmd.OutOrStdout(), n.loc, w.added))
 }
 
 // tuiDeps wires the TUI to the store, the shared entry parser and the
@@ -51,7 +65,11 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, *time.Location, erro
 		Run: func(ctx context.Context, day time.Time) (string, error) {
 			return w.command(ctx, "daily", "--date", day.Format(time.DateOnly))
 		},
-		Status: func(ctx context.Context, _ time.Time) (string, error) { return w.command(ctx, "status") },
+		Status:   func(ctx context.Context, _ time.Time) (string, error) { return w.command(ctx, "status") },
+		Save:     w.save,
+		Edit:     w.edit,
+		Remove:   w.remove,
+		Projects: w.projects,
 	}, n.loc, nil
 }
 
@@ -60,6 +78,7 @@ type tuiWiring struct {
 	cmd     *cobra.Command
 	version string
 	notes   *notes
+	added   []event.Event // the notes save stored
 }
 
 // add parses line as "devtrack add" does and stores it on day.
@@ -68,8 +87,54 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 	if err != nil {
 		return err
 	}
+	return w.save(ctx, day, e)
+}
+
+// save stores the form's entry e on day.
+func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
 	e.Text = w.notes.redact.Redact(e.Text)
-	return w.notes.store.Append(ctx, e.Note(day.Truncate(time.Second)))
+	note := e.Note(day.Truncate(time.Second))
+	if err := w.notes.store.Append(ctx, note); err != nil {
+		return err
+	}
+	w.added = append(w.added, note)
+	return nil
+}
+
+// edit appends a note_updated event that gives target the fields of e.
+func (w *tuiWiring) edit(ctx context.Context, target event.Event, e collector.Entry) error {
+	e.Text = w.notes.redact.Redact(e.Text)
+	now := time.Now().In(w.notes.loc)
+	return w.notes.store.Append(ctx, event.Update(target, e.Note(target.Time), now))
+}
+
+// remove appends a note_removed event for target.
+func (w *tuiWiring) remove(ctx context.Context, target event.Event) error {
+	return w.notes.store.Append(ctx, event.Remove(target, time.Now().In(w.notes.loc)))
+}
+
+// recentDays is how many days, through the shown one, the form takes its
+// project suggestions from.
+const recentDays = 14
+
+// projects returns the aliases and the repos and projects of the recent
+// days through day, sorted and without repeats.
+func (w *tuiWiring) projects(ctx context.Context, day time.Time) ([]string, error) {
+	var names []string
+	for _, alias := range w.notes.aliases {
+		names = append(names, alias)
+	}
+	for i := range recentDays {
+		evs, err := w.notes.store.Day(ctx, day.AddDate(0, 0, -i))
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range evs {
+			names = append(names, e.Repo, e.Project)
+		}
+	}
+	slices.Sort(names)
+	return slices.DeleteFunc(slices.Compact(names), func(s string) bool { return s == "" }), nil
 }
 
 // preview returns the day's report section as "report preview" merges it,

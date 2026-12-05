@@ -43,7 +43,8 @@ func newAddCmd() *cobra.Command {
 		Long: `Add a manual entry for work Git can't see.
 
 With text, adds one entry. Without, reads one entry per line from stdin when
-it is piped, else opens $VISUAL or $EDITOR on a short template.
+it is piped, else opens the entry form in the terminal. --editor opens
+$VISUAL or $EDITOR on a short template instead.
 
 A line may start with @ (meeting), ! (blocker) or > (next step), and end with
 HH:MM-HH:MM (time range) and #project. The flags apply to every entry and win
@@ -80,6 +81,10 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 	if err != nil {
 		return err
 	}
+	if len(args) == 0 && !o.editor && stdinIsTerminal(cmd.InOrStdin()) {
+		e := o.apply(collector.Entry{})
+		return openAddForm(cmd, n, event.Event{Time: at, Kind: e.Kind, TimeFrom: e.TimeFrom, TimeTo: e.TimeTo, Project: e.Project})
+	}
 	entries, err := readEntries(cmd, args, o.editor)
 	if err != nil {
 		return err
@@ -93,8 +98,14 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 	if err := n.store.Append(cmd.Context(), evs...); err != nil {
 		return err
 	}
+	return printAdded(cmd.OutOrStdout(), n.loc, evs)
+}
+
+// printAdded prints a line with the short id, time, kind and entry of each
+// added note.
+func printAdded(w io.Writer, loc *time.Location, evs []event.Event) error {
 	for _, e := range evs {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(e.ID), e.When(n.loc), e.Label(), e.Describe()); err != nil {
+		if _, err := fmt.Fprintf(w, "Added %s  %s  %s  %s\n", shortID(e.ID), e.When(loc), e.Label(), e.Describe()); err != nil {
 			return err
 		}
 	}
@@ -130,7 +141,7 @@ func (o *addOptions) apply(e collector.Entry) collector.Entry {
 	return e
 }
 
-// readEntries parses the entries from args, the editor or piped stdin.
+// readEntries parses the entries from args, the editor or stdin.
 func readEntries(cmd *cobra.Command, args []string, editor bool) ([]collector.Entry, error) {
 	if len(args) > 0 {
 		e, err := collector.ParseEntry(strings.Join(args, " "))
@@ -141,7 +152,7 @@ func readEntries(cmd *cobra.Command, args []string, editor bool) ([]collector.En
 	}
 	var text []byte
 	var err error
-	if editor || isTerminal(cmd.InOrStdin()) {
+	if editor {
 		text, err = editEntries(cmd)
 	} else {
 		text, err = io.ReadAll(cmd.InOrStdin())
@@ -198,6 +209,14 @@ func parseLines(text []byte) ([]collector.Entry, error) {
 	return entries, nil
 }
 
+// stdinIsTerminal reports whether "devtrack add" reads from a terminal;
+// tests replace it.
+var stdinIsTerminal = isTerminal
+
+// openAddForm opens the TUI form for one entry on the day of e.Time, filled
+// from e; tests replace it. It is set in init, as the wiring builds the root.
+var openAddForm func(cmd *cobra.Command, n *notes, e event.Event) error
+
 // isTerminal reports whether stream, a reader or a writer, is an
 // interactive terminal.
 func isTerminal(stream any) bool {
@@ -210,12 +229,13 @@ func isTerminal(stream any) bool {
 }
 
 // notes is what the manual entry commands share: the store, its time zone,
-// the redactor for note text and the schedule.
+// the redactor for note text, the schedule and the repo aliases.
 type notes struct {
 	store    *store.Store
 	loc      *time.Location
 	redact   *collector.Redactor
 	schedule config.Schedule
+	aliases  map[string]string
 }
 
 // openNotes opens the store with the config's time zone and redaction, or
@@ -239,7 +259,7 @@ func openNotes(cmd *cobra.Command) (*notes, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &notes{loc: loc, schedule: cfg.Schedule}
+	n := &notes{loc: loc, schedule: cfg.Schedule, aliases: cfg.Collect.Aliases}
 	if n.redact, err = configRedactor(&cfg); err != nil {
 		return nil, err
 	}
@@ -266,9 +286,5 @@ func dayTime(date string, loc *time.Location) (time.Time, error) {
 	if date == "" {
 		return now, nil
 	}
-	d, err := time.ParseInLocation(time.DateOnly, date, loc)
-	if err != nil {
-		return time.Time{}, fmt.Errorf("invalid date %q: use YYYY-MM-DD", date)
-	}
-	return time.Date(d.Year(), d.Month(), d.Day(), now.Hour(), now.Minute(), now.Second(), 0, loc), nil
+	return collector.ParseDay(date, now)
 }
