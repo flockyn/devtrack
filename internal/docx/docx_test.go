@@ -16,7 +16,7 @@ import (
 )
 
 // goldens names the fixture pairs under test/fixtures/docx.
-var goldens = []string{"paragraphs", "headings", "inline", "links"}
+var goldens = []string{"paragraphs", "headings", "inline", "links", "lists"}
 
 func TestConvertGolden(t *testing.T) {
 	for _, name := range goldens {
@@ -74,6 +74,17 @@ func TestConvertLinksAreExternalRelationships(t *testing.T) {
 	} {
 		assert.Contains(t, rels, `<Relationship Id="`+id+`" `+hyperlink+` Target="`+target+`" TargetMode="External"/>`)
 	}
+}
+
+func TestConvertNumbersEachOrderedListFromItsStart(t *testing.T) {
+	got, err := Convert(fixtures.Docx(t, "lists.input.md"))
+	require.NoError(t, err)
+	numbering := string(part(t, got, "word/numbering.xml"))
+	assert.Contains(t, numbering, `<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>`)
+	assert.Contains(t, numbering, `<w:num w:numId="2"><w:abstractNumId w:val="1"/>`+
+		`<w:lvlOverride w:ilvl="1"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`)
+	assert.Contains(t, numbering, `<w:num w:numId="3"><w:abstractNumId w:val="1"/>`+
+		`<w:lvlOverride w:ilvl="0"><w:startOverride w:val="3"/></w:lvlOverride></w:num>`)
 }
 
 // part returns the named file of the .docx package b.

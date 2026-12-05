@@ -26,7 +26,9 @@ const packageRels = xmlHeader + `<Relationships xmlns="http://schemas.openxmlfor
 
 var styles = xmlHeader + `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
-` + headingStyles + `<w:style w:type="character" w:styleId="CodeChar"><w:name w:val="Code Char"/>` +
+` + headingStyles + `<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/>` +
+	`<w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:contextualSpacing/></w:pPr></w:style>
+<w:style w:type="character" w:styleId="CodeChar"><w:name w:val="Code Char"/>` +
 	`<w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="20"/></w:rPr></w:style>
 <w:style w:type="character" w:styleId="Hyperlink"><w:name w:val="Hyperlink"/>` +
 	`<w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>
@@ -46,10 +48,6 @@ var headingStyles = func() string {
 	return b.String()
 }()
 
-const numbering = xmlHeader + `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-</w:numbering>
-`
-
 // pack zips the parts of a .docx package around the body w wrote.
 func pack(w *writer) ([]byte, error) {
 	parts := []struct{ name, data string }{
@@ -58,7 +56,7 @@ func pack(w *writer) ([]byte, error) {
 		{"word/document.xml", w.documentXML()},
 		{"word/_rels/document.xml.rels", w.relsXML()},
 		{"word/styles.xml", styles},
-		{"word/numbering.xml", numbering},
+		{"word/numbering.xml", w.numberingXML()},
 	}
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)

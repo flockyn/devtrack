@@ -24,6 +24,7 @@ type writer struct {
 	text strings.Builder // text of the run being collected
 	cur  format          // format of that run
 	urls []string        // hyperlink targets, as relationships rId3 on
+	nums []ordered       // ordered lists, as numbering instances 2 on
 }
 
 // format is the character formatting of a run.
@@ -43,18 +44,22 @@ func (w *writer) document(root ast.Node) {
 }
 
 func (w *writer) block(n ast.Node) {
-	style := ""
-	if h, ok := n.(*ast.Heading); ok {
-		style = "Heading" + strconv.Itoa(h.Level)
+	switch n := n.(type) {
+	case *ast.Heading:
+		w.paragraph(n, `<w:pStyle w:val="Heading`+strconv.Itoa(n.Level)+`"/>`)
+	case *ast.List:
+		w.list(n, 0)
+	default:
+		w.paragraph(n, "")
 	}
-	w.paragraph(n, style)
 }
 
-// paragraph writes the inlines of n as one paragraph in the given style.
-func (w *writer) paragraph(n ast.Node, style string) {
+// paragraph writes the inlines of n as one paragraph with the paragraph
+// properties pPr, given as the element's inner XML.
+func (w *writer) paragraph(n ast.Node, pPr string) {
 	w.body.WriteString("<w:p>")
-	if style != "" {
-		w.body.WriteString(`<w:pPr><w:pStyle w:val="` + style + `"/></w:pPr>`)
+	if pPr != "" {
+		w.body.WriteString("<w:pPr>" + pPr + "</w:pPr>")
 	}
 	w.inlines(n)
 	w.flush()
