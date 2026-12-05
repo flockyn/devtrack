@@ -80,15 +80,9 @@ type repoWork struct {
 }
 
 func (r *repoWork) add(e event.Event) {
-	if k := remoteKey(e.Remote); k != "" && !slices.Contains(r.remotes, k) {
-		r.remotes = append(r.remotes, k)
-	}
-	if e.Branch != "" {
-		r.branches = appendNew(r.branches, e.Branch)
-	}
-	if e.Subject != "" {
-		r.subjects = appendNew(r.subjects, e.Subject)
-	}
+	r.remotes = appendNew(r.remotes, remoteKey(e.Remote))
+	r.branches = appendNew(r.branches, e.Branch)
+	r.subjects = appendNew(r.subjects, e.Subject)
 }
 
 // owns reports whether the web URL of a request is in one of the repo's remotes.

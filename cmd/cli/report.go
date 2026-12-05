@@ -53,6 +53,14 @@ func newReportPreviewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			m, err := pipeline.NewMerger(cfg)
+			if err != nil {
+				return err
+			}
+			doc, err := readReport(cfg.LogRepo.Path, cfg.Report.Filename, day)
+			if err != nil {
+				return err
+			}
 			now := time.Now()
 			lookup, err := pipeline.NewLookup(cfg, now)
 			if err != nil {
@@ -65,14 +73,6 @@ func newReportPreviewCmd() *cobra.Command {
 			}
 			for _, n := range found.Notes {
 				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "lookup: note:", n)
-			}
-			m, err := pipeline.NewMerger(cfg)
-			if err != nil {
-				return err
-			}
-			doc, err := readReport(cfg.LogRepo.Path, cfg.Report.Filename, day)
-			if err != nil {
-				return err
 			}
 			merged, err := m.Merge(cmd.Context(), doc, pipeline.BuildDay(day, evs, found.Changes))
 			if err != nil {

@@ -1,14 +1,14 @@
 package report
 
 import (
-	"context"
-
 	"bytes"
+	"context"
 	"fmt"
-	"github.com/flockyn/devtrack/internal/plugin/llm"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/flockyn/devtrack/internal/plugin/llm"
 )
 
 // Validate returns the problems of answer, the LLM's merge of the old section
@@ -32,9 +32,9 @@ func Validate(answer, old, plain []byte) []string {
 			problems = append(problems, "link from the data missing: "+u)
 		}
 	}
-	known := urlSet(append(slices.Clone(plain), old...))
+	data, before := urlSet(plain), urlSet(old)
 	for _, u := range urls(answer) {
-		if !known[u] {
+		if !data[u] && !before[u] {
 			problems = append(problems, "unknown URL: "+u)
 		}
 	}
@@ -45,14 +45,29 @@ func Validate(answer, old, plain []byte) []string {
 // did not come from the data: not blank, not a line of the plain section and
 // not holding one of its URLs.
 func handWritten(old, plain []byte) []string {
-	data := lineSet(plain)
-	urls := urlSet(plain)
 	var out []string
-	for i, line := range lines(old) {
-		if i == 0 || normalize(line) == "" || data[normalize(line)] || hasAny(line, urls) {
-			continue
+	for _, line := range withoutData(old, plain) {
+		if normalize(line) != "" {
+			out = append(out, line)
 		}
-		out = append(out, line)
+	}
+	return out
+}
+
+// withoutData returns the lines of the old section below its heading, blank
+// ones included, that are not a line of the plain section and hold none of
+// its URLs.
+func withoutData(old, plain []byte) []string {
+	if old == nil {
+		return nil
+	}
+	data, urls := lineSet(plain), urlSet(plain)
+	var out []string
+	for _, line := range lines(old)[1:] {
+		n := normalize(line)
+		if n == "" || !data[n] && !hasAny(line, urls) {
+			out = append(out, line)
+		}
 	}
 	return out
 }
@@ -122,15 +137,8 @@ func Fallback(old, plain []byte) []byte {
 	if len(handWritten(old, plain)) == 0 {
 		return plain
 	}
-	data, urls := lineSet(plain), urlSet(plain)
 	all := lines(plain)
-	out := []string{all[0], ""}
-	for _, line := range lines(old)[1:] {
-		if normalize(line) != "" && (data[normalize(line)] || hasAny(line, urls)) {
-			continue
-		}
-		out = append(out, line)
-	}
+	out := append([]string{all[0], ""}, withoutData(old, plain)...)
 	out = append(out, "")
 	out = append(out, all[1:]...)
 	return []byte(strings.Join(squeeze(out), "\n") + "\n")
