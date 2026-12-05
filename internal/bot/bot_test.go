@@ -2,6 +2,7 @@ package bot_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -66,4 +67,25 @@ func TestRunAnswersOnlyTheConfiguredChat(t *testing.T) {
 	sent := waitSent(t, f, 1)
 	assert.Equal(t, []fixtures.TelegramMessage{{ID: 3, ChatID: 42, Text: "Events today: 3"}}, sent)
 	assert.Equal(t, 1, calls)
+}
+
+func TestRunListsTheCommandsForAnythingElse(t *testing.T) {
+	f := start(t, map[string]bot.Command{"week": nil, "add": nil})
+
+	f.Say(42, "hello")
+
+	assert.Equal(t, "Commands: /add, /week", waitSent(t, f, 1)[0].Text)
+}
+
+func TestRunRepliesWithAFailedCommandsError(t *testing.T) {
+	f := start(t, map[string]bot.Command{"add": func(context.Context, string) (string, error) {
+		return "", errors.New("empty entry")
+	}})
+
+	f.Say(42, "/add")
+	f.Say(42, "/add again")
+
+	sent := waitSent(t, f, 2)
+	assert.Equal(t, "Failed: empty entry", sent[0].Text)
+	assert.Equal(t, "Failed: empty entry", sent[1].Text)
 }

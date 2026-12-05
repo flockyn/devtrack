@@ -2,6 +2,8 @@ package bot
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/flockyn/devtrack/internal/botapi"
@@ -42,10 +44,22 @@ func (b *Bot) Run(ctx context.Context) error {
 // command runs the command in text and sends its reply.
 func (b *Bot) command(ctx context.Context, text string) error {
 	name, arg, _ := strings.Cut(strings.TrimSpace(text), " ")
-	run := b.Commands[strings.TrimPrefix(name, "/")]
+	run, ok := b.Commands[strings.TrimPrefix(name, "/")]
+	if !ok || !strings.HasPrefix(name, "/") {
+		return b.API.Send(ctx, b.ChatID, b.help())
+	}
 	reply, err := run(ctx, strings.TrimSpace(arg))
 	if err != nil {
-		return err
+		reply = "Failed: " + err.Error()
 	}
 	return b.API.Send(ctx, b.ChatID, reply)
+}
+
+// help lists the commands.
+func (b *Bot) help() string {
+	names := slices.Sorted(maps.Keys(b.Commands))
+	for i, n := range names {
+		names[i] = "/" + n
+	}
+	return "Commands: " + strings.Join(names, ", ")
 }
