@@ -244,6 +244,9 @@ func TestMergeAgainKeepsAHandWrittenLineUnderItsParentGolden(t *testing.T) {
 
 	require.NoError(t, err)
 	fixtures.AssertReport(t, "weekly-days/merged_again_under_parent_friday.golden.md", got.Section)
+	plain, err := newMerger(t, nil).Format.RenderDay(requestDay("Review onboarding docs", "passed"))
+	require.NoError(t, err)
+	assert.Equal(t, string(got.Section), string(Fallback(got.Section, plain)), "a second fallback changes nothing")
 }
 
 func TestMergeAgainMakesAHandWrittenLineWhoseParentIsGoneTopLevelGolden(t *testing.T) {
@@ -282,6 +285,7 @@ func TestFallbackMakesAnIndentedLineWithoutAParentTopLevel(t *testing.T) {
 	assert.Equal(t, "## Saturday - Dec_06\n\n- Pairing with QA on the login flow\n    - with the release checklist\n\n"+
 		strings.TrimPrefix(plain, "## Saturday - Dec_06\n\n"), string(got))
 	assert.Empty(t, Validate(got, []byte(old), []byte(plain)))
+	assert.Equal(t, string(got), string(Fallback(got, []byte(plain))), "a second fallback changes nothing")
 }
 
 func TestMergeAgainAsksTheLLMWithALineWhoseParentIsGoneAtTheTop(t *testing.T) {
