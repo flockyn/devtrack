@@ -123,14 +123,14 @@ func (f *Telegram) queuePress(m TelegramMessage, data string) {
 func (f *Telegram) serve(w http.ResponseWriter, r *http.Request) {
 	method, ok := strings.CutPrefix(r.URL.Path, "/bot"+f.token+"/")
 	if !ok {
-		reply(w, http.StatusUnauthorized, map[string]any{"ok": false, "error_code": 401, "description": "Unauthorized"})
+		fail(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
 	f.mu.Lock()
 	failure := f.failure
 	f.mu.Unlock()
 	if failure != "" {
-		reply(w, http.StatusBadRequest, map[string]any{"ok": false, "error_code": 400, "description": failure})
+		fail(w, http.StatusBadRequest, failure)
 		return
 	}
 	var in struct {
@@ -147,7 +147,7 @@ func (f *Telegram) serve(w http.ResponseWriter, r *http.Request) {
 		CallbackQueryID string `json:"callback_query_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		reply(w, http.StatusBadRequest, map[string]any{"ok": false, "error_code": 400, "description": err.Error()})
+		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	switch method {
@@ -174,7 +174,7 @@ func (f *Telegram) serve(w http.ResponseWriter, r *http.Request) {
 		f.mu.Unlock()
 		reply(w, http.StatusOK, map[string]any{"ok": true, "result": true})
 	default:
-		reply(w, http.StatusNotFound, map[string]any{"ok": false, "error_code": 404, "description": "Not Found"})
+		fail(w, http.StatusNotFound, "Not Found")
 	}
 }
 
@@ -205,6 +205,11 @@ func (f *Telegram) poll(r *http.Request, offset, timeout int) []telegramUpdate {
 			return out
 		}
 	}
+}
+
+// fail writes a Bot API error reply.
+func fail(w http.ResponseWriter, status int, description string) {
+	reply(w, status, map[string]any{"ok": false, "error_code": status, "description": description})
 }
 
 func reply(w http.ResponseWriter, status int, body any) {

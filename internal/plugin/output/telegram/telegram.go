@@ -60,7 +60,7 @@ func (t *Telegram) Publish(ctx context.Context, r output.Report) error {
 // send sends text in as many messages as Telegram's length limit needs.
 func (t *Telegram) send(ctx context.Context, text string) error {
 	for _, part := range split(text, maxLength) {
-		if err := t.call(ctx, "sendMessage", map[string]any{"chat_id": t.chatID, "text": part}, nil); err != nil {
+		if _, err := t.call(ctx, "sendMessage", map[string]any{"chat_id": t.chatID, "text": part}); err != nil {
 			return err
 		}
 	}
@@ -121,16 +121,15 @@ func cut(s string, limit int) (string, string) {
 	return s, ""
 }
 
-// call posts in as JSON to the Bot API method and decodes its result into
-// out, unless out is nil.
-func (t *Telegram) call(ctx context.Context, method string, in, out any) error {
+// call posts in as JSON to the Bot API method and returns its result.
+func (t *Telegram) call(ctx context.Context, method string, in any) (json.RawMessage, error) {
 	body, err := json.Marshal(in)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.api+"/"+method, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := t.client.Do(req)
@@ -139,7 +138,7 @@ func (t *Telegram) call(ctx context.Context, method string, in, out any) error {
 		err = uerr.Err // its URL holds the token
 	}
 	if err != nil {
-		return fmt.Errorf("telegram %s: %w", method, err)
+		return nil, fmt.Errorf("telegram %s: %w", method, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	var r struct {
@@ -148,15 +147,12 @@ func (t *Telegram) call(ctx context.Context, method string, in, out any) error {
 		Result      json.RawMessage `json:"result"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
-		return fmt.Errorf("telegram %s: %w", method, err)
+		return nil, fmt.Errorf("telegram %s: %w", method, err)
 	}
 	if !r.OK {
-		return fmt.Errorf("telegram %s: %s", method, r.Description)
+		return nil, fmt.Errorf("telegram %s: %s", method, r.Description)
 	}
-	if out == nil {
-		return nil
-	}
-	return json.Unmarshal(r.Result, out)
+	return r.Result, nil
 }
 
 // longPoll is the longest a getUpdates call waits for an update.
@@ -173,21 +169,27 @@ func (t *Telegram) KeepWaiting(ctx context.Context, name string) (bool, error) {
 	var sent struct {
 		ID int `json:"message_id"`
 	}
-	err := t.call(ctx, "sendMessage", map[string]any{
+	raw, err := t.call(ctx, "sendMessage", map[string]any{
 		"chat_id": t.chatID,
 		"text":    fmt.Sprintf("%s is not reachable. Connect the VPN and keep waiting%s, or skip its lookup.", name, until),
 		"reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{{
 			{"text": "Keep waiting", "callback_data": "keep"}, {"text": "Skip", "callback_data": "skip"},
 		}}},
-	}, &sent)
+	})
+	if err == nil {
+		err = json.Unmarshal(raw, &sent)
+	}
 	if err != nil {
 		return false, err
 	}
 	for {
 		var updates []update
-		err := t.call(ctx, "getUpdates", map[string]any{
+		raw, err := t.call(ctx, "getUpdates", map[string]any{
 			"offset": t.offset, "timeout": pollSeconds(ctx), "allowed_updates": []string{"callback_query"},
-		}, &updates)
+		})
+		if err == nil {
+			err = json.Unmarshal(raw, &updates)
+		}
 		if err != nil {
 			return false, err
 		}
@@ -197,7 +199,7 @@ func (t *Telegram) KeepWaiting(ctx context.Context, name string) (bool, error) {
 			if q == nil || q.Message.ID != sent.ID {
 				continue
 			}
-			err := t.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": q.ID}, nil)
+			_, err := t.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": q.ID})
 			return q.Data == "keep", err
 		}
 	}
