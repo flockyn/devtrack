@@ -79,3 +79,26 @@ func TestTabCompletesTheKindAndAKnownProject(t *testing.T) {
 
 	assert.Equal(t, []string{"2026-12-01 meeting|Planning|-|shop"}, f.saved)
 }
+
+func TestEEditsTheSelectedNote(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("e"))
+	require.Contains(t, m.View(), "Edit")
+	require.Contains(t, m.View(), "Text     Review backlog")
+	assert.NotContains(t, m.View(), "Date", "an edit keeps the entry on its day")
+
+	m = typeText(t, press(t, m, clear), "Review the backlog")
+	m = press(t, m, key("enter"))
+
+	assert.Equal(t, []string{"n1 work|Review the backlog|-|"}, f.edited)
+	assert.Empty(t, f.saved)
+	assert.Contains(t, m.View(), "Updated.")
+	assert.Contains(t, m.View(), "Review the backlog")
+}
+
+func TestERefusesAGitEvent(t *testing.T) {
+	m := press(t, newModel(t, twoEntries()), key("down"), key("e"))
+
+	assert.Contains(t, m.View(), "Only manual entries can be edited.")
+	assert.NotContains(t, m.View(), "Kind")
+}

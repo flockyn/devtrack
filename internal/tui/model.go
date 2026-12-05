@@ -27,6 +27,8 @@ type Deps struct {
 	Status  func(ctx context.Context, day time.Time) (string, error)          // the day is not used
 	Remove  func(ctx context.Context, target event.Event) error               // removes a manual entry
 	Save    func(ctx context.Context, day time.Time, e collector.Entry) error // adds the form's entry
+	// Edit gives the manual entry target the form's fields.
+	Edit func(ctx context.Context, target event.Event, e collector.Entry) error
 	// Projects returns the known repos and aliases the form suggests.
 	Projects func(ctx context.Context) ([]string, error)
 }
@@ -136,7 +138,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.note = errNote(msg.err)
 			return m, nil
 		}
-		m.form, m.note = nil, "Added."
+		m.form, m.note = nil, msg.note
 		return m, m.load()
 	case addedMsg:
 		if msg.err != nil {
@@ -170,12 +172,14 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "down", "j":
 		m.sel = max(0, min(m.sel+1, len(m.events)-1))
 	case "a":
-		m.form, m.note = newForm(m.day, event.Event{}), ""
-		ctx, projects := m.ctx, m.deps.Projects
-		return m, func() tea.Msg {
-			names, _ := projects(ctx) // an error only leaves the form without suggestions
-			return projectsMsg(names)
+		return m.openForm(newForm(m.day, event.Event{}))
+	case "e":
+		e, ok := m.selected()
+		if !ok {
+			m.note = "Only manual entries can be edited."
+			return m, nil
 		}
+		return m.openForm(editForm(e))
 	case "i":
 		m.adding, m.note = true, ""
 		return m, m.input.Focus()
@@ -242,8 +246,34 @@ func (m Model) onPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 // projectsMsg is the known projects the form suggests.
 type projectsMsg []string
 
-// savedMsg is the outcome of saving the form.
-type savedMsg struct{ err error }
+// savedMsg is the outcome of saving the form: a note to show, or an error.
+type savedMsg struct {
+	note string
+	err  error
+}
+
+// openForm opens f and loads the projects it suggests.
+func (m Model) openForm(f *form) (tea.Model, tea.Cmd) {
+	m.form, m.note = f, ""
+	ctx, projects := m.ctx, m.deps.Projects
+	return m, func() tea.Msg {
+		names, _ := projects(ctx) // an error only leaves the form without suggestions
+		return projectsMsg(names)
+	}
+}
+
+// save adds the form's entry, or gives the note it edits its fields.
+func (m Model) save() tea.Cmd {
+	e, day, err := m.form.entry(m.day)
+	if err != nil {
+		return func() tea.Msg { return savedMsg{err: err} }
+	}
+	ctx, deps := m.ctx, m.deps
+	if t := m.form.target; t != nil {
+		return func() tea.Msg { return savedMsg{note: "Updated.", err: deps.Edit(ctx, *t, e)} }
+	}
+	return func() tea.Msg { return savedMsg{note: "Added.", err: deps.Save(ctx, day, e)} }
+}
 
 // onFormKey handles a key in the entry form.
 func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
@@ -258,13 +288,7 @@ func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyShiftTab, tea.KeyUp:
 		return m, m.form.move(-1)
 	case tea.KeyEnter:
-		e, day, err := m.form.entry(m.day)
-		if err != nil {
-			m.note = errNote(err)
-			return m, nil
-		}
-		ctx, save := m.ctx, m.deps.Save
-		return m, func() tea.Msg { return savedMsg{err: save(ctx, day, e)} }
+		return m, m.save()
 	}
 	return m, m.form.update(msg)
 }
@@ -346,7 +370,11 @@ func (m Model) View() string {
 		return b.String()
 	}
 	if m.form != nil {
-		b.WriteString(m.title("Add · "))
+		what := "Add · "
+		if m.form.target != nil {
+			what = "Edit · "
+		}
+		b.WriteString(m.title(what))
 		b.WriteString(m.form.view())
 		if m.note != "" {
 			b.WriteString("\n" + m.note + "\n")

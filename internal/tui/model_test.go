@@ -35,6 +35,7 @@ type fake struct {
 	ran     []string // the days run, YYYY-MM-DD
 	removed []string // the ids of removed notes
 	saved   []string // the form's entries, as "YYYY-MM-DD kind|text|from-to|project"
+	edited  []string // the edits, as "id kind|text|from-to|project"
 	runErr  error
 }
 
@@ -56,6 +57,16 @@ func (f *fake) deps() Deps {
 			return "Events today:       3\n", nil
 		},
 		Projects: func(context.Context) ([]string, error) { return []string{"app", "shop"}, nil },
+		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
+			f.edited = append(f.edited, fmt.Sprintf("%s %s|%s|%s-%s|%s", target.ID, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
+			d := target.Time.Format(time.DateOnly)
+			for i, old := range f.days[d] {
+				if old.ID == target.ID {
+					f.days[d][i].Kind, f.days[d][i].Text = e.Kind, e.Text
+				}
+			}
+			return nil
+		},
 		Remove: func(_ context.Context, target event.Event) error {
 			f.removed = append(f.removed, target.ID)
 			d := target.Time.Format(time.DateOnly)

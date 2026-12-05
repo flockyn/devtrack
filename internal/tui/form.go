@@ -28,6 +28,7 @@ var fieldLabels = []string{"Kind", "Text", "Time", "Project", "Date"}
 type form struct {
 	inputs []textinput.Model
 	focus  int
+	target *event.Event // the note an edit changes; nil when adding
 }
 
 // newForm returns a form filled from e, its date on day.
@@ -55,6 +56,14 @@ func newForm(day time.Time, e event.Event) *form {
 	f.inputs[fieldDate].SetValue(day.Format(time.DateOnly))
 	f.inputs[fieldDate].Placeholder = "YYYY-MM-DD"
 	f.inputs[fieldText].Focus()
+	return f
+}
+
+// editForm returns a form that edits the note target. It has no date, as
+// an edit keeps the note on its day.
+func editForm(target event.Event) *form {
+	f := newForm(target.Time, target)
+	f.inputs, f.target = f.inputs[:fieldDate], &target
 	return f
 }
 
@@ -98,6 +107,9 @@ func (f *form) entry(at time.Time) (collector.Entry, time.Time, error) {
 		if e.TimeFrom, e.TimeTo, err = collector.ParseTimeRange(r); err != nil {
 			return e, at, err
 		}
+	}
+	if f.target != nil {
+		return e, at, nil
 	}
 	d, err := time.ParseInLocation(time.DateOnly, value(fieldDate), at.Location())
 	if err != nil {
