@@ -99,6 +99,8 @@ devtrack                   # open the Today view
 - [Remote mode](docs/guides/remote-mode.md): running the summary on n8n, with the workflows in
   [`deploy/n8n`](deploy/n8n).
 - [Privacy](docs/guides/privacy.md): what is and isn't recorded, and where it goes.
+- [File and wire formats](docs/guides/formats.md): the event, log repo, webhook and other formats that stay stable
+  from v1.0.
 
 The guides are also published at [flockyn.github.io/devtrack](https://flockyn.github.io/devtrack).
 

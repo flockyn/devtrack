@@ -142,7 +142,7 @@ func TestGuidesWithTemplatesAreRawForLiquid(t *testing.T) {
 func TestEveryGuideIsLinkedFromReadmeAndLandingPage(t *testing.T) {
 	t.Parallel()
 	want := []string{
-		"configuration", "install", "manual-entries", "plugins", "privacy", "remote-mode",
+		"configuration", "formats", "install", "manual-entries", "plugins", "privacy", "remote-mode",
 	}
 	var got []string
 	for _, guide := range guides(t) {
