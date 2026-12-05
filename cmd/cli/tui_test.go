@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +251,34 @@ func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
 	require.Len(t, evs, 1)
 	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
 	assert.Contains(t, out.String(), "Added "+evs[0].ID[:8]+"  15:00  meeting  Call [REDACTED]\n")
+}
+
+// runningInWiring reports whether a goroutine is inside one of the TUI's
+// calls into the store.
+func runningInWiring() bool {
+	buf := make([]byte, 1<<20)
+	return strings.Contains(string(buf[:runtime.Stack(buf, true)]), "cli.(*tuiWiring)")
+}
+
+func TestAddFormLeavesNoStoreCallRunningWhenItReturns(t *testing.T) {
+	useNotes(t, "")
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(paths.State, 0o700))
+	held, err := platform.Lock(context.Background(), filepath.Join(paths.State, store.LockFileName))
+	require.NoError(t, err)
+	defer held.Close()
+	cmd := NewRootCmd("dev")
+	cmd.SetContext(context.Background())
+	cmd.SetIn(strings.NewReader("\x03")) // ctrl+c while the suggestions wait for the lock
+	cmd.SetOut(io.Discard)
+	n, err := openNotes(cmd)
+	require.NoError(t, err)
+
+	require.NoError(t, runAddForm(cmd, n, event.Event{Time: tuesday, Kind: "meeting"}))
+
+	assert.Never(t, runningInWiring, 200*time.Millisecond, 10*time.Millisecond,
+		"a store call the form started is still running after it returned")
 }
 
 func TestTUIRefusesNotesOfAnArchivedYear(t *testing.T) {
