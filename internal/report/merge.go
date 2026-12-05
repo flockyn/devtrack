@@ -263,7 +263,7 @@ func (m Merger) Merge(ctx context.Context, cur Current, day Day) (Merged, error)
 	if err != nil {
 		return Merged{}, err
 	}
-	old := withoutStale(findSection(cur.Doc, plain), plain, cur.Generated)
+	old := settle(findSection(cur.Doc, plain), plain, cur.Generated)
 	merged := m.merge(ctx, old, plain)
 	merged.Generated = generatedLines(merged.Section, old, plain)
 	return merged, nil
@@ -310,24 +310,43 @@ func generatedLines(section, old, plain []byte) []byte {
 	return []byte(strings.Join(gen, "\n") + "\n")
 }
 
-// withoutStale returns old without the lines that an earlier merge generated
-// and the data no longer has, so they are not taken for hand-written lines.
-func withoutStale(old, plain, generated []byte) []byte {
-	gen, stale := lineSet(generated), map[string]bool{}
-	for _, line := range handWritten(old, plain) {
-		if n := normalize(line); gen[n] {
-			stale[n] = true
-		}
-	}
-	if len(stale) == 0 {
-		return old
+// settle returns old without the lines that an earlier merge generated and
+// the data no longer has, and with each indented hand-written line whose parent
+// is gone moved to the top level, with the lines below it.
+func settle(old, plain, generated []byte) []byte {
+	if old == nil {
+		return nil
 	}
 	all := lines(old)
-	out := all[:1]
-	for _, line := range all[1:] {
-		if !stale[normalize(line)] {
-			out = append(out, line)
+	body := all[1:]
+	par := parents(body)
+	gen, data, urls := lineSet(generated), lineSet(plain), urlSet(plain)
+	hand := func(i int) bool {
+		n := normalize(body[i])
+		return n != "" && !data[n] && !hasAny(body[i], urls)
+	}
+	stale := func(i int) bool { return i >= 0 && hand(i) && gen[normalize(body[i])] }
+	cut := make([]int, len(body))
+	out, changed := all[:1:1], false
+	for i, line := range body {
+		switch p := par[i]; {
+		case stale(i):
+			changed = true
+			continue
+		case !hand(i):
+		case p >= 0 && cut[p] > 0:
+			cut[i] = cut[p]
+		case indent(line) > 0 && (p < 0 || stale(p)):
+			cut[i] = indent(line)
+			if f := strings.Fields(line); f[0] != "-" && f[0] != "*" && f[0] != "+" {
+				line = strings.Repeat(" ", cut[i]) + "- " + line[cut[i]:]
+			}
 		}
+		changed = changed || cut[i] > 0
+		out = append(out, line[cut[i]:])
+	}
+	if !changed {
+		return old
 	}
 	return []byte(strings.Join(out, "\n") + "\n")
 }

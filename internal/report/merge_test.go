@@ -245,3 +245,12 @@ func TestMergeAgainKeepsAHandWrittenLineUnderItsParentGolden(t *testing.T) {
 	require.NoError(t, err)
 	fixtures.AssertReport(t, "weekly-days/merged_again_under_parent_friday.golden.md", got.Section)
 }
+
+func TestMergeAgainMakesAHandWrittenLineWhoseParentIsGoneTopLevelGolden(t *testing.T) {
+	cur := mergedWith(t, requestDay("Review onboarding docs", "passed"), "Review onboarding docs", "    - Notes are in the wiki")
+
+	got, err := newMerger(t, nil).Merge(t.Context(), cur, requestDay("Review the onboarding docs", "passed"))
+
+	require.NoError(t, err)
+	fixtures.AssertReport(t, "weekly-days/merged_again_parent_gone_friday.golden.md", got.Section)
+}
