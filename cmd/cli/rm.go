@@ -55,6 +55,6 @@ func runRm(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Removed %s  %s  %s  %s  %s\n",
-		shortID(target.ID), target.Time.In(n.loc).Format(time.DateOnly), when(target, n.loc), kind(target), describe(target))
+		shortID(target.ID), target.Time.In(n.loc).Format(time.DateOnly), target.When(n.loc), target.Label(), target.Describe())
 	return err
 }

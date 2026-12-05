@@ -94,7 +94,7 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 		return err
 	}
 	for _, e := range evs {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(e.ID), when(e, n.loc), kind(e), describe(e)); err != nil {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(e.ID), e.When(n.loc), e.Label(), e.Describe()); err != nil {
 			return err
 		}
 	}
