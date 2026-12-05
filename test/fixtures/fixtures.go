@@ -27,6 +27,9 @@
 // OpenAI-compatible Chat Completions responses live under openai/: a reply
 // and an error reply.
 //
+// Ollama API responses live under ollama/: a non-streamed chat reply and an
+// error reply.
+//
 // Scheduler unit goldens live under scheduler/<backend>/; rewrite them with
 // "go test ./internal/platform/scheduler/... -update".
 //
@@ -48,7 +51,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github anthropic openai scheduler
+//go:embed report config events hooks gitlab github anthropic openai ollama scheduler
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -185,6 +188,15 @@ func Anthropic(t *testing.T, path string) []byte {
 func OpenAI(t *testing.T, path string) []byte {
 	t.Helper()
 	b, err := files.ReadFile("openai/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// Ollama returns the Ollama API response at path, relative to ollama/, such
+// as "chat.json".
+func Ollama(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("ollama/" + path)
 	require.NoError(t, err)
 	return b
 }

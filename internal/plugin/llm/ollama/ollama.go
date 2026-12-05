@@ -1,8 +1,11 @@
 package ollama
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -41,7 +44,53 @@ func New(s config.Section) (*LLM, error) {
 	}, nil
 }
 
+// message is one turn of a chat conversation.
+type message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// options are the model parameters of a chat call.
+type options struct {
+	NumPredict int `json:"num_predict"`
+}
+
+// request is the body of a chat call.
+type request struct {
+	Model    string    `json:"model"`
+	Stream   bool      `json:"stream"`
+	Messages []message `json:"messages"`
+	Options  options   `json:"options"`
+}
+
+// reply holds the fields read from a chat response.
+type reply struct {
+	Message message `json:"message"`
+}
+
 // Complete returns the model's answer to prompt, following system.
 func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, error) {
-	return "", nil
+	body, err := json.Marshal(request{
+		Model:    l.model,
+		Messages: []message{{Role: "system", Content: system}, {Role: "user", Content: prompt}},
+		Options:  options{NumPredict: llm.MaxTokens},
+	})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.api+"/api/chat", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := l.client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("ollama: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var r reply
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return "", fmt.Errorf("ollama: %w", err)
+	}
+	return r.Message.Content, nil
 }
