@@ -43,3 +43,13 @@ func TestAuthGDriveSignsInThroughTheBrowser(t *testing.T) {
 	assert.True(t, strings.HasSuffix(out, "\nSigned in to Google Drive.\n"), out)
 	assert.FileExists(t, filepath.Join(filepath.Dir(filepath.Dir(path)), "state", "gdrive-token.json"))
 }
+
+func TestAuthGDriveNeedsAGDriveOutput(t *testing.T) {
+	path := useHome(t)
+	writeConfig(t, path, "version = 1\n")
+	useGDrive(t)
+
+	_, err := run(t, "dev", "auth", "gdrive")
+
+	assert.EqualError(t, err, "no Google Drive output; add an [[outputs]] section with type gdrive")
+}

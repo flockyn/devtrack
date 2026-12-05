@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -150,4 +151,24 @@ func TestDailySendsTheDaysSectionToTelegram(t *testing.T) {
 	require.Len(t, sent, 1)
 	assert.Equal(t, int64(42), sent[0].ChatID)
 	assert.Contains(t, sent[0].Text, "Review backlog")
+}
+
+func TestDailyUpdatesTheWeeksFileInGoogleDrive(t *testing.T) {
+	f := useGDrive(t)
+	useLogRepo(t, strings.Replace(gdriveConfig, "version = 1\n", "", 1)+"folder = 'Activity/{{.ISOYear}}'\nformat = 'md'\n")
+	_, err := run(t, "dev", "auth", "gdrive")
+	require.NoError(t, err)
+
+	for _, day := range []string{"2026-12-01", "2026-12-02"} {
+		_, err = run(t, "dev", "add", "Review backlog on "+day, "--date", day)
+		require.NoError(t, err)
+		_, err = run(t, "dev", "daily", "--date", day, "--skip-lookup")
+		require.NoError(t, err)
+	}
+
+	files := f.Files()
+	require.Len(t, files, 3, "two folders and one week file")
+	assert.Equal(t, "2026_W49_Nov_30-Dec_04.md", files[2].Name)
+	assert.Equal(t, 1, files[2].Updates)
+	assert.Contains(t, string(files[2].Content), "Review backlog on 2026-12-02")
 }
