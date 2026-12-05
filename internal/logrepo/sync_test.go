@@ -80,6 +80,7 @@ func TestSyncClonesAndPushesTheDay(t *testing.T) {
 	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
 
 	assert.Equal(t, []string{a.ID, b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
+	assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 }
 
 func TestSyncClonesUnderHomeForATildePath(t *testing.T) {

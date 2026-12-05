@@ -60,7 +60,7 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 			return err
 		}
 	}
-	if err := r.commit(ctx, "Add events through "+through.Format(time.DateOnly)); err != nil {
+	if err := r.commit(ctx, EventsMessage(through)); err != nil {
 		return err
 	}
 	if err := r.push(ctx); err != nil {
@@ -263,4 +263,10 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 // git runs git with args in the repo.
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
 	return gitx.Run(ctx, nil, append([]string{"-C", r.dir}, args...)...)
+}
+
+// EventsMessage is the message of a commit of events alone through the day
+// of through.
+func EventsMessage(through time.Time) string {
+	return "chore: events through " + through.Format(time.DateOnly)
 }
