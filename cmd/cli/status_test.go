@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,7 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // useStatus records two entries today, one removed today and one on an
@@ -69,4 +73,41 @@ func TestStatusWithoutTheSchedule(t *testing.T) {
 	out, err := run(t, "dev", "status")
 	require.NoError(t, err)
 	assert.Contains(t, out, "Next scheduled run: not scheduled; run devtrack install\n")
+}
+
+var berlin = mustLoad("Europe/Berlin")
+
+// usePushedDay sets up a config in Europe/Berlin with a log repo, records a
+// note on 2026-12-01 and runs daily for that day, which pushes it.
+func usePushedDay(t *testing.T) platform.Paths {
+	t.Helper()
+	fixtures.IsolateGit(t)
+	remote := filepath.Join(t.TempDir(), "log.git")
+	fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
+	writeConfig(t, useHome(t), "version = 1\ntimezone = \"Europe/Berlin\"\n"+
+		"[log_repo]\npath = '"+filepath.Join(t.TempDir(), "log")+"'\nremote = '"+remote+"'\n")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+	require.NoError(t, err)
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	return paths
+}
+
+func TestStatusCountsEventsSinceTheLastPush(t *testing.T) {
+	paths := usePushedDay(t)
+	pushed, err := logrepo.LastPush(paths.State)
+	require.NoError(t, err)
+
+	out, err := run(t, "dev", "status")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Since last push:    0 (pushed "+pushed.In(berlin).Format("2006-01-02 15:04")+")\n")
+
+	_, err = run(t, "dev", "add", "Write report")
+	require.NoError(t, err)
+	out, err = run(t, "dev", "status", "--json")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"since_last_push": 1,`)
+	assert.Contains(t, out, `"last_push": "`+pushed.In(berlin).Format(time.RFC3339Nano)+`"`)
 }

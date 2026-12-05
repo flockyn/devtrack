@@ -7,6 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 )
 
@@ -40,11 +42,24 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	all, err := n.store.Find(cmd.Context(), "")
+	paths, err := platform.DefaultPaths()
 	if err != nil {
 		return err
 	}
-	st := status{Today: len(today), SinceLastPush: len(all)}
+	st := status{Today: len(today)}
+	pushText := "nothing pushed yet"
+	pushed, err := logrepo.LastPush(paths.State)
+	if err != nil {
+		return err
+	}
+	if !pushed.IsZero() {
+		pushed = pushed.In(n.loc)
+		st.LastPush = &pushed
+		pushText = "pushed " + pushed.Format(shownTime)
+	}
+	if st.SinceLastPush, err = countSince(cmd.Context(), n, pushed); err != nil {
+		return err
+	}
 	next, nextText, err := nextRun(cmd.Context(), n)
 	if err != nil {
 		return err
@@ -55,10 +70,25 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	}
 	p := &printer{w: cmd.OutOrStdout()}
 	p.printf("Events today:       %d\n", st.Today)
-	p.printf("Since last push:    %d (nothing pushed yet)\n", st.SinceLastPush)
+	p.printf("Since last push:    %d (%s)\n", st.SinceLastPush, pushText)
 	p.printf("Last daily run:     never\n")
 	p.printf("Next scheduled run: %s\n", nextText)
 	return p.err
+}
+
+// shownTime is how status shows the last push and the last daily run.
+const shownTime = "2006-01-02 15:04"
+
+// countSince returns how many events were recorded for a time after since.
+func countSince(ctx context.Context, n *notes, since time.Time) (int, error) {
+	all, err := n.store.Find(ctx, "")
+	count := 0
+	for _, e := range all {
+		if e.Time.After(since) {
+			count++
+		}
+	}
+	return count, err
 }
 
 // nextRun returns when the registered daily run happens next, as a time and
