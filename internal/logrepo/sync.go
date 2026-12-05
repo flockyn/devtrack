@@ -36,6 +36,15 @@ func New(cfg config.LogRepo, s *store.Store, state string) *Repo {
 	return &Repo{cfg: cfg, store: s, state: state}
 }
 
+// Dir returns the log repo's path, with a leading ~ as the home directory.
+func Dir(cfg config.LogRepo) (string, error) {
+	dir, err := platform.ExpandHome(cfg.Path, platform.SystemEnv().Home)
+	if err != nil {
+		return "", fmt.Errorf("log_repo.path %w", err)
+	}
+	return dir, nil
+}
+
 // Sync pushes the store's unpushed and changed days through the day of
 // through, with the settings.
 func (r *Repo) Sync(ctx context.Context, through time.Time) error {
@@ -56,9 +65,9 @@ type File struct {
 func (r *Repo) Write(ctx context.Context, through time.Time) error {
 	r.written = nil
 	started := time.Now()
-	dir, err := platform.ExpandHome(r.cfg.Path, platform.SystemEnv().Home)
+	dir, err := Dir(r.cfg)
 	if err != nil {
-		return fmt.Errorf("log_repo.path %w", err)
+		return err
 	}
 	r.dir = dir
 	cp, err := readCheckpoint(r.state)
@@ -95,12 +104,8 @@ func (r *Repo) Commit(ctx context.Context, message string, files ...File) error 
 	}
 	paths := []string{"events", settingsDir}
 	for _, f := range files {
-		path := filepath.Join(r.dir, filepath.FromSlash(f.Path))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return fmt.Errorf("create directory for %s: %w", f.Path, err)
-		}
-		if err := os.WriteFile(path, f.Content, 0o644); err != nil {
-			return fmt.Errorf("write %s: %w", f.Path, err)
+		if err := writeFile(r.dir, f.Path, f.Content); err != nil {
+			return err
 		}
 		paths = append(paths, f.Path)
 	}
@@ -201,13 +206,22 @@ func (r *Repo) publishSettings() error {
 		return fmt.Errorf("remove old settings: %w", err)
 	}
 	for name, b := range r.Settings {
-		path := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			return fmt.Errorf("create settings dir: %w", err)
+		if err := writeFile(dir, name, b); err != nil {
+			return err
 		}
-		if err := os.WriteFile(path, b, 0o644); err != nil {
-			return fmt.Errorf("write settings: %w", err)
-		}
+	}
+	return nil
+}
+
+// writeFile writes b to the slash-separated path name under root, creating
+// its directories.
+func writeFile(root, name string, b []byte) error {
+	path := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create directory for %s: %w", name, err)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", name, err)
 	}
 	return nil
 }

@@ -92,9 +92,9 @@ func NewReporter(cfg *config.Config) (Reporter, error) {
 	if err != nil {
 		return Reporter{}, err
 	}
-	dir, err := platform.ExpandHome(cfg.LogRepo.Path, platform.SystemEnv().Home)
+	dir, err := logrepo.Dir(cfg.LogRepo)
 	if err != nil {
-		return Reporter{}, fmt.Errorf("log_repo.path %w", err)
+		return Reporter{}, err
 	}
 	return Reporter{Merger: m, Dir: dir, Filename: cfg.Report.Filename}, nil
 }
@@ -103,7 +103,7 @@ func NewReporter(cfg *config.Config) (Reporter, error) {
 // each push. In local mode the push only writes, and the gitrepo output
 // commits the events and the report together.
 func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
-	settings, err := d.Reporter.Merger.Settings(d.Reporter.Filename)
+	settings, err := d.Reporter.Settings()
 	if err != nil {
 		return err
 	}

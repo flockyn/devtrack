@@ -49,8 +49,8 @@ var stages = []stage{
 	{"collect", (*Daily).collect, false, nil},
 	{"lookup", (*Daily).lookup, true, nil},
 	{"push", (*Daily).push, false, func(d *Daily) bool { return d.Push == nil }},
-	{"summarize", (*Daily).summarize, true, nil},
-	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return len(d.Outputs) == 0 }},
+	{"summarize", (*Daily).summarize, true, (*Daily).remote},
+	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return d.remote() || len(d.Outputs) == 0 }},
 }
 
 // Run runs the stages in order, logging each with its duration, and stops
@@ -59,10 +59,6 @@ var stages = []stage{
 func (d *Daily) Run(ctx context.Context) error {
 	var partial error
 	for _, s := range stages {
-		if s.name == "summarize" && d.Mode == config.ModeRemote {
-			d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
-			break
-		}
 		if s.skip != nil && s.skip(d) {
 			continue
 		}
@@ -79,7 +75,15 @@ func (d *Daily) Run(ctx context.Context) error {
 		}
 		partial = fmt.Errorf("%w: %s: %w", ErrPartial, s.name, err)
 	}
+	if d.remote() {
+		d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
+	}
 	return partial
+}
+
+// remote reports whether the run is in remote mode, which ends at the push.
+func (d *Daily) remote() bool {
+	return d.Mode == config.ModeRemote
 }
 
 // collect reads the day's events from the store.

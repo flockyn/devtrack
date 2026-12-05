@@ -63,13 +63,12 @@ func LoadFormat(name string, override fs.FS) (*Format, error) {
 }
 
 func (f *Format) loadTemplate(file string, override fs.FS) (*template.Template, error) {
-	name := f.Name
-	path := name + "/" + file
+	path := f.Name + "/" + file
 	src, err := readOverride(override, path)
 	if errors.Is(err, fs.ErrNotExist) {
 		src, err = fs.ReadFile(embedded, "templates/"+path)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("%w: %q has no %s", ErrUnknownFormat, name, file)
+			return nil, fmt.Errorf("%w: %q has no %s", ErrUnknownFormat, f.Name, file)
 		}
 	}
 	if err != nil {

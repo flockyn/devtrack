@@ -24,6 +24,11 @@ type Summary struct {
 	Doc  []byte // the whole file with the merged section
 }
 
+// Settings returns the files that let another machine make the same report.
+func (r Reporter) Settings() (map[string][]byte, error) {
+	return r.Merger.Settings(r.Filename)
+}
+
 // Merge merges day into its section of the report file, starting the file
 // from the format's template when it does not exist yet.
 func (r Reporter) Merge(ctx context.Context, day report.Day) (Summary, error) {
