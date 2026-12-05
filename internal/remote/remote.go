@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/webhook"
@@ -58,11 +59,12 @@ func (c Client) Notify(ctx context.Context, p Payload) error {
 		return fmt.Errorf("webhook: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	return c.do(req, body, "webhook")
+	return c.do(req, body, "webhook", nil)
 }
 
-// do sends req signed over signed and fails on any status but 2xx.
-func (c Client) do(req *http.Request, signed []byte, name string) error {
+// do sends req signed over signed, failing on any status but 2xx, and
+// decodes a JSON reply into out when set.
+func (c Client) do(req *http.Request, signed []byte, name string, out any) error {
 	if c.Secret != "" {
 		req.Header.Set(webhook.SignatureHeader, webhook.Sign(c.Secret, signed))
 	}
@@ -74,5 +76,48 @@ func (c Client) do(req *http.Request, signed []byte, name string) error {
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%s: %s", name, resp.Status)
 	}
+	if out == nil {
+		return nil
+	}
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
 	return nil
+}
+
+// Decisions polls the decision endpoint for whether to keep waiting for a
+// VPN host on Day; it is an output.Asker.
+type Decisions struct {
+	Client
+	URL   string
+	Day   time.Time
+	Every time.Duration
+}
+
+// KeepWaiting polls every Every until the answer is skip, or until ctx is
+// done; keep, no answer and failed polls all keep waiting.
+func (d Decisions) KeepWaiting(ctx context.Context, _ string) (bool, error) {
+	for {
+		if d.skip(ctx) {
+			return false, nil
+		}
+		select {
+		case <-time.After(d.Every):
+		case <-ctx.Done():
+			return true, ctx.Err()
+		}
+	}
+}
+
+// skip polls the decision endpoint once and reports whether it says skip.
+func (d Decisions) skip(ctx context.Context) bool {
+	q := url.Values{"date": {d.Day.Format(time.DateOnly)}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.URL+"?"+q, nil)
+	if err != nil {
+		return false
+	}
+	var answer struct {
+		Decision string `json:"decision"`
+	}
+	return d.do(req, []byte(q), "decision", &answer) == nil && answer.Decision == "skip"
 }

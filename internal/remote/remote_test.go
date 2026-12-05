@@ -1,7 +1,9 @@
 package remote_test
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -48,4 +50,47 @@ func TestNotifyFailsWhenTheReceiverRejectsTheSignature(t *testing.T) {
 
 	require.EqualError(t, err, "webhook: 401 Unauthorized")
 	assert.Empty(t, n.Received())
+}
+
+// decisions returns a poller of n for the payload's day that polls at once.
+func decisions(n *fixtures.N8n, secret string) remote.Decisions {
+	return remote.Decisions{
+		Client: remote.Client{Secret: secret},
+		URL:    n.URL + fixtures.N8nDecisionPath,
+		Day:    time.Date(2026, 3, 2, 18, 0, 0, 0, time.UTC),
+		Every:  time.Millisecond,
+	}
+}
+
+func TestKeepWaitingHonoursSkipFromTheDecisionEndpoint(t *testing.T) {
+	n := newN8n(t, "s3cret")
+	n.Decide("skip")
+
+	keep, err := decisions(n, "s3cret").KeepWaiting(t.Context(), "gitlab.example.com")
+
+	require.NoError(t, err)
+	assert.False(t, keep)
+	assert.Equal(t, []string{"date=2026-03-02"}, n.Polls())
+}
+
+func TestKeepWaitingPollsOnThroughKeepAndNoAnswer(t *testing.T) {
+	n := newN8n(t, "s3cret")
+	n.Decide("keep", "", "keep", "skip")
+
+	keep, err := decisions(n, "s3cret").KeepWaiting(t.Context(), "gitlab.example.com")
+
+	require.NoError(t, err)
+	assert.False(t, keep)
+	assert.Len(t, n.Polls(), 4)
+}
+
+func TestKeepWaitingKeepsWaitingWithoutAnAnswerUntilWithdrawn(t *testing.T) {
+	n := newN8n(t, "s3cret")
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+
+	keep, _ := decisions(n, "s3cret").KeepWaiting(ctx, "gitlab.example.com")
+
+	assert.True(t, keep)
+	assert.NotEmpty(t, n.Polls())
 }

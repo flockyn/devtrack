@@ -3,8 +3,8 @@
 //
 // # Webhook
 //
-// After the daily push, [Client.Notify] POSTs the day to [pipeline.remote]
-// webhook as JSON. The body is versioned; version 1 is:
+// After the daily push, [Client.Notify] POSTs the day as JSON to the
+// webhook set in the pipeline.remote section. The body is versioned; version 1 is:
 //
 //	{
 //	  "v": 1,                      // payload version
@@ -25,4 +25,15 @@
 // X-DevTrack-Signature header, "sha256=" and the hex HMAC-SHA256 of the raw
 // body keyed with the secret; the receiver checks it before acting. Any
 // status but 2xx is an error.
+//
+// # Decision endpoint
+//
+// While the daily lookup waits for a code host behind a VPN, the user
+// answers the question in n8n (a Telegram button there), not on the
+// workstation. [Decisions] is the output.Asker that fetches that answer: it
+// GETs the endpoint with ?date=YYYY-MM-DD once a minute and reads a reply
+// such as {"decision": "skip"}. Only "skip" ends the wait; "keep", no
+// decision and a failed poll keep it going until the host is reachable or
+// the wait deadline passes. The poll is signed like the webhook, over the
+// raw query string ("date=2026-03-02"), since a GET has no body.
 package remote
