@@ -3,8 +3,11 @@ package pipeline_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -341,4 +344,25 @@ func TestDailyGoesOnWithoutTheLookupWhenSkippedOnTelegram(t *testing.T) {
 	require.Len(t, sent, 2)
 	assert.Contains(t, sent[0].Text, "gitlab is not reachable")
 	assert.Equal(t, string(d.Summary.Section), sent[1].Text)
+}
+
+func TestDailySendsTheReportToTheConfiguredWebhookAndFileOutputs(t *testing.T) {
+	d, _, _ := newDaily(t)
+	var posted struct{ Day, Section string }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.NoError(t, json.NewDecoder(r.Body).Decode(&posted))
+	}))
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.Outputs = []config.Section{{"type": "webhook", "url": srv.URL}, {"type": "file", "path": dir}}
+	require.NoError(t, d.UseOutputs(&cfg))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, "2026-03-02", posted.Day)
+	assert.Equal(t, string(d.Summary.Section), posted.Section)
+	got, err := os.ReadFile(filepath.Join(dir, filepath.Base(d.Summary.Path)))
+	require.NoError(t, err)
+	assert.Equal(t, d.Summary.Doc, got)
 }
