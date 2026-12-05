@@ -243,7 +243,9 @@ func TestDailyPublishesTheReportToTheOutputs(t *testing.T) {
 
 	require.NoError(t, d.Run(t.Context()))
 
-	o.AssertCalled(t, "Publish", mock.Anything, output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc})
+	o.AssertCalled(t, "Publish", mock.Anything, output.Report{
+		Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc, Section: d.Summary.Section,
+	})
 	assert.Regexp(t, `summarize: done in \S+\noutputs: done in \S+\n$`, log.String())
 }
 

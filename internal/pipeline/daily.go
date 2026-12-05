@@ -127,7 +127,7 @@ func (d *Daily) push(ctx context.Context) error {
 
 // publish hands the day's report to every output, in order.
 func (d *Daily) publish(ctx context.Context) error {
-	r := output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc}
+	r := output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc, Section: d.Summary.Section}
 	for _, o := range d.Outputs {
 		if err := o.Publish(ctx, r); err != nil {
 			return err
