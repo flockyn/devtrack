@@ -44,3 +44,12 @@ func TestAuthorizeStoresTheRefreshTokenOwnerOnly(t *testing.T) {
 	assert.Contains(t, string(b), fixtures.GDriveRefreshToken)
 	assert.NoError(t, platform.CheckPrivateFile(path))
 }
+
+func TestAuthorizeFailsWhenTheUserRefuses(t *testing.T) {
+	f, s, state := newFake(t)
+
+	err := Authorize(t.Context(), s, f.Deny)
+
+	require.EqualError(t, err, "gdrive sign-in refused: access_denied")
+	assert.NoFileExists(t, filepath.Join(state, tokenFile))
+}
