@@ -2,11 +2,14 @@ package event
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 var jakarta = time.FixedZone("WIB", 7*60*60)
@@ -258,4 +261,17 @@ func TestWhenAndLabel(t *testing.T) {
 	assert.Equal(t, "09:00-10:00", Event{Type: Note, Time: at, TimeFrom: "09:00", TimeTo: "10:00"}.When(jakarta))
 	assert.Equal(t, "commit", Event{Type: Commit, Kind: "ignored"}.Label())
 	assert.Equal(t, "blocker", Event{Type: Note, Kind: "blocker"}.Label())
+}
+
+func TestVersion1FixtureKeepsItsShapeAndIDs(t *testing.T) {
+	for line := range strings.Lines(string(fixtures.V1(t, "events.jsonl"))) {
+		line = strings.TrimSuffix(line, "\n")
+		var e Event
+		require.NoError(t, json.Unmarshal([]byte(line), &e), line)
+		require.NoError(t, e.Validate(), line)
+		assert.Equal(t, e.ID, e.ComputeID(), line)
+		b, err := json.Marshal(e)
+		require.NoError(t, err)
+		assert.Equal(t, line, string(b))
+	}
 }

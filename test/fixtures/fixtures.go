@@ -55,6 +55,9 @@
 // Terminal UI screen goldens live under tui/; rewrite them with
 // "go test ./internal/tui -update".
 //
+// Samples of every frozen format at version 1 live under v1/. They pin what
+// 1.x must keep reading: never edit one, only add.
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -76,7 +79,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote n8n tui
+//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote n8n tui v1
 var files embed.FS
 
 // The -update flag is defined here unless teatest's golden package did; Go
@@ -110,6 +113,15 @@ func AssertReport(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Report(t, path)), string(got))
+}
+
+// V1 returns the version 1 format sample at path, relative to v1/, such as
+// "events.jsonl".
+func V1(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("v1/" + path)
+	require.NoError(t, err)
+	return b
 }
 
 // Events returns the event fixture at path, relative to events/, such as
