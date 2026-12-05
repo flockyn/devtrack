@@ -16,6 +16,7 @@ import (
 // Updater updates the binary at Exe from the releases at API.
 type Updater struct {
 	API     string // the repository's API URL, such as https://api.github.com/repos/<owner>/<repo>
+	Token   string // sent as a bearer token when set
 	Current string // the running version
 	Major   bool   // allow a newer major version
 	Exe     string // the binary to replace, with symbolic links resolved
@@ -104,6 +105,9 @@ func (u Updater) open(ctx context.Context, url, accept string) (io.ReadCloser, e
 		return nil, err
 	}
 	req.Header.Set("Accept", accept)
+	if u.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+u.Token)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

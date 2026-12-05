@@ -85,3 +85,15 @@ func TestRunLeavesTheNewestAlone(t *testing.T) {
 	assert.Equal(t, "current", fixtures.ReadFile(t, exe))
 	assert.Equal(t, []string{"/releases"}, r.Requests(), "nothing is downloaded")
 }
+
+func TestRunSendsTheToken(t *testing.T) {
+	r := fixtures.NewRelease(t)
+	r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+	u := updater(r, installed(t, "old"), "0.1.0")
+	u.Token = "secret"
+
+	_, err := u.Run(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, "Bearer secret", r.Auth())
+}
