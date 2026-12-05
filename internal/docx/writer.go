@@ -22,6 +22,12 @@ type writer struct {
 	src  []byte
 	body strings.Builder
 	text strings.Builder // text of the run being collected
+	cur  format          // format of that run
+}
+
+// format is the character formatting of a run.
+type format struct {
+	bold, italic, code bool
 }
 
 func (w *writer) document(root ast.Node) {
@@ -50,14 +56,41 @@ func (w *writer) paragraph(n ast.Node, style string) {
 }
 
 func (w *writer) inlines(parent ast.Node) {
+	w.inlinesAs(parent, format{})
+}
+
+func (w *writer) inlinesAs(parent ast.Node, f format) {
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
-		if t, ok := n.(*ast.Text); ok {
-			w.text.Write(t.Segment.Value(w.src))
-			if t.SoftLineBreak() {
-				w.text.WriteByte(' ')
+		switch n := n.(type) {
+		case *ast.Text:
+			w.write(n.Segment.Value(w.src), f)
+			if n.SoftLineBreak() {
+				w.write([]byte(" "), f)
 			}
+		case *ast.Emphasis:
+			inner := f
+			if n.Level == 2 {
+				inner.bold = true
+			} else {
+				inner.italic = true
+			}
+			w.inlinesAs(n, inner)
+		case *ast.CodeSpan:
+			inner := f
+			inner.code = true
+			w.inlinesAs(n, inner)
 		}
 	}
+}
+
+// write adds text in format f to the run being collected, starting a new run
+// when the format changes.
+func (w *writer) write(text []byte, f format) {
+	if f != w.cur {
+		w.flush()
+		w.cur = f
+	}
+	w.text.Write(text)
 }
 
 // flush writes the collected text as one run.
@@ -65,7 +98,21 @@ func (w *writer) flush() {
 	if w.text.Len() == 0 {
 		return
 	}
-	w.body.WriteString(`<w:r><w:t xml:space="preserve">`)
+	w.body.WriteString("<w:r>")
+	if w.cur != (format{}) {
+		w.body.WriteString("<w:rPr>")
+		if w.cur.code {
+			w.body.WriteString(`<w:rStyle w:val="CodeChar"/>`)
+		}
+		if w.cur.bold {
+			w.body.WriteString("<w:b/>")
+		}
+		if w.cur.italic {
+			w.body.WriteString("<w:i/>")
+		}
+		w.body.WriteString("</w:rPr>")
+	}
+	w.body.WriteString(`<w:t xml:space="preserve">`)
 	escape(&w.body, w.text.String())
 	w.body.WriteString("</w:t></w:r>")
 	w.text.Reset()

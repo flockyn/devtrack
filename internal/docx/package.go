@@ -26,7 +26,9 @@ const packageRels = xmlHeader + `<Relationships xmlns="http://schemas.openxmlfor
 
 var styles = xmlHeader + `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
-` + headingStyles + `</w:styles>
+` + headingStyles + `<w:style w:type="character" w:styleId="CodeChar"><w:name w:val="Code Char"/>` +
+	`<w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/><w:sz w:val="20"/></w:rPr></w:style>
+</w:styles>
 `
 
 // headingStyles holds Heading1 to Heading6, from 16 to 11 points, all bold.

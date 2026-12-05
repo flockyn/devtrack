@@ -15,8 +15,11 @@ import (
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
+// goldens names the fixture pairs under test/fixtures/docx.
+var goldens = []string{"paragraphs", "headings", "inline"}
+
 func TestConvertGolden(t *testing.T) {
-	for _, name := range []string{"paragraphs", "headings"} {
+	for _, name := range goldens {
 		t.Run(name, func(t *testing.T) {
 			got, err := Convert(fixtures.Docx(t, name+".input.md"))
 			require.NoError(t, err)
@@ -48,13 +51,14 @@ func TestConvertWritesWellFormedParts(t *testing.T) {
 }
 
 func TestConvertDefinesEveryStyleItUses(t *testing.T) {
-	got, err := Convert(fixtures.Docx(t, "headings.input.md"))
-	require.NoError(t, err)
-	used := regexp.MustCompile(`<w:[pr]Style w:val="([^"]+)"/>`).FindAllStringSubmatch(string(part(t, got, "word/document.xml")), -1)
-	require.NotEmpty(t, used)
-	styles := string(part(t, got, "word/styles.xml"))
-	for _, m := range used {
-		assert.Contains(t, styles, `w:styleId="`+m[1]+`"`)
+	re := regexp.MustCompile(`<w:(?:p|r|tbl)Style w:val="([^"]+)"/>`)
+	for _, name := range goldens {
+		got, err := Convert(fixtures.Docx(t, name+".input.md"))
+		require.NoError(t, err)
+		styles := string(part(t, got, "word/styles.xml"))
+		for _, m := range re.FindAllStringSubmatch(string(part(t, got, "word/document.xml")), -1) {
+			assert.Contains(t, styles, `w:styleId="`+m[1]+`"`, name)
+		}
 	}
 }
 
