@@ -76,7 +76,25 @@ func (a *Archiver) Run(ctx context.Context, year int, now time.Time) (Plan, erro
 	if err := a.remove(p.Remove); err != nil {
 		return p, err
 	}
-	return p, a.Repo.Publish(ctx, "chore: archive "+strconv.Itoa(year), append([]string{p.Zip}, a.roots(year)...)...)
+	if err := a.Repo.Publish(ctx, "chore: archive "+strconv.Itoa(year), append([]string{p.Zip}, a.roots(year)...)...); err != nil {
+		return p, err
+	}
+	return p, a.send(ctx, output.Archive{Year: year, Path: p.Zip, Content: b, Files: len(p.Files)})
+}
+
+// send hands z to every output that archives, when send_to_outputs is on,
+// going on past the ones that fail.
+func (a *Archiver) send(ctx context.Context, z output.Archive) error {
+	if !a.Config.SendToOutputs {
+		return nil
+	}
+	var errs []error
+	for _, o := range a.Outputs {
+		if ar, ok := o.(output.Archiver); ok {
+			errs = append(errs, ar.Archive(ctx, z))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // Plan returns what archiving year at now would write and remove, reading

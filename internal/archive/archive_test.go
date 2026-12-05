@@ -3,19 +3,23 @@ package archive
 import (
 	"archive/zip"
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/test/fixtures"
+	outputs "github.com/flockyn/devtrack/test/mocks/output"
 )
 
 // repoFiles is a log repo across the turn of 2025: the ISO week of
@@ -142,4 +146,39 @@ func TestRunRefusesAYearWhoseLastWeekIsNotOver(t *testing.T) {
 
 	require.ErrorIs(t, err, ErrNotOver)
 	assert.Equal(t, "seed", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
+}
+
+// archivingOutput is an output that also takes archives.
+type archivingOutput struct {
+	*outputs.MockOutput
+	*outputs.MockArchiver
+}
+
+func TestRunSendsTheZipToTheOutputsThatArchive(t *testing.T) {
+	_, a := newArchiver(t)
+	o := archivingOutput{outputs.NewMockOutput(t), outputs.NewMockArchiver(t)}
+	a.Outputs = []output.Output{outputs.NewMockOutput(t), o}
+	o.MockArchiver.EXPECT().Archive(mock.Anything, mock.Anything).Return(nil).Once()
+
+	_, err := a.Run(t.Context(), 2025, january)
+
+	require.NoError(t, err)
+	require.Len(t, o.MockArchiver.Calls, 1)
+	got := o.MockArchiver.Calls[0].Arguments.Get(1).(output.Archive)
+	assert.Equal(t, 2025, got.Year)
+	assert.Equal(t, "archive/2025.zip", got.Path)
+	assert.Equal(t, 5, got.Files)
+	zipped, err := os.ReadFile(filepath.Join(a.Dir, "archive", "2025.zip"))
+	require.NoError(t, err)
+	assert.Equal(t, zipped, got.Content)
+}
+
+func TestRunKeepsTheZipFromTheOutputsWhenSendToOutputsIsOff(t *testing.T) {
+	_, a := newArchiver(t)
+	a.Config.SendToOutputs = false
+	a.Outputs = []output.Output{archivingOutput{outputs.NewMockOutput(t), outputs.NewMockArchiver(t)}}
+
+	_, err := a.Run(t.Context(), 2025, january)
+
+	require.NoError(t, err)
 }
