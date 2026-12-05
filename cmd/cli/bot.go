@@ -17,6 +17,7 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -63,6 +64,49 @@ func runBot(cmd *cobra.Command, _ []string) error {
 		},
 	}
 	return b.Run(cmd.Context())
+}
+
+// newService returns the service backend for the running system.
+var newService = func(ctx context.Context) (scheduler.Service, error) {
+	return platform.NewService(ctx, platform.SystemEnv(), scheduler.Exec{})
+}
+
+// installBot keeps the bot running in local mode with a Telegram output, or
+// says why it could not.
+func installBot(cmd *cobra.Command, cfg *config.Config, binary string) error {
+	if cfg.Pipeline.Mode != config.ModeLocal || telegramOutput(cfg) == nil {
+		return nil
+	}
+	p := &printer{w: cmd.OutOrStdout()}
+	s, err := newService(cmd.Context())
+	if errors.Is(err, scheduler.ErrUnsupported) {
+		p.printf("Bot not started: running it as a service is not supported here; run devtrack bot yourself\n")
+		return p.err
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.Install(cmd.Context(), binary); err != nil {
+		return err
+	}
+	p.printf("Started devtrack bot with %s\n", s.Name())
+	return p.err
+}
+
+// removeBot removes the bot's service where this system can run one.
+func removeBot(ctx context.Context, p *printer) error {
+	s, err := newService(ctx)
+	if errors.Is(err, scheduler.ErrUnsupported) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := s.Remove(ctx); err != nil {
+		return err
+	}
+	p.printf("Removed devtrack bot from %s\n", s.Name())
+	return nil
 }
 
 // telegramOutput returns the first Telegram output in cfg, or nil.

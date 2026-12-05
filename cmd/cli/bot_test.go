@@ -5,16 +5,21 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/test/fixtures"
+	mocks "github.com/flockyn/devtrack/test/mocks/scheduler"
 )
 
 const botToken = "123456:test-token"
@@ -98,4 +103,58 @@ func TestBotShowsTheWeeksFile(t *testing.T) {
 	got := reply(t, f, "/week")
 
 	assert.Equal(t, "# Weekly Activity Log\n\n## Monday\n\n- standup\n", got)
+}
+
+// noService keeps tests away from the real service managers.
+func noService(context.Context) (scheduler.Service, error) {
+	return nil, scheduler.ErrUnsupported
+}
+
+// useService makes the commands use a mock service named "the test service".
+func useService(t *testing.T) *mocks.MockService {
+	t.Helper()
+	s := mocks.NewMockService(t)
+	s.EXPECT().Name().Return("the test service").Maybe()
+	newService = func(context.Context) (scheduler.Service, error) { return s, nil }
+	t.Cleanup(func() { newService = noService })
+	return s
+}
+
+// telegramConfig is a Telegram output section.
+const telegramConfig = "[[outputs]]\ntype = \"telegram\"\ntoken = \"" + botToken + "\"\nchat_id = 42\n"
+
+func TestInstallStartsTheBotWithATelegramOutput(t *testing.T) {
+	root, _ := useRoot(t)
+	writeConfig(t, filepath.Join(os.Getenv("DEVTRACK_HOME"), "config", platform.ConfigFileName),
+		"version = 1\n[collect]\nroots = ["+strconv.Quote(root)+"]\n"+telegramConfig)
+	s := useService(t)
+	binary, err := binaryPath()
+	require.NoError(t, err)
+	s.EXPECT().Install(mock.Anything, binary).Return(nil).Once()
+
+	out, err := run(t, "dev", "install")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "Started devtrack bot with the test service\n")
+}
+
+func TestInstallLeavesTheBotOutWithoutATelegramOutput(t *testing.T) {
+	useRoot(t)
+	useService(t) // fails on any Install call
+
+	out, err := run(t, "dev", "install")
+
+	require.NoError(t, err)
+	assert.NotContains(t, out, "devtrack bot")
+}
+
+func TestUninstallRemovesTheBot(t *testing.T) {
+	useRoot(t)
+	s := useService(t)
+	s.EXPECT().Remove(mock.Anything).Return(nil).Once()
+
+	out, err := run(t, "dev", "uninstall")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "Removed devtrack bot from the test service\n")
 }
