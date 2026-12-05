@@ -8,18 +8,20 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 )
 
-// status is what status reports. The push and run times are nil until the
-// log repo sync records them; NextRun is nil when nothing is scheduled.
+// status is what status reports. The push and run fields are nil before the
+// first push and the first daily run; NextRun is nil when nothing is scheduled.
 type status struct {
-	Today         int        `json:"today"`
-	SinceLastPush int        `json:"since_last_push"`
-	LastPush      *time.Time `json:"last_push"`
-	LastDailyRun  *time.Time `json:"last_daily_run"`
-	NextRun       *time.Time `json:"next_run"`
+	Today            int        `json:"today"`
+	SinceLastPush    int        `json:"since_last_push"`
+	LastPush         *time.Time `json:"last_push"`
+	LastDailyRun     *time.Time `json:"last_daily_run"`
+	LastDailyOutcome *string    `json:"last_daily_run_outcome"` // ok, partial or failed
+	NextRun          *time.Time `json:"next_run"`
 }
 
 func newStatusCmd() *cobra.Command {
@@ -60,6 +62,16 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	if st.SinceLastPush, err = countSince(cmd.Context(), n, pushed); err != nil {
 		return err
 	}
+	runText := "never"
+	last, err := pipeline.ReadLastRun(paths.State)
+	if err != nil {
+		return err
+	}
+	if !last.At.IsZero() {
+		at := last.At.In(n.loc)
+		st.LastDailyRun, st.LastDailyOutcome = &at, &last.Outcome
+		runText = at.Format(shownTime) + " (" + last.Outcome + ")"
+	}
 	next, nextText, err := nextRun(cmd.Context(), n)
 	if err != nil {
 		return err
@@ -71,7 +83,7 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 	p := &printer{w: cmd.OutOrStdout()}
 	p.printf("Events today:       %d\n", st.Today)
 	p.printf("Since last push:    %d (%s)\n", st.SinceLastPush, pushText)
-	p.printf("Last daily run:     never\n")
+	p.printf("Last daily run:     %s\n", runText)
 	p.printf("Next scheduled run: %s\n", nextText)
 	return p.err
 }

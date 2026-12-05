@@ -12,6 +12,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
 	"github.com/flockyn/devtrack/test/fixtures"
@@ -47,7 +48,7 @@ func TestStatusJSON(t *testing.T) {
 	out, err := run(t, "dev", "status", "--json")
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"today": 2, "since_last_push": 3, "last_push": null,
-		"last_daily_run": null, "next_run": null}`, out)
+		"last_daily_run": null, "last_daily_run_outcome": null, "next_run": null}`, out)
 }
 
 func TestStatusShowsTheNextRun(t *testing.T) {
@@ -110,4 +111,19 @@ func TestStatusCountsEventsSinceTheLastPush(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, `"since_last_push": 1,`)
 	assert.Contains(t, out, `"last_push": "`+pushed.In(berlin).Format(time.RFC3339Nano)+`"`)
+}
+
+func TestStatusShowsTheLastDailyRun(t *testing.T) {
+	paths := usePushedDay(t)
+	last, err := pipeline.ReadLastRun(paths.State)
+	require.NoError(t, err)
+
+	out, err := run(t, "dev", "status")
+	require.NoError(t, err)
+	assert.Contains(t, out, "Last daily run:     "+last.At.In(berlin).Format("2006-01-02 15:04")+" (ok)\n")
+
+	out, err = run(t, "dev", "status", "--json")
+	require.NoError(t, err)
+	assert.Contains(t, out, `"last_daily_run": "`+last.At.In(berlin).Format(time.RFC3339Nano)+`",`)
+	assert.Contains(t, out, `"last_daily_run_outcome": "ok",`)
 }
