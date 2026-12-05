@@ -153,9 +153,14 @@ func validateArchive(ps *problems, a Archive) {
 // validateLogRepo rejects a relative path, which would follow the working
 // directory; a leading ~ is expanded when the repo is used.
 func validateLogRepo(ps *problems, l LogRepo) {
-	if l.Path != "" && !filepath.IsAbs(l.Path) && !strings.HasPrefix(l.Path, "~") {
+	if relativePath(l.Path) {
 		ps.add("log_repo.path", "%q is relative; use an absolute path or one starting with ~/", l.Path)
 	}
+}
+
+// relativePath reports whether p is set but neither absolute nor under ~.
+func relativePath(p string) bool {
+	return p != "" && !filepath.IsAbs(p) && !strings.HasPrefix(p, "~")
 }
 
 func checkURL(s string) error {
