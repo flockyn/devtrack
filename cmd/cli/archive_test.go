@@ -61,3 +61,16 @@ func TestArchiveOfAnArchivedYearSaysSo(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2025 is already archived in archive/2025.zip\n", out)
 }
+
+func TestDailyArchivesThePreviousYearOnceDue(t *testing.T) {
+	remote := useLogRepo(t, "")
+	pushed2025(t)
+	_, err := run(t, "dev", "add", "Plan the year", "--date", "2026-01-20")
+	require.NoError(t, err)
+
+	out, err := run(t, "dev", "daily", "--date", "2026-01-20", "--skip-lookup")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "archive: 2 files of 2025 in archive/2025.zip\n")
+	assert.Equal(t, "chore: archive 2025", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
+}
