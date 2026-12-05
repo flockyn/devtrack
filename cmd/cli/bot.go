@@ -40,7 +40,7 @@ func runBot(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	s := telegramOutput(cfg)
+	s := outputOfType(cfg, "telegram")
 	if s == nil {
 		return errors.New("no Telegram output; add an [[outputs]] section with type telegram")
 	}
@@ -79,7 +79,7 @@ var newService = func(ctx context.Context) (scheduler.Service, error) {
 // installBot keeps the bot running in local mode with a Telegram output, or
 // says why it could not.
 func installBot(cmd *cobra.Command, cfg *config.Config, binary string) error {
-	if cfg.Pipeline.Mode != config.ModeLocal || telegramOutput(cfg) == nil {
+	if cfg.Pipeline.Mode != config.ModeLocal || outputOfType(cfg, "telegram") == nil {
 		return nil
 	}
 	p := &printer{w: cmd.OutOrStdout()}
@@ -114,10 +114,10 @@ func removeBot(ctx context.Context, p *printer) error {
 	return nil
 }
 
-// telegramOutput returns the first Telegram output in cfg, or nil.
-func telegramOutput(cfg *config.Config) config.Section {
+// outputOfType returns the first [[outputs]] section of type typ, or nil.
+func outputOfType(cfg *config.Config, typ string) config.Section {
 	for _, s := range cfg.Outputs {
-		if s.String(config.KindOutput.Selector()) == "telegram" {
+		if s.String(config.KindOutput.Selector()) == typ {
 			return s
 		}
 	}
