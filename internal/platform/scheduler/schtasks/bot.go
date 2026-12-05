@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"context"
 	_ "embed"
-	"fmt"
-	"os"
-	"path/filepath"
 	"text/template"
 
 	"github.com/flockyn/devtrack/internal/platform/scheduler"
@@ -36,30 +33,20 @@ func (b Bot) Definition(binary string) []byte {
 
 // Install creates the task, replacing an earlier one, and starts the bot.
 func (b Bot) Install(ctx context.Context, binary string) error {
-	if err := os.MkdirAll(b.Dir, 0o755); err != nil {
-		return fmt.Errorf("create %s: %w", b.Dir, err)
-	}
-	path := filepath.Join(b.Dir, botName+".xml")
-	if err := os.WriteFile(path, utf16LE(b.Definition(binary)), 0o644); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
-	}
-	defer func() { _ = os.Remove(path) }()
-	t := Task{Run: b.Run}
-	if err := t.schtasks(ctx, "/Create", "/XML", path, "/TN", botName, "/F"); err != nil {
+	if err := (Task{Dir: b.Dir, Run: b.Run}).register(ctx, botName, b.Definition(binary)); err != nil {
 		return err
 	}
-	return t.schtasks(ctx, "/Run", "/TN", botName)
+	return runSchtasks(ctx, b.Run, "/Run", "/TN", botName)
 }
 
 // Remove stops the bot and deletes the task; it does nothing when there is none.
 func (b Bot) Remove(ctx context.Context) error {
-	t := Task{Run: b.Run}
-	installed, err := t.installed(ctx, botName)
+	installed, err := exists(ctx, b.Run, botName)
 	if err != nil || !installed {
 		return err
 	}
-	_ = t.schtasks(ctx, "/End", "/TN", botName) // the bot may not be running
-	return t.schtasks(ctx, "/Delete", "/TN", botName, "/F")
+	_ = runSchtasks(ctx, b.Run, "/End", "/TN", botName) // the bot may not be running
+	return runSchtasks(ctx, b.Run, "/Delete", "/TN", botName, "/F")
 }
 
 // Name says where the bot is registered.

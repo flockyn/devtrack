@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -53,7 +54,11 @@ func runBot(cmd *cobra.Command, _ []string) error {
 	}
 	self := func(args ...string) bot.Command {
 		return func(ctx context.Context, arg string) (string, error) {
-			return runSelf(ctx, path, args, arg)
+			all := slices.Concat([]string{"--" + configFlag + "=" + path}, args)
+			if arg != "" {
+				all = append(all, arg)
+			}
+			return runSelf(ctx, all)
 		}
 	}
 	b := &bot.Bot{
@@ -119,17 +124,13 @@ func telegramOutput(cfg *config.Config) config.Section {
 	return nil
 }
 
-// runSelf runs devtrack with the config file and args, then arg when it is
-// not empty, and returns what it prints.
-func runSelf(ctx context.Context, config string, args []string, arg string) (string, error) {
-	if arg != "" {
-		args = append(args, arg)
-	}
+// runSelf runs devtrack with args and returns what it prints.
+func runSelf(ctx context.Context, args []string) (string, error) {
 	root := NewRootCmd("")
 	var out bytes.Buffer
 	root.SetOut(&out)
 	root.SetErr(io.Discard)
-	root.SetArgs(append([]string{"--" + configFlag + "=" + config}, args...))
+	root.SetArgs(args)
 	err := root.ExecuteContext(ctx)
 	return out.String(), err
 }

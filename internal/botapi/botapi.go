@@ -37,12 +37,13 @@ func New(token, base string) *Client {
 
 // Call posts in as JSON to the Bot API method and returns its result.
 func (c *Client) Call(ctx context.Context, method string, in any) (json.RawMessage, error) {
-	limit := c.Timeout
-	if method == "getUpdates" {
-		limit += LongPoll
-	}
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
+	return c.post(ctx, method, in)
+}
+
+// post is Call without its time limit.
+func (c *Client) post(ctx context.Context, method string, in any) (json.RawMessage, error) {
 	body, err := json.Marshal(in)
 	if err != nil {
 		return nil, err
@@ -112,9 +113,10 @@ type CallbackQuery struct {
 // allowed kinds, waiting at most LongPoll and no longer than ctx has left.
 func (c *Client) Updates(ctx context.Context, offset int, allowed ...string) ([]Update, error) {
 	var updates []Update
-	raw, err := c.Call(ctx, "getUpdates", map[string]any{
-		"offset": offset, "timeout": pollSeconds(ctx), "allowed_updates": allowed,
-	})
+	wait := pollSeconds(ctx)
+	ctx, cancel := context.WithTimeout(ctx, c.Timeout+LongPoll)
+	defer cancel()
+	raw, err := c.post(ctx, "getUpdates", map[string]any{"offset": offset, "timeout": wait, "allowed_updates": allowed})
 	if err == nil {
 		err = json.Unmarshal(raw, &updates)
 	}

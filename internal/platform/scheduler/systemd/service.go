@@ -32,9 +32,8 @@ func (s Service) Install(ctx context.Context, binary string) error {
 	if err := os.WriteFile(s.path(), unit, 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", botName, err)
 	}
-	t := Timer{Run: s.Run}
 	for _, args := range [][]string{{"daemon-reload"}, {"enable", botName}, {"restart", botName}} {
-		if err := t.systemctl(ctx, args...); err != nil {
+		if err := runSystemctl(ctx, s.Run, args...); err != nil {
 			return err
 		}
 	}
@@ -49,14 +48,13 @@ func (s Service) Remove(ctx context.Context) error {
 	if _, err := os.Stat(s.path()); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	t := Timer{Run: s.Run}
-	if err := t.systemctl(ctx, "disable", "--now", botName); err != nil {
+	if err := runSystemctl(ctx, s.Run, "disable", "--now", botName); err != nil {
 		return err
 	}
 	if err := os.Remove(s.path()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove %s: %w", botName, err)
 	}
-	return t.systemctl(ctx, "daemon-reload")
+	return runSystemctl(ctx, s.Run, "daemon-reload")
 }
 
 // Name says where the bot is registered.

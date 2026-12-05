@@ -44,13 +44,13 @@ func (b Bot) Install(ctx context.Context, binary string) error {
 			return fmt.Errorf("create %s: %w", dir, err)
 		}
 	}
-	if err := b.agent().unload(ctx); err != nil {
+	if err := unload(ctx, b.Run, domain(b.UID)+"/"+botLabel); err != nil {
 		return err
 	}
 	if err := os.WriteFile(b.path(), b.Plist(binary), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", b.path(), err)
 	}
-	return b.agent().launchctl(ctx, "bootstrap", b.agent().domain(), b.path())
+	return runLaunchctl(ctx, b.Run, "bootstrap", domain(b.UID), b.path())
 }
 
 // Remove unloads the agent and deletes its plist; it does nothing when there is none.
@@ -58,7 +58,7 @@ func (b Bot) Remove(ctx context.Context) error {
 	if _, err := os.Stat(b.path()); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if err := b.agent().unload(ctx); err != nil {
+	if err := unload(ctx, b.Run, domain(b.UID)+"/"+botLabel); err != nil {
 		return err
 	}
 	if err := os.Remove(b.path()); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -66,9 +66,6 @@ func (b Bot) Remove(ctx context.Context) error {
 	}
 	return nil
 }
-
-// agent returns the agent that loads and unloads the bot's label.
-func (b Bot) agent() Agent { return Agent{UID: b.UID, Run: b.Run, label: botLabel} }
 
 func (b Bot) path() string { return filepath.Join(b.Dir, botLabel+".plist") }
 

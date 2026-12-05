@@ -30,15 +30,21 @@ func (t Task) Install(ctx context.Context, s scheduler.Schedule) error {
 	if err != nil {
 		return err
 	}
+	return t.register(ctx, name, def)
+}
+
+// register registers the task called task from its definition def, written to
+// t.Dir for schtasks and deleted again, replacing an earlier one.
+func (t Task) register(ctx context.Context, task string, def []byte) error {
 	if err := os.MkdirAll(t.Dir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", t.Dir, err)
 	}
-	path := filepath.Join(t.Dir, name+".xml")
+	path := filepath.Join(t.Dir, task+".xml")
 	if err := os.WriteFile(path, utf16LE(def), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	defer func() { _ = os.Remove(path) }()
-	return t.schtasks(ctx, "/Create", "/XML", path, "/TN", name, "/F")
+	return runSchtasks(ctx, t.Run, "/Create", "/XML", path, "/TN", task, "/F")
 }
 
 // utf16LE encodes b as UTF-16LE with a byte order mark, as schtasks writes it.
@@ -55,12 +61,12 @@ func utf16LE(b []byte) []byte {
 // Installed reports whether the task exists. It looks for the task's name in
 // the CSV task list, whose first column does not depend on the display language.
 func (t Task) Installed(ctx context.Context) (bool, error) {
-	return t.installed(ctx, name)
+	return exists(ctx, t.Run, name)
 }
 
-// installed reports whether the task called task exists.
-func (t Task) installed(ctx context.Context, task string) (bool, error) {
-	out, err := t.Run.Run(ctx, scheduler.Command{Name: "schtasks", Args: []string{"/Query", "/FO", "CSV", "/NH"}})
+// exists reports whether the task called task exists.
+func exists(ctx context.Context, run scheduler.Runner, task string) (bool, error) {
+	out, err := run.Run(ctx, scheduler.Command{Name: "schtasks", Args: []string{"/Query", "/FO", "CSV", "/NH"}})
 	if err != nil {
 		return false, err
 	}
@@ -79,7 +85,11 @@ func (t Task) installed(ctx context.Context, task string) (bool, error) {
 }
 
 func (t Task) schtasks(ctx context.Context, args ...string) error {
-	_, err := t.Run.Run(ctx, scheduler.Command{Name: "schtasks", Args: args})
+	return runSchtasks(ctx, t.Run, args...)
+}
+
+func runSchtasks(ctx context.Context, run scheduler.Runner, args ...string) error {
+	_, err := run.Run(ctx, scheduler.Command{Name: "schtasks", Args: args})
 	return err
 }
 
