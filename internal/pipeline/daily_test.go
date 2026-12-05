@@ -23,6 +23,7 @@ import (
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/plugin/output"
+	remotemode "github.com/flockyn/devtrack/internal/remote"
 	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/test/fixtures"
 	outputs "github.com/flockyn/devtrack/test/mocks/output"
@@ -174,15 +175,40 @@ func failingHost(t *testing.T) host.Host {
 	return h
 }
 
-func TestDailyInRemoteModeStopsAfterThePush(t *testing.T) {
+func TestDailyInRemoteModeCallsTheWebhookAfterThePush(t *testing.T) {
 	d, log, pushed := newDaily(t)
 	d.Mode = config.ModeRemote
+	for _, e := range []event.Event{
+		{Type: event.Commit, Time: day.Add(10 * time.Hour), Repo: "api", Branch: "feature"},
+		{Type: event.Commit, Time: day.Add(11 * time.Hour), Repo: "api", Branch: "main"},
+		{Type: event.Commit, Time: day.Add(12 * time.Hour), Repo: "api", Branch: "feature"},
+	} {
+		require.NoError(t, d.Store.Append(t.Context(), e.Sealed()))
+	}
+	var sent []remotemode.Payload
+	d.Notify = func(_ context.Context, p remotemode.Payload) error {
+		assert.Len(t, *pushed, 1, "pushed before the webhook")
+		sent = append(sent, p)
+		return nil
+	}
 
 	require.NoError(t, d.Run(t.Context()))
 
-	assert.Len(t, *pushed, 1)
-	assert.Regexp(t, `push: done in \S+\n`+
-		`remote: calling the webhook is not supported yet; stopping after the push\n$`, log.String())
+	assert.Equal(t, []remotemode.Payload{{
+		Day:    "2026-03-02",
+		Events: 4,
+		Repos:  []remotemode.Repo{{Name: "api", Branches: []string{"feature", "main"}}},
+		Lookup: remotemode.LookupStatus{Notes: []string{"lookup skipped on request"}},
+	}}, sent)
+	assert.Regexp(t, `push: done in \S+\nwebhook: done in \S+\n$`, log.String())
+}
+
+func TestDailyInRemoteModeFailsWhenTheWebhookFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Mode = config.ModeRemote
+	d.Notify = func(context.Context, remotemode.Payload) error { return errors.New("webhook: 401 Unauthorized") }
+
+	require.EqualError(t, d.Run(t.Context()), "webhook: webhook: 401 Unauthorized")
 }
 
 func TestLockFailsAtOnceWhileAnotherRunHoldsIt(t *testing.T) {
