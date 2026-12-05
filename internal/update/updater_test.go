@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,5 +46,29 @@ func TestRunReplacesTheBinaryWithTheNewestInTheMajor(t *testing.T) {
 		info, err := os.Stat(exe)
 		require.NoError(t, err)
 		assert.Equal(t, os.FileMode(0o755), info.Mode().Perm())
+	}
+}
+
+func TestRunKeepsTheBinaryOnBadChecksum(t *testing.T) {
+	asset := "devtrack_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
+	if runtime.GOOS == "windows" {
+		asset = "devtrack_" + runtime.GOOS + "_" + runtime.GOARCH + ".zip"
+	}
+	for name, tc := range map[string]struct{ checksums, want string }{
+		"wrong":    {strings.Repeat("0", 64) + "  " + asset + "\n", "checksum mismatch for " + asset},
+		"unlisted": {strings.Repeat("0", 64) + "  devtrack_other.tar.gz\n", asset + " is not listed in checksums.txt"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := fixtures.NewRelease(t)
+			r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+			r.SetChecksums("v0.2.0", tc.checksums)
+			exe := installed(t, "old")
+
+			_, err := updater(r, exe, "0.1.0").Run(context.Background())
+
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+			assert.Equal(t, "old", fixtures.ReadFile(t, exe))
+		})
 	}
 }
