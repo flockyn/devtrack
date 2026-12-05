@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -166,4 +167,17 @@ func endsTorn(f *os.File) (bool, error) {
 		return false, err
 	}
 	return last[0] != '\n', nil
+}
+
+// Remove deletes the file of the day that contains t, if there is one.
+func (s *Store) Remove(ctx context.Context, t time.Time) error {
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := os.Remove(s.Path(t)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove day file: %w", err)
+	}
+	return nil
 }
