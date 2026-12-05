@@ -6,4 +6,14 @@
 // (http://127.0.0.1:<port>) and proves the code with PKCE. The scope is
 // drive.file, so DevTrack sees only the files it made. The refresh token is
 // kept in the state dir, readable only by the user.
+//
+// Publish keeps one file per report period, named after the report file
+// with a .docx or .md extension (format; docx converts with package docx).
+// The folder is a filename pattern rendered for the report's day, such as
+// Activity/{{.ISOYear}}; its folders are found by name or made. The first
+// upload creates the file and stores its id in the state dir; later runs
+// update that file in place, even if the user moved or renamed it, and
+// create it again only when Drive no longer has it. Uploads are multipart:
+// the metadata and the content in one request. A run without a report sends
+// nothing.
 package gdrive
