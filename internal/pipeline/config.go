@@ -82,3 +82,16 @@ func loadFormat(name string) (*report.Format, error) {
 	}
 	return report.LoadFormat(filepath.Base(dir), os.DirFS(filepath.Dir(dir)))
 }
+
+// NewReporter makes the reporter of the log repo and report sections of cfg.
+func NewReporter(cfg *config.Config) (Reporter, error) {
+	m, err := NewMerger(cfg)
+	if err != nil {
+		return Reporter{}, err
+	}
+	dir, err := platform.ExpandHome(cfg.LogRepo.Path, platform.SystemEnv().Home)
+	if err != nil {
+		return Reporter{}, fmt.Errorf("log_repo.path %w", err)
+	}
+	return Reporter{Merger: m, Dir: dir, Filename: cfg.Report.Filename}, nil
+}
