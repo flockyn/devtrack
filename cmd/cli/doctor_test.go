@@ -90,6 +90,15 @@ func TestDoctorFailsInvalidConfig(t *testing.T) {
 		"       fix: edit "+path+", then run \"devtrack config validate\"\n")
 }
 
+func TestDoctorExplainsAConfigChangeFromAnEarlierVersion(t *testing.T) {
+	useDoctor(t, "version = 1\n[log_repo]\npath = \"worklog\"\n")
+	out, err := run(t, "dev", "doctor")
+	require.Error(t, err)
+	assert.Contains(t, out, "[warn] config upgrade: log_repo.path \"worklog\" is relative, which v0.1 accepted; "+
+		"since v0.2.0 it must be absolute or start with ~/\n"+
+		"       fix: set log_repo.path to the log repo's absolute path, such as ~/worklog\n")
+}
+
 func TestDoctorChecksGitVersion(t *testing.T) {
 	useDoctor(t, "version = 1\n")
 	out, _ := run(t, "dev", "doctor")
