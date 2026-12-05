@@ -132,3 +132,18 @@ func TestDailyInRemoteModeCommitsTheEventsAndTheSettings(t *testing.T) {
 	assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
 	assert.Contains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), ".devtrack/report.toml")
 }
+
+func TestDailySendsTheDaysSectionToTelegram(t *testing.T) {
+	tg := fixtures.NewTelegram(t, "123456:test-token")
+	useLogRepo(t, "[[outputs]]\ntype = 'telegram'\ntoken = '123456:test-token'\nchat_id = 42\nbase_url = '"+tg.URL+"'\n")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+
+	require.NoError(t, err)
+	sent := tg.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, int64(42), sent[0].ChatID)
+	assert.Contains(t, sent[0].Text, "Review backlog")
+}

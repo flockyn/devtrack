@@ -10,6 +10,7 @@ type Report struct {
 	Day     time.Time
 	Path    string // slash-separated, relative to the log repo
 	Content []byte
+	Section []byte // the day's section of Content
 }
 
 // Output receives the daily report.

@@ -1,6 +1,7 @@
 package plugin
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"sync"
@@ -40,7 +41,7 @@ func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	def, ok := registry.defs[kind][name]
 	registry.RUnlock()
 	if !ok {
-		return zero, fmt.Errorf("unknown %s %q", sel, name)
+		return zero, fmt.Errorf("%w %s %q", ErrUnknown, sel, name)
 	}
 	p, err := def.New(s)
 	if err != nil {
@@ -52,3 +53,6 @@ func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	}
 	return t, nil
 }
+
+// ErrUnknown is wrapped by Build when no plugin has the selected name.
+var ErrUnknown = errors.New("unknown")

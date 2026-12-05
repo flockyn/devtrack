@@ -35,7 +35,7 @@ func registerLLMs() {
 
 func registerOutputs() {
 	Register(KindOutput, "telegram", Spec{
-		Keys:     map[string]ValueType{"token": TypeSecret, "chat_id": TypeInt},
+		Keys:     map[string]ValueType{"token": TypeSecret, "chat_id": TypeInt, "base_url": TypeURL},
 		Required: []string{"token", "chat_id"},
 	})
 	Register(KindOutput, "gdrive", Spec{

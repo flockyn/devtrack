@@ -21,6 +21,7 @@ import (
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/store"
+	"github.com/flockyn/devtrack/test/fixtures"
 	outputs "github.com/flockyn/devtrack/test/mocks/output"
 )
 
@@ -243,7 +244,9 @@ func TestDailyPublishesTheReportToTheOutputs(t *testing.T) {
 
 	require.NoError(t, d.Run(t.Context()))
 
-	o.AssertCalled(t, "Publish", mock.Anything, output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc})
+	o.AssertCalled(t, "Publish", mock.Anything, output.Report{
+		Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc, Section: d.Summary.Section,
+	})
 	assert.Regexp(t, `summarize: done in \S+\noutputs: done in \S+\n$`, log.String())
 }
 
@@ -272,4 +275,69 @@ func TestDailyInRemoteModeRunsNoOutputs(t *testing.T) {
 	d.Outputs = []output.Output{outputs.NewMockOutput(t)}
 
 	require.NoError(t, d.Run(t.Context()))
+}
+
+// alertingOutput is an output that can also alert.
+type alertingOutput struct {
+	*outputs.MockOutput
+	*outputs.MockAlerter
+}
+
+func newAlertingOutput(t *testing.T) alertingOutput {
+	return alertingOutput{outputs.NewMockOutput(t), outputs.NewMockAlerter(t)}
+}
+
+func TestDailyAlertsTheOutputsOfAPartialRun(t *testing.T) {
+	d, _, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+	o := newAlertingOutput(t)
+	o.MockOutput.EXPECT().Publish(mock.Anything, mock.Anything).Return(nil).Once()
+	o.MockAlerter.EXPECT().Alert(mock.Anything, "devtrack daily 2026-03-02: partly failed: lookup: 401 Unauthorized").Return(nil).Once()
+	d.Outputs = []output.Output{o}
+
+	require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+}
+
+func TestDailyAlertsTheOutputsOfAFailedRunAndLogsAFailedAlert(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
+	o := newAlertingOutput(t)
+	o.MockAlerter.EXPECT().Alert(mock.Anything, "devtrack daily 2026-03-02: push: remote rejected").Return(errors.New("offline")).Once()
+	d.Outputs = []output.Output{o}
+
+	require.EqualError(t, d.Run(t.Context()), "push: remote rejected")
+	assert.Contains(t, log.String(), "alert: failed: offline\n")
+}
+
+func TestDailyGoesOnWithoutTheLookupWhenSkippedOnTelegram(t *testing.T) {
+	d, _, pushed := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	tg := fixtures.NewTelegram(t, "123456:test-token")
+	tg.PressOnAsk("skip")
+	d.Lookup = pipeline.Lookup{
+		Hosts:    []pipeline.Target{vpnHost(owning(t))},
+		Deadline: time.Now().Add(time.Hour),
+		Reach:    func(context.Context, string) error { return errors.New("no route to host") },
+		Sleep: func(ctx context.Context, _ time.Duration) error {
+			select {
+			case <-ctx.Done(): // the answer ends the sleep
+				return ctx.Err()
+			case <-time.After(5 * time.Second):
+				return errors.New("no answer while waiting")
+			}
+		},
+	}
+	cfg := config.Default()
+	cfg.Outputs = []config.Section{{"type": "telegram", "token": "123456:test-token", "chat_id": int64(42), "base_url": tg.URL}}
+	require.NoError(t, d.UseOutputs(&cfg))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"gitlab: lookup skipped by the user, not reachable: no route to host"}, d.Found.Notes)
+	assert.Equal(t, []time.Time{d.Day}, *pushed)
+	sent := tg.Sent()
+	require.Len(t, sent, 2)
+	assert.Contains(t, sent[0].Text, "gitlab is not reachable")
+	assert.Equal(t, string(d.Summary.Section), sent[1].Text)
 }

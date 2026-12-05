@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	_ "github.com/flockyn/devtrack/internal/plugin/llm/openai"    // registers the plugin
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/plugin/output/gitrepo"
+	_ "github.com/flockyn/devtrack/internal/plugin/output/telegram" // registers the plugin
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -114,5 +116,26 @@ func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
 	}
 	d.Push = repo.Write
 	d.Outputs = append([]output.Output{gitrepo.New(repo)}, d.Outputs...)
+	return nil
+}
+
+// UseOutputs adds the outputs configured in cfg, after any already set, and
+// asks through the first one that can ask. Outputs without a plugin yet are
+// logged and skipped.
+func (d *Daily) UseOutputs(cfg *config.Config) error {
+	for _, s := range cfg.Outputs {
+		o, err := plugin.Build[output.Output](config.KindOutput, s)
+		if errors.Is(err, plugin.ErrUnknown) {
+			d.logf("outputs", "%s is not supported yet; skipped", s.String(config.KindOutput.Selector()))
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		d.Outputs = append(d.Outputs, o)
+		if a, ok := o.(output.Asker); ok && d.Lookup.Asker == nil {
+			d.Lookup.Asker = a
+		}
+	}
 	return nil
 }

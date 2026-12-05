@@ -19,12 +19,15 @@
 // them with the settings and the report file in one commit, "docs: <day>",
 // then pushes. In remote mode the push commits and pushes the days and the
 // settings alone, and the run stops there; calling the webhook is not
-// supported yet.
+// supported yet. [Daily.UseOutputs] adds the [[outputs]] sections that have
+// a plugin, logging the others as not supported yet, and makes the first one
+// that is an output.Asker the lookup's.
 //
 // A failed collect, push or output stops the run. A failed lookup adds a
 // note and a failed summary leaves the report out, and the run goes on, so
 // the events still reach the log repo; the error it returns then wraps
-// [ErrPartial]. [Lock] keeps a second run
+// [ErrPartial]. A failed or partly failed run sends its error to every
+// output that is an output.Alerter. [Lock] keeps a second run
 // from starting while one holds the lock file in the state dir. [RecordRun]
 // keeps when the last run started and whether it ended ok, partial or failed
 // in the state dir, and [ReadLastRun] reads it back.

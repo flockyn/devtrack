@@ -66,10 +66,14 @@ var start = time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
 
 // fake is the network and clock of a lookup: hosts answer after the given
 // number of failed checks, and sleeping moves the clock forward at once.
+// The sleep after check holdAt instead closes held and lasts until ctx is
+// done, or a while at most.
 type fake struct {
 	now      time.Time
 	failures int
 	checked  []string
+	holdAt   int
+	held     chan struct{}
 }
 
 func (f *fake) reach(_ context.Context, rawURL string) error {
@@ -80,7 +84,17 @@ func (f *fake) reach(_ context.Context, rawURL string) error {
 	return nil
 }
 
-func (f *fake) sleep(_ context.Context, d time.Duration) error {
+func (f *fake) sleep(ctx context.Context, d time.Duration) error {
+	if f.holdAt > 0 && len(f.checked) == f.holdAt {
+		f.holdAt = 0
+		close(f.held)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+			return nil
+		}
+	}
 	f.now = f.now.Add(d)
 	return nil
 }
@@ -88,7 +102,7 @@ func (f *fake) sleep(_ context.Context, d time.Duration) error {
 // vpnLookup returns a lookup of hosts on a fake network that answers after
 // failures checks, with the wait deadline two hours from start.
 func vpnLookup(failures int, hosts ...pipeline.Target) (pipeline.Lookup, *fake) {
-	f := &fake{now: start, failures: failures}
+	f := &fake{now: start, failures: failures, held: make(chan struct{})}
 	return pipeline.Lookup{
 		Hosts:    hosts,
 		Deadline: start.Add(2 * time.Hour),
@@ -151,6 +165,7 @@ func TestLookupStopsWaitingWhenTheUserSaysSkip(t *testing.T) {
 	asker := outputmocks.NewMockAsker(t)
 	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
 	l, f := vpnLookup(100, vpnHost(owning(t)))
+	f.holdAt = 1
 	l.Asker = asker
 
 	got, err := l.Run(context.Background(), day, dayEvents())
@@ -159,6 +174,81 @@ func TestLookupStopsWaitingWhenTheUserSaysSkip(t *testing.T) {
 	assert.Empty(t, got.Changes)
 	assert.Equal(t, []string{"gitlab: lookup skipped by the user, not reachable: dial tcp: i/o timeout"}, got.Notes)
 	assert.Equal(t, start, f.now, "did not wait")
+}
+
+// answerOnHold returns an asker that answers keep once f holds a sleep, or
+// gives no answer after a while.
+func answerOnHold(t *testing.T, f *fake, keep bool) *outputmocks.MockAsker {
+	asker := outputmocks.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").
+		RunAndReturn(func(context.Context, string) (bool, error) {
+			select {
+			case <-f.held:
+				return keep, nil
+			case <-time.After(2 * time.Second):
+				return false, context.DeadlineExceeded
+			}
+		}).Once()
+	return asker
+}
+
+func TestLookupChecksTheHostWhileTheQuestionIsOpen(t *testing.T) {
+	h := owning(t)
+	l, f := vpnLookup(3, vpnHost(h))
+	f.now = time.Now()
+	l.Deadline = f.now.Add(2 * time.Hour)
+	var asked error
+	asker := outputmocks.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").
+		RunAndReturn(func(ctx context.Context, _ string) (bool, error) {
+			select {
+			case <-ctx.Done():
+				asked = ctx.Err()
+			case <-time.After(2 * time.Second):
+			}
+			return true, nil
+		}).Once()
+	l.Asker = asker
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
+	begun := f.now
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
+	assert.Equal(t, begun.Add(3*time.Minute), f.now, "looked up as soon as it was reachable")
+	assert.ErrorIs(t, asked, context.Canceled, "withdrew the question")
+}
+
+func TestLookupStopsCheckingWhenTheUserSaysSkipLater(t *testing.T) {
+	l, f := vpnLookup(100, vpnHost(owning(t)))
+	f.holdAt = 3
+	l.Asker = answerOnHold(t, f, false)
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Changes)
+	assert.Equal(t, []string{"gitlab: lookup skipped by the user, not reachable: dial tcp: i/o timeout"}, got.Notes)
+	assert.Len(t, f.checked, 3, "checked until the answer")
+	assert.Equal(t, start.Add(2*time.Minute), f.now)
+}
+
+func TestLookupGoesOnCheckingWhenTheUserSaysKeepWaiting(t *testing.T) {
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{{Number: 1}}, nil)
+	l, f := vpnLookup(5, vpnHost(h))
+	f.holdAt = 2
+	l.Asker = answerOnHold(t, f, true)
+	lines := logged(&l)
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 1}}, got.Changes)
+	assert.Len(t, f.checked, 6, "checked on after the answer until reachable")
+	assert.Equal(t, start.Add(4*time.Minute), f.now)
+	assert.Equal(t, []string{waitingLine, "gitlab is reachable, looking up changes"}, *lines)
 }
 
 func TestLookupKeepsWaitingUnlessTheUserSaysSkip(t *testing.T) {
@@ -305,22 +395,15 @@ func TestLookupSaysNothingWhenItDoesNotWait(t *testing.T) {
 	for name, tc := range map[string]struct {
 		failures int
 		deadline time.Time
-		asked    bool
 	}{
 		"reachable at once": {deadline: start.Add(2 * time.Hour)},
 		"deadline passed":   {failures: 100, deadline: start.Add(-time.Minute)},
-		"user says skip":    {failures: 100, deadline: start.Add(2 * time.Hour), asked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := owning(t)
 			h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return(nil, nil).Maybe()
 			l, _ := vpnLookup(tc.failures, vpnHost(h))
 			l.Deadline = tc.deadline
-			if tc.asked {
-				asker := outputmocks.NewMockAsker(t)
-				asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
-				l.Asker = asker
-			}
 			lines := logged(&l)
 
 			_, err := l.Run(context.Background(), day, dayEvents())
@@ -329,4 +412,18 @@ func TestLookupSaysNothingWhenItDoesNotWait(t *testing.T) {
 			assert.Empty(t, *lines)
 		})
 	}
+}
+
+func TestLookupSaysItWaitsWhileTheQuestionIsOpen(t *testing.T) {
+	l, f := vpnLookup(100, vpnHost(owning(t)))
+	f.holdAt = 1
+	asker := outputmocks.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
+	l.Asker = asker
+	lines := logged(&l)
+
+	_, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{waitingLine}, *lines)
 }

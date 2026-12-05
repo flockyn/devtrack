@@ -137,17 +137,21 @@ func sleep(ctx context.Context, d time.Duration) error {
 }
 
 // wait returns once t is reachable, or with a note saying why it was skipped.
+// With an Asker it checks t while the question is open; whichever comes first wins.
 func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 	err := l.Reach(ctx, t.URL)
 	if err == nil {
 		return "", nil
 	}
 	waiting := l.Now().Before(l.Deadline)
-	if l.Asker != nil && waiting && !l.keepWaiting(ctx, t) {
-		return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
-	}
 	if waiting {
 		l.Logf("waiting for %s (VPN) until %s; connect the VPN or press Ctrl+C", t.Name, l.Deadline.Format("15:04"))
+	}
+	sleepCtx, answers := ctx, (<-chan bool)(nil)
+	if l.Asker != nil && waiting {
+		var stop func()
+		sleepCtx, answers, stop = l.ask(ctx, t)
+		defer stop()
 	}
 	for {
 		left := l.Deadline.Sub(l.Now())
@@ -155,8 +159,17 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 			return fmt.Sprintf("%s: lookup skipped, not reachable by the wait deadline %s: %v",
 				t.Name, l.Deadline.Format("15:04"), err), nil
 		}
-		if err := l.Sleep(ctx, min(retryEvery, left)); err != nil {
-			return "", err
+		slept := l.Sleep(sleepCtx, min(retryEvery, left))
+		select {
+		case keep := <-answers:
+			if !keep {
+				return fmt.Sprintf("%s: lookup skipped by the user, not reachable: %v", t.Name, err), nil
+			}
+			sleepCtx, answers = ctx, nil
+		default:
+			if slept != nil {
+				return "", slept
+			}
 		}
 		if err = l.Reach(ctx, t.URL); err == nil {
 			l.Logf("%s is reachable, looking up changes", t.Name)
@@ -165,13 +178,25 @@ func (l Lookup) wait(ctx context.Context, t Target) (string, error) {
 	}
 }
 
-// keepWaiting asks the user once whether to keep waiting for t, until the
-// deadline at most. With no answer it keeps waiting.
-func (l Lookup) keepWaiting(ctx context.Context, t Target) bool {
-	ctx, cancel := context.WithDeadline(ctx, l.Deadline)
-	defer cancel()
-	keep, err := l.Asker.KeepWaiting(ctx, t.Name)
-	return keep || err != nil
+// ask asks whether to keep waiting for t in the background, until the deadline at
+// most. The answer, true with none, is sent on the channel and then cancels the
+// returned context; stop withdraws the question and waits for the ask to end.
+func (l Lookup) ask(ctx context.Context, t Target) (answered context.Context, answers <-chan bool, stop func()) {
+	askCtx, withdraw := context.WithDeadline(ctx, l.Deadline)
+	answered, wake := context.WithCancel(ctx)
+	out := make(chan bool, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		keep, err := l.Asker.KeepWaiting(askCtx, t.Name)
+		out <- keep || err != nil
+		wake()
+	}()
+	return answered, out, func() {
+		withdraw()
+		<-done
+		wake()
+	}
 }
 
 // pushedBranches returns the distinct branches in evs that have a remote, in order.
