@@ -20,6 +20,8 @@ import (
 type Deps struct {
 	Day func(ctx context.Context, day time.Time) ([]event.Event, error)
 	Add func(ctx context.Context, day time.Time, line string) error // parses and adds one entry
+	// Preview returns the day's report section, merged without the LLM.
+	Preview func(ctx context.Context, day time.Time) (string, error)
 }
 
 // Model is the Today view.
@@ -31,6 +33,8 @@ type Model struct {
 	events []event.Event
 	note   string // the last outcome or error, shown under the list
 	adding bool   // the quick-add prompt is open
+	panel  string // the title of the open text panel, if any
+	body   string // the open text panel's text
 	input  textinput.Model
 }
 
@@ -41,6 +45,12 @@ func New(ctx context.Context, deps Deps, day time.Time, r *lipgloss.Renderer) Mo
 	in.Placeholder = "@ meeting, ! blocker, > next; HH:MM-HH:MM #project"
 	in.Cursor.SetMode(cursor.CursorStatic)
 	return Model{ctx: ctx, deps: deps, style: newStyles(r), day: day, input: in}
+}
+
+// panelMsg is text to show in a panel, or why it could not be made.
+type panelMsg struct {
+	title, body string
+	err         error
 }
 
 // addedMsg is the outcome of a quick add.
@@ -72,7 +82,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.adding {
 			return m.onAddKey(msg)
 		}
+		if m.panel != "" {
+			return m.onPanelKey(msg)
+		}
 		return m.onKey(msg)
+	case panelMsg:
+		if msg.err != nil {
+			m.note = "Error: " + msg.err.Error()
+			return m, nil
+		}
+		m.panel, m.body, m.note = msg.title, msg.body, ""
 	case addedMsg:
 		if msg.err != nil {
 			m.note = "Error: " + msg.err.Error()
@@ -102,6 +121,28 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "a":
 		m.adding, m.note = true, ""
 		return m, m.input.Focus()
+	case "p":
+		return m.open("Preview", m.deps.Preview)
+	}
+	return m, nil
+}
+
+// open runs fn for the day in the background and shows its text in a
+// panel called title.
+func (m Model) open(title string, fn func(context.Context, time.Time) (string, error)) (tea.Model, tea.Cmd) {
+	m.note = title + "…"
+	ctx, day := m.ctx, m.day
+	return m, func() tea.Msg {
+		body, err := fn(ctx, day)
+		return panelMsg{title: title, body: body, err: err}
+	}
+}
+
+// onPanelKey handles a key while a panel is open.
+func (m Model) onPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc", "q":
+		m.panel, m.body = "", ""
 	}
 	return m, nil
 }
@@ -147,6 +188,12 @@ func byTime(evs []event.Event, loc *time.Location) []event.Event {
 // View renders the current screen.
 func (m Model) View() string {
 	var b strings.Builder
+	if m.panel != "" {
+		b.WriteString(m.style.title.Render("DevTrack · "+m.panel+" · "+m.day.Format("Mon 2006-01-02")) + "\n\n")
+		b.WriteString(m.body)
+		b.WriteString("\n" + m.style.dim.Render("esc back") + "\n")
+		return b.String()
+	}
 	b.WriteString(m.style.title.Render("DevTrack · "+m.day.Format("Mon 2006-01-02")) + "\n\n")
 	if len(m.events) == 0 {
 		b.WriteString(m.style.dim.Render("No entries on this day.") + "\n")

@@ -34,6 +34,9 @@ func (f *fake) deps() Deps {
 			f.asked = append(f.asked, d)
 			return f.days[d], nil
 		},
+		Preview: func(_ context.Context, day time.Time) (string, error) {
+			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n", nil
+		},
 		Add: func(_ context.Context, day time.Time, line string) error {
 			if strings.HasPrefix(line, "bad") {
 				return errors.New("invalid time range")
@@ -166,4 +169,15 @@ func TestQuickAddEscCancels(t *testing.T) {
 
 	assert.Empty(t, f.added)
 	assert.NotContains(t, m.View(), "Add: ")
+}
+
+func TestPShowsTheDaysPreviewAndEscGoesBack(t *testing.T) {
+	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("left"), key("p"))
+
+	assert.Contains(t, m.View(), "Preview")
+	assert.Contains(t, m.View(), "## Monday - Nov_30\n\n- Review backlog\n")
+
+	m = press(t, m, key("esc"))
+	assert.NotContains(t, m.View(), "Review backlog")
+	assert.Contains(t, m.View(), "No entries on this day.")
 }
