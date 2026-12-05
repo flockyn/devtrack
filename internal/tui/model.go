@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
@@ -17,6 +19,7 @@ import (
 // and the pipeline.
 type Deps struct {
 	Day func(ctx context.Context, day time.Time) ([]event.Event, error)
+	Add func(ctx context.Context, day time.Time, line string) error // parses and adds one entry
 }
 
 // Model is the Today view.
@@ -27,12 +30,21 @@ type Model struct {
 	day    time.Time
 	events []event.Event
 	note   string // the last outcome or error, shown under the list
+	adding bool   // the quick-add prompt is open
+	input  textinput.Model
 }
 
 // New returns the view opened on day, styled through r.
 func New(ctx context.Context, deps Deps, day time.Time, r *lipgloss.Renderer) Model {
-	return Model{ctx: ctx, deps: deps, style: newStyles(r), day: day}
+	in := textinput.New()
+	in.Prompt = "Add: "
+	in.Placeholder = "@ meeting, ! blocker, > next; HH:MM-HH:MM #project"
+	in.Cursor.SetMode(cursor.CursorStatic)
+	return Model{ctx: ctx, deps: deps, style: newStyles(r), day: day, input: in}
 }
+
+// addedMsg is the outcome of a quick add.
+type addedMsg struct{ err error }
 
 // dayMsg is a loaded day.
 type dayMsg struct {
@@ -57,10 +69,21 @@ func (m Model) load() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		if m.adding {
+			return m.onAddKey(msg)
+		}
 		return m.onKey(msg)
+	case addedMsg:
+		if msg.err != nil {
+			m.note = "Error: " + msg.err.Error()
+			return m, nil
+		}
+		m.closePrompt()
+		m.note = "Added."
+		return m, m.load()
 	case dayMsg:
 		if msg.day.Equal(m.day) {
-			m.events, m.note = byTime(msg.events, m.day.Location()), ""
+			m.events = byTime(msg.events, m.day.Location())
 			if msg.err != nil {
 				m.note = "Error: " + msg.err.Error()
 			}
@@ -76,8 +99,33 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.moveDay(-1)
 	case "right", "l":
 		return m.moveDay(1)
+	case "a":
+		m.adding, m.note = true, ""
+		return m, m.input.Focus()
 	}
 	return m, nil
+}
+
+// onAddKey handles a key in the quick-add prompt.
+func (m Model) onAddKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.Type {
+	case tea.KeyEsc:
+		m.closePrompt()
+		return m, nil
+	case tea.KeyEnter:
+		ctx, day, line, add := m.ctx, m.day, m.input.Value(), m.deps.Add
+		return m, func() tea.Msg { return addedMsg{err: add(ctx, day, line)} }
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return m, cmd
+}
+
+// closePrompt closes the quick-add prompt and empties it.
+func (m *Model) closePrompt() {
+	m.adding = false
+	m.input.Reset()
+	m.input.Blur()
 }
 
 // moveDay moves to the day n days away and loads it.
@@ -110,6 +158,9 @@ func (m Model) View() string {
 	}
 	if m.note != "" {
 		b.WriteString("\n" + m.note + "\n")
+	}
+	if m.adding {
+		b.WriteString("\n" + m.input.View() + "\n")
 	}
 	return b.String()
 }

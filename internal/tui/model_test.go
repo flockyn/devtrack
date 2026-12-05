@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,6 +24,7 @@ var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
 type fake struct {
 	days map[string][]event.Event
 	asked []string // the days asked for, YYYY-MM-DD
+	added []string // the quick-add lines, as "YYYY-MM-DD line"
 }
 
 func (f *fake) deps() Deps {
@@ -30,6 +33,15 @@ func (f *fake) deps() Deps {
 			d := day.Format(time.DateOnly)
 			f.asked = append(f.asked, d)
 			return f.days[d], nil
+		},
+		Add: func(_ context.Context, day time.Time, line string) error {
+			if strings.HasPrefix(line, "bad") {
+				return errors.New("invalid time range")
+			}
+			d := day.Format(time.DateOnly)
+			f.added = append(f.added, d+" "+line)
+			f.days[d] = append(f.days[d], event.Event{Type: event.Note, Time: day, Kind: "work", Text: line})
+			return nil
 		},
 	}
 }
@@ -94,7 +106,7 @@ func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
 }
 
 func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
-	assert.Contains(t, newModel(t, &fake{}).View(), "No entries on this day.")
+	assert.Contains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "No entries on this day.")
 }
 
 func TestArrowsChangeTheDay(t *testing.T) {
@@ -111,4 +123,47 @@ func TestArrowsChangeTheDay(t *testing.T) {
 	assert.Contains(t, m.View(), "Wed 2026-12-02")
 	assert.NotContains(t, m.View(), "Monday work")
 	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01", "2026-12-02"}, f.asked)
+}
+
+// typeText sends s to m as one key per rune.
+func typeText(t *testing.T, m Model, s string) Model {
+	t.Helper()
+	for _, r := range s {
+		m = press(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	return m
+}
+
+func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := press(t, newModel(t, f), key("left"), key("a"))
+	require.Contains(t, m.View(), "Add: ")
+
+	m = typeText(t, m, "@ Planning #app")
+	m = press(t, m, key("enter"))
+
+	assert.Equal(t, []string{"2026-11-30 @ Planning #app"}, f.added)
+	assert.Contains(t, m.View(), "@ Planning #app", "the day is read again")
+	assert.NotContains(t, m.View(), "Add: ")
+}
+
+func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("a")), "bad 25:00-26:00")
+
+	m = press(t, m, key("enter"))
+
+	assert.Empty(t, f.added)
+	assert.Contains(t, m.View(), "Error: invalid time range")
+	assert.Contains(t, m.View(), "Add: bad 25:00-26:00")
+}
+
+func TestQuickAddEscCancels(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("a")), "q")
+
+	m = press(t, m, key("esc"))
+
+	assert.Empty(t, f.added)
+	assert.NotContains(t, m.View(), "Add: ")
 }
