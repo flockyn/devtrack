@@ -30,7 +30,7 @@ func (b *Bot) Run(ctx context.Context) error {
 		}
 		for _, u := range updates {
 			offset = u.ID + 1
-			if m := u.Message; m != nil {
+			if m := u.Message; m != nil && m.Chat.ID == b.ChatID {
 				if err := b.command(ctx, m.Text); err != nil {
 					return err
 				}

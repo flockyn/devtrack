@@ -52,3 +52,18 @@ func TestRunAnswersACommandFromTheChat(t *testing.T) {
 	assert.Equal(t, int64(42), sent[0].ChatID)
 	assert.Equal(t, "now", got)
 }
+
+func TestRunAnswersOnlyTheConfiguredChat(t *testing.T) {
+	calls := 0
+	f := start(t, map[string]bot.Command{"status": func(context.Context, string) (string, error) {
+		calls++
+		return "Events today: 3", nil
+	}})
+
+	f.Say(7, "/status")
+	f.Say(42, "/status")
+
+	sent := waitSent(t, f, 1)
+	assert.Equal(t, []fixtures.TelegramMessage{{ID: 3, ChatID: 42, Text: "Events today: 3"}}, sent)
+	assert.Equal(t, 1, calls)
+}
