@@ -131,6 +131,24 @@ func TestGuidesWithTemplatesAreRawForLiquid(t *testing.T) {
 	}
 }
 
+func TestEveryGuideIsLinkedFromReadmeAndLandingPage(t *testing.T) {
+	t.Parallel()
+	want := []string{
+		"configuration", "install", "manual-entries", "plugins", "privacy", "remote-mode",
+	}
+	var got []string
+	for _, guide := range guides(t) {
+		got = append(got, strings.TrimSuffix(filepath.Base(guide), ".md"))
+	}
+	assert.ElementsMatch(t, want, got)
+	readme := relativeLinks(t, "README.md")
+	landing := relativeLinks(t, "docs/index.html")
+	for _, name := range got {
+		assert.Contains(t, readme, "docs/guides/"+name+".md", "README.md does not link the %s guide", name)
+		assert.Contains(t, landing, "guides/"+name+".html", "docs/index.html does not link the %s guide", name)
+	}
+}
+
 // guideKeys returns the keys the configuration guide documents: the first
 // cell of a table row, under the heading of its table and, for a plugin,
 // the heading with its type or provider.
