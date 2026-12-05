@@ -56,3 +56,39 @@ func TestUpdateReplacesTheBinaryAndKeepsHooksWorking(t *testing.T) {
 	}
 	assert.Equal(t, "hook post-commit\n", fixtures.ReadFile(t, log), "the hook runs the new binary")
 }
+
+func TestUpdateSaysWhenUpToDate(t *testing.T) {
+	r, exe := useUpdate(t, "current")
+	r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+	r.Publish(t, "v1.0.0", runtime.GOOS, runtime.GOARCH, "next major")
+
+	out, err := run(t, "0.2.0", "update")
+
+	require.NoError(t, err)
+	assert.Equal(t, "devtrack v0.2.0 is the newest v0 release; devtrack update --major also takes a newer major\n", out)
+	assert.Equal(t, "current", fixtures.ReadFile(t, exe))
+
+	out, err = run(t, "0.2.0", "update", "--major")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Updated devtrack from v0.2.0 to v1.0.0\n", out)
+	assert.Equal(t, "next major", fixtures.ReadFile(t, exe))
+
+	out, err = run(t, "1.0.0", "update", "--major")
+
+	require.NoError(t, err)
+	assert.Equal(t, "devtrack v1.0.0 is the newest release\n", out)
+}
+
+func TestUpdatePrintsThePackageManagerCommand(t *testing.T) {
+	_, exe := useUpdate(t, "old")
+	brew := filepath.Join(filepath.Dir(exe), "Cellar", "devtrack", "0.1.0", "bin", "devtrack")
+	require.NoError(t, os.MkdirAll(filepath.Dir(brew), 0o755))
+	require.NoError(t, os.WriteFile(brew, []byte("old"), 0o755))
+	executable = func() (string, error) { return brew, nil }
+
+	out, err := run(t, "0.1.0", "update")
+
+	require.NoError(t, err)
+	assert.Equal(t, "A package manager installed devtrack; update it with: brew upgrade devtrack\n", out)
+}

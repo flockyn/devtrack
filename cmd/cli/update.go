@@ -6,6 +6,7 @@ import (
 	"runtime"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/mod/semver"
 
 	"github.com/flockyn/devtrack/internal/update"
 )
@@ -56,6 +57,16 @@ func runUpdate(cmd *cobra.Command, major bool) error {
 		return err
 	}
 	p := &printer{w: cmd.OutOrStdout()}
-	p.printf("Updated devtrack from %s to %s\n", res.From, res.To)
+	switch {
+	case res.Manager != "":
+		p.printf("A package manager installed devtrack; update it with: %s\n", res.Manager)
+	case res.From != res.To:
+		p.printf("Updated devtrack from %s to %s\n", res.From, res.To)
+	case major:
+		p.printf("devtrack %s is the newest release\n", res.From)
+	default:
+		p.printf("devtrack %s is the newest %s release; devtrack update --major also takes a newer major\n",
+			res.From, semver.Major(res.From))
+	}
 	return p.err
 }
