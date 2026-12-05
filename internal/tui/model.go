@@ -33,6 +33,7 @@ type Model struct {
 	style  styles
 	day    time.Time
 	events []event.Event
+	sel    int    // the index of the selected entry
 	note   string // the last outcome or error, shown under the list
 	adding bool   // the quick-add prompt is open
 	panel  string // the title of the open text panel, if any
@@ -118,6 +119,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dayMsg:
 		if msg.day.Equal(m.day) {
 			m.events = byTime(msg.events, m.day.Location())
+			m.sel = max(0, min(m.sel, len(m.events)-1))
 			if msg.err != nil {
 				m.note = errNote(msg.err)
 			}
@@ -133,6 +135,10 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.moveDay(-1)
 	case "right", "l":
 		return m.moveDay(1)
+	case "up", "k":
+		m.sel = max(0, m.sel-1)
+	case "down", "j":
+		m.sel = max(0, min(m.sel+1, len(m.events)-1))
 	case "a":
 		m.adding, m.note = true, ""
 		return m, m.input.Focus()
@@ -210,7 +216,7 @@ func (m *Model) closePrompt() {
 
 // moveDay moves to the day n days away and loads it.
 func (m Model) moveDay(n int) (tea.Model, tea.Cmd) {
-	m.day, m.events, m.note = m.day.AddDate(0, 0, n), nil, ""
+	m.day, m.events, m.sel, m.note = m.day.AddDate(0, 0, n), nil, 0, ""
 	return m, m.load()
 }
 
@@ -246,8 +252,12 @@ func (m Model) View() string {
 		b.WriteString(m.style.dim.Render("No entries on this day.") + "\n")
 	}
 	loc := m.day.Location()
-	for _, e := range m.events {
-		fmt.Fprintf(&b, "%s  %s  %s\n", m.style.time.Render(fmt.Sprintf("%-11s", e.When(loc))),
+	for i, e := range m.events {
+		mark := "  "
+		if i == m.sel {
+			mark = "> "
+		}
+		fmt.Fprintf(&b, "%s%s  %s  %s\n", mark, m.style.time.Render(fmt.Sprintf("%-11s", e.When(loc))),
 			m.style.kind.Render(fmt.Sprintf("%-8s", e.Label())), e.Describe())
 	}
 	if m.note != "" {

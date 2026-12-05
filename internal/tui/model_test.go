@@ -100,6 +100,12 @@ func key(s string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyEnter}
 	case "esc":
 		return tea.KeyMsg{Type: tea.KeyEsc}
+	case "up":
+		return tea.KeyMsg{Type: tea.KeyUp}
+	case "down":
+		return tea.KeyMsg{Type: tea.KeyDown}
+	case "tab":
+		return tea.KeyMsg{Type: tea.KeyTab}
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }
@@ -117,8 +123,8 @@ func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
 
 	require.Contains(t, view, "Tue 2026-12-01")
 	assert.Regexp(t, `(?s)08:00 +work +Review backlog #app\n`+
-		`09:30 +commit +app main: Fix login\n`+
-		`10:00-11:00 +meeting +Planning\n`, view)
+		`  09:30 +commit +app main: Fix login\n`+
+		`  10:00-11:00 +meeting +Planning\n`, view)
 }
 
 func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
@@ -312,4 +318,20 @@ func TestScreens(t *testing.T) {
 	})
 	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
 	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
+}
+
+func TestUpAndDownSelectAnEntry(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog"},
+		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
+	}}}
+	m := newModel(t, f)
+	assert.Contains(t, m.View(), "> 08:00")
+
+	m = press(t, m, key("down"), key("down"))
+	assert.Contains(t, m.View(), "  08:00")
+	assert.Contains(t, m.View(), "> 09:30", "the selection stops at the last entry")
+
+	m = press(t, m, key("k"))
+	assert.Contains(t, m.View(), "> 08:00")
 }
