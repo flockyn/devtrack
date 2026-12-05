@@ -3,12 +3,14 @@ package cli
 import (
 	"bytes"
 	"context"
+	"slices"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/tui"
 )
@@ -51,7 +53,11 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, *time.Location, erro
 		Run: func(ctx context.Context, day time.Time) (string, error) {
 			return w.command(ctx, "daily", "--date", day.Format(time.DateOnly))
 		},
-		Status: func(ctx context.Context, _ time.Time) (string, error) { return w.command(ctx, "status") },
+		Status:   func(ctx context.Context, _ time.Time) (string, error) { return w.command(ctx, "status") },
+		Save:     w.save,
+		Edit:     w.edit,
+		Remove:   w.remove,
+		Projects: w.projects,
 	}, n.loc, nil
 }
 
@@ -70,6 +76,52 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 	}
 	e.Text = w.notes.redact.Redact(e.Text)
 	return w.notes.store.Append(ctx, e.Note(day.Truncate(time.Second)))
+}
+
+// save stores the form's entry e on day.
+func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
+	e.Text = w.notes.redact.Redact(e.Text)
+	return w.notes.store.Append(ctx, e.Note(day.Truncate(time.Second)))
+}
+
+// edit appends a note_updated event that gives target the fields of e.
+func (w *tuiWiring) edit(ctx context.Context, target event.Event, e collector.Entry) error {
+	e.Text = w.notes.redact.Redact(e.Text)
+	now := time.Now().In(w.notes.loc)
+	return w.notes.store.Append(ctx, event.Update(target, e.Note(target.Time), now))
+}
+
+// remove appends a note_removed event for target.
+func (w *tuiWiring) remove(ctx context.Context, target event.Event) error {
+	return w.notes.store.Append(ctx, event.Remove(target, time.Now().In(w.notes.loc)))
+}
+
+// recentDays is how many days, through the shown one, the form takes its
+// project suggestions from.
+const recentDays = 14
+
+// projects returns the aliases and the repos and projects of the recent
+// days through day, sorted and without repeats.
+func (w *tuiWiring) projects(ctx context.Context, day time.Time) ([]string, error) {
+	var names []string
+	for _, alias := range w.notes.aliases {
+		names = append(names, alias)
+	}
+	days, err := w.notes.store.Days(ctx, day.AddDate(0, 0, 1-recentDays), day)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range days {
+		evs, err := w.notes.store.Day(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range evs {
+			names = append(names, e.Repo, e.Project)
+		}
+	}
+	slices.Sort(names)
+	return slices.DeleteFunc(slices.Compact(names), func(s string) bool { return s == "" }), nil
 }
 
 // preview returns the day's report section as "report preview" merges it,

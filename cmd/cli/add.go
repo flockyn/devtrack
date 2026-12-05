@@ -210,12 +210,13 @@ func isTerminal(stream any) bool {
 }
 
 // notes is what the manual entry commands share: the store, its time zone,
-// the redactor for note text and the schedule.
+// the redactor for note text, the schedule and the repo aliases.
 type notes struct {
 	store    *store.Store
 	loc      *time.Location
 	redact   *collector.Redactor
 	schedule config.Schedule
+	aliases  map[string]string
 }
 
 // openNotes opens the store with the config's time zone and redaction, or
@@ -239,7 +240,7 @@ func openNotes(cmd *cobra.Command) (*notes, error) {
 	if err != nil {
 		return nil, err
 	}
-	n := &notes{loc: loc, schedule: cfg.Schedule}
+	n := &notes{loc: loc, schedule: cfg.Schedule, aliases: cfg.Collect.Aliases}
 	if n.redact, err = configRedactor(&cfg); err != nil {
 		return nil, err
 	}

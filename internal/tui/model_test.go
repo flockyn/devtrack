@@ -56,7 +56,7 @@ func (f *fake) deps() Deps {
 		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
 		},
-		Projects: func(context.Context) ([]string, error) { return []string{"app", "shop"}, nil },
+		Projects: func(context.Context, time.Time) ([]string, error) { return []string{"app", "shop"}, nil },
 		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
 			f.edited = append(f.edited, fmt.Sprintf("%s %s|%s|%s-%s|%s", target.ID, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
 			d := target.Time.Format(time.DateOnly)

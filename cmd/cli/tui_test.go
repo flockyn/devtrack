@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,8 +14,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/internal/tui"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -80,6 +84,84 @@ func TestTUIAddParsesRedactsAndStoresTheLine(t *testing.T) {
 	assert.Equal(t, "app", evs[0].Project)
 	assert.Equal(t, "10:00-11:00", evs[0].When(jakarta))
 	assert.Equal(t, "2026-12-01", evs[0].Time.In(jakarta).Format(time.DateOnly))
+}
+
+func TestTUISaveRedactsAndStoresTheFormsEntry(t *testing.T) {
+	useNotes(t, "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
+	deps := testDeps(t)
+	ctx := context.Background()
+
+	require.NoError(t, deps.Save(ctx, tuesday, collector.Entry{
+		Kind: "meeting", Text: "Call Customer-42", TimeFrom: "10:00", TimeTo: "11:00", Project: "app",
+	}))
+
+	evs, err := deps.Day(ctx, tuesday)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, "meeting", evs[0].Kind)
+	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
+	assert.Equal(t, "app", evs[0].Project)
+	assert.Equal(t, "10:00-11:00", evs[0].When(jakarta))
+}
+
+func TestTUIEditShowsOnceWithTheNewTextInListAndTheReport(t *testing.T) {
+	useReportFile(t, "## Tuesday - Dec_01\n", "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	s := store.New(paths, jakarta)
+	deps := testDeps(t)
+	ctx := context.Background()
+	require.NoError(t, deps.Save(ctx, tuesday, collector.Entry{Kind: "work", Text: "Review backlog"}))
+	evs, err := deps.Day(ctx, tuesday)
+	require.NoError(t, err)
+
+	require.NoError(t, deps.Edit(ctx, evs[0], collector.Entry{Kind: "work", Text: "Review Customer-7 backlog"}))
+
+	raw, err := s.Raw(ctx, tuesday)
+	require.NoError(t, err)
+	require.Len(t, raw, 2, "the note stays and an update follows it")
+	assert.Equal(t, event.NoteUpdated, raw[1].Type)
+	assert.Equal(t, evs[0].ID, raw[1].Target)
+	out, err := run(t, "dev", "list", "--date", "2026-12-01")
+	require.NoError(t, err)
+	assert.Contains(t, out, "work  Review [REDACTED] backlog\n")
+	assert.NotContains(t, out, "Review backlog")
+	preview, err := deps.Preview(ctx, tuesday)
+	require.NoError(t, err)
+	assert.Equal(t, 1, strings.Count(preview, "Review"), preview)
+	assert.Contains(t, preview, "Review [REDACTED] backlog")
+}
+
+func TestTUIRemoveAppendsNoteRemoved(t *testing.T) {
+	s := useNotes(t, "")
+	deps := testDeps(t)
+	ctx := context.Background()
+	require.NoError(t, deps.Save(ctx, tuesday, collector.Entry{Kind: "work", Text: "Lunch"}))
+	evs, err := deps.Day(ctx, tuesday)
+	require.NoError(t, err)
+
+	require.NoError(t, deps.Remove(ctx, evs[0]))
+
+	assert.Empty(t, day(t, s, "2026-12-01"))
+	raw, err := s.Raw(ctx, tuesday)
+	require.NoError(t, err)
+	require.Len(t, raw, 2)
+	assert.Equal(t, event.NoteRemoved, raw[1].Type)
+}
+
+func TestTUIProjectsAreTheAliasesAndTheReposOfRecentDays(t *testing.T) {
+	s := useNotes(t, "[collect]\naliases = { '/src/shop-api' = 'shop' }\n")
+	commit := func(repo string, days int) event.Event {
+		return event.Event{Type: event.Commit, Time: tuesday.AddDate(0, 0, days), Repo: repo, SHA: repo}.Sealed()
+	}
+	note := event.Event{Type: event.Note, Time: tuesday, Kind: "work", Text: "Docs", Project: "wiki"}.Sealed()
+	require.NoError(t, s.Append(context.Background(),
+		commit("app", 0), commit("app", -1), commit("infra", -13), commit("old", -15), commit("later", 1), note))
+
+	got, err := testDeps(t).Projects(context.Background(), tuesday)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"app", "infra", "shop", "wiki"}, got)
 }
 
 func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {

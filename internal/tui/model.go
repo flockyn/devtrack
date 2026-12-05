@@ -29,8 +29,9 @@ type Deps struct {
 	Save    func(ctx context.Context, day time.Time, e collector.Entry) error // adds the form's entry
 	// Edit gives the manual entry target the form's fields.
 	Edit func(ctx context.Context, target event.Event, e collector.Entry) error
-	// Projects returns the known repos and aliases the form suggests.
-	Projects func(ctx context.Context) ([]string, error)
+	// Projects returns the repos and aliases known around day, which the
+	// form suggests.
+	Projects func(ctx context.Context, day time.Time) ([]string, error)
 }
 
 // Model is the Today view.
@@ -255,9 +256,9 @@ type savedMsg struct {
 // openForm opens f and loads the projects it suggests.
 func (m Model) openForm(f *form) (tea.Model, tea.Cmd) {
 	m.form, m.note = f, ""
-	ctx, projects := m.ctx, m.deps.Projects
+	ctx, day, projects := m.ctx, m.day, m.deps.Projects
 	return m, func() tea.Msg {
-		names, _ := projects(ctx) // an error only leaves the form without suggestions
+		names, _ := projects(ctx, day) // an error only leaves the form without suggestions
 		return projectsMsg(names)
 	}
 }
