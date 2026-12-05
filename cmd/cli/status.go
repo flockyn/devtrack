@@ -79,12 +79,13 @@ func runStatus(cmd *cobra.Command, _ []string) error {
 // shownTime is how status shows the last push and the last daily run.
 const shownTime = "2006-01-02 15:04"
 
-// countSince returns how many events were recorded for a time after since.
+// countSince returns how many events were recorded for a time from the
+// second of since on, as event times may be whole seconds.
 func countSince(ctx context.Context, n *notes, since time.Time) (int, error) {
 	all, err := n.store.Find(ctx, "")
 	count := 0
 	for _, e := range all {
-		if e.Time.After(since) {
+		if !e.Time.Before(since.Truncate(time.Second)) {
 			count++
 		}
 	}
