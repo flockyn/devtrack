@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -20,6 +21,18 @@ func Validate(answer, old, plain []byte) []string {
 	for _, line := range handWritten(old, plain) {
 		if !kept[normalize(line)] {
 			problems = append(problems, fmt.Sprintf("hand-written line missing: %q", line))
+		}
+	}
+	have := urlSet(answer)
+	for _, u := range urls(plain) {
+		if !have[u] {
+			problems = append(problems, "link from the data missing: "+u)
+		}
+	}
+	known := urlSet(append(slices.Clone(plain), old...))
+	for _, u := range urls(answer) {
+		if !known[u] {
+			problems = append(problems, "unknown URL: "+u)
 		}
 	}
 	return problems
@@ -44,9 +57,20 @@ func handWritten(old, plain []byte) []string {
 // urlPattern matches a bare or Markdown-linked http(s) URL.
 var urlPattern = regexp.MustCompile(`https?://[^\s<>()\[\]]+`)
 
+// urls returns the distinct URLs in b in order.
+func urls(b []byte) []string {
+	var out []string
+	for _, u := range urlPattern.FindAllString(string(b), -1) {
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 func urlSet(b []byte) map[string]bool {
 	set := map[string]bool{}
-	for _, u := range urlPattern.FindAllString(string(b), -1) {
+	for _, u := range urls(b) {
 		set[u] = true
 	}
 	return set

@@ -46,3 +46,17 @@ func TestValidateReportsDroppedHandWrittenLines(t *testing.T) {
 	assert.Equal(t, []string{`hand-written line missing: "- Called the bank about   the sandbox"`},
 		Validate([]byte(dropped), []byte(oldFriday), []byte(plainFriday)))
 }
+
+func TestValidateReportsMissingDataLinks(t *testing.T) {
+	noLink := "## Friday - Dec_05\n\n- Review onboarding docs\n- payment-service#104 merged\n"
+
+	assert.Equal(t, []string{"link from the data missing: https://git.example.com/acme/payment-service/-/merge_requests/104"},
+		Validate([]byte(noLink), nil, []byte(plainFriday)))
+}
+
+func TestValidateReportsUnknownURLs(t *testing.T) {
+	invented := goodFriday + "- [deploy](https://ci.example.com/run/1)\n"
+
+	assert.Equal(t, []string{"unknown URL: https://ci.example.com/run/1"},
+		Validate([]byte(invented), []byte(oldFriday), []byte(plainFriday)))
+}
