@@ -3,6 +3,7 @@ package pipeline_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"testing"
 	"time"
@@ -275,4 +276,27 @@ func TestLookupHandsEachHostOnlyItsOwnBranches(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, []host.Change{{Number: 1}, {Number: 2}}, got.Changes)
+}
+
+// logged records the lines l logs.
+func logged(l *pipeline.Lookup) *[]string {
+	lines := &[]string{}
+	l.Logf = func(format string, args ...any) {
+		*lines = append(*lines, fmt.Sprintf(format, args...))
+	}
+	return lines
+}
+
+const waitingLine = "waiting for gitlab (VPN) until 19:00; connect the VPN or press Ctrl+C"
+
+func TestLookupSaysWhenItStartsWaitingForAVPNHost(t *testing.T) {
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return(nil, nil)
+	l, _ := vpnLookup(3, vpnHost(h))
+	lines := logged(&l)
+
+	_, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Contains(t, *lines, waitingLine)
 }
