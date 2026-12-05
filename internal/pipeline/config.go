@@ -34,18 +34,22 @@ import (
 )
 
 // NewLookup makes the lookup of the hosts in cfg, waiting for unreachable
-// ones until the schedule's wait deadline on the day of now.
+// ones until the schedule's wait deadline on the day of now; with none set,
+// it does not wait.
 func NewLookup(cfg *config.Config, now time.Time) (Lookup, error) {
 	zone, err := cfg.Location()
 	if err != nil {
 		return Lookup{}, err
 	}
-	at, err := time.Parse("15:04", cfg.Schedule.WaitDeadline)
-	if err != nil {
-		return Lookup{}, fmt.Errorf("wait_deadline: %w", err)
+	var l Lookup
+	if cfg.Schedule.WaitDeadline != "" {
+		at, err := time.Parse("15:04", cfg.Schedule.WaitDeadline)
+		if err != nil {
+			return Lookup{}, fmt.Errorf("wait_deadline: %w", err)
+		}
+		now = now.In(zone)
+		l.Deadline = time.Date(now.Year(), now.Month(), now.Day(), at.Hour(), at.Minute(), 0, 0, zone)
 	}
-	now = now.In(zone)
-	l := Lookup{Deadline: time.Date(now.Year(), now.Month(), now.Day(), at.Hour(), at.Minute(), 0, 0, zone)}
 	for _, s := range cfg.Hosts {
 		h, err := plugin.Build[host.Host](config.KindHost, s)
 		if err != nil {
