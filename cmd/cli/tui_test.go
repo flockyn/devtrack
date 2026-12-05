@@ -240,7 +240,10 @@ func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
 	cmd.SetIn(strings.NewReader("Call Customer-1\r"))
 	cmd.SetOut(&out)
 
-	require.NoError(t, runAddForm(cmd, tuesday, event.Event{Kind: "meeting"}))
+	n, err := openNotes(cmd)
+	require.NoError(t, err)
+
+	require.NoError(t, runAddForm(cmd, n, tuesday, event.Event{Kind: "meeting"}))
 
 	evs := day(t, s, "2026-12-01")
 	require.Len(t, evs, 1)

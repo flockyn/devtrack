@@ -112,12 +112,8 @@ func (f *form) entry(at time.Time) (collector.Entry, time.Time, error) {
 	if f.target != nil {
 		return e, at, nil
 	}
-	d, err := time.ParseInLocation(time.DateOnly, value(fieldDate), at.Location())
-	if err != nil {
-		return e, at, fmt.Errorf("invalid date %q: use YYYY-MM-DD", value(fieldDate))
-	}
-	day := time.Date(d.Year(), d.Month(), d.Day(), at.Hour(), at.Minute(), at.Second(), 0, at.Location())
-	return e, day, nil
+	day, err := collector.ParseDay(value(fieldDate), at)
+	return e, day, err
 }
 
 // view renders the fields, the focused one marked.

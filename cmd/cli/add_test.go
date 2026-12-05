@@ -281,7 +281,7 @@ func fakeAddForm(t *testing.T) *[]string {
 	oldTerm, oldOpen := stdinIsTerminal, openAddForm
 	t.Cleanup(func() { stdinIsTerminal, openAddForm = oldTerm, oldOpen })
 	stdinIsTerminal = func(any) bool { return true }
-	openAddForm = func(_ *cobra.Command, day time.Time, e event.Event) error {
+	openAddForm = func(_ *cobra.Command, _ *notes, day time.Time, e event.Event) error {
 		opened = append(opened, day.Format(time.DateOnly)+" "+e.Kind+"|"+e.When(jakarta)+"|"+e.Project)
 		return nil
 	}

@@ -3,7 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
-	"fmt"
+	"errors"
 	"slices"
 	"time"
 
@@ -41,22 +41,13 @@ func runTUI(cmd *cobra.Command, version string) error {
 
 // runAddForm runs the TUI form for one entry on day, filled from e, and
 // prints the entry it adds.
-func runAddForm(cmd *cobra.Command, day time.Time, e event.Event) error {
-	n, err := openNotes(cmd)
-	if err != nil {
-		return err
-	}
+func runAddForm(cmd *cobra.Command, n *notes, day time.Time, e event.Event) error {
 	w := &tuiWiring{cmd: cmd, notes: n}
 	deps := tui.Deps{Save: w.save, Projects: w.projects}
 	ctx := cmd.Context()
-	_, err = tea.NewProgram(tui.NewForm(ctx, deps, day, e), tea.WithContext(ctx),
+	_, err := tea.NewProgram(tui.NewForm(ctx, deps, day, e), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
-	for _, a := range w.added {
-		if _, perr := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(a.ID), a.When(n.loc), a.Label(), a.Describe()); perr != nil {
-			return perr
-		}
-	}
-	return err
+	return errors.Join(err, printAdded(cmd.OutOrStdout(), n.loc, w.added))
 }
 
 // tuiDeps wires the TUI to the store, the shared entry parser and the
@@ -96,8 +87,7 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 	if err != nil {
 		return err
 	}
-	e.Text = w.notes.redact.Redact(e.Text)
-	return w.notes.store.Append(ctx, e.Note(day.Truncate(time.Second)))
+	return w.save(ctx, day, e)
 }
 
 // save stores the form's entry e on day.
@@ -134,12 +124,8 @@ func (w *tuiWiring) projects(ctx context.Context, day time.Time) ([]string, erro
 	for _, alias := range w.notes.aliases {
 		names = append(names, alias)
 	}
-	days, err := w.notes.store.Days(ctx, day.AddDate(0, 0, 1-recentDays), day)
-	if err != nil {
-		return nil, err
-	}
-	for _, d := range days {
-		evs, err := w.notes.store.Day(ctx, d)
+	for i := range recentDays {
+		evs, err := w.notes.store.Day(ctx, day.AddDate(0, 0, -i))
 		if err != nil {
 			return nil, err
 		}
