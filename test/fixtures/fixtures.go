@@ -30,6 +30,10 @@
 // Ollama API responses live under ollama/: a non-streamed chat reply and an
 // error reply.
 //
+// The remote mode webhook payload lives under remote/, and [NewN8n] starts a
+// fake n8n that checks signatures, records webhook calls and serves queued
+// VPN decisions.
+//
 // [NewTelegram] starts a fake Telegram Bot API that records sent messages
 // and serves button presses and user messages to getUpdates.
 //
@@ -60,7 +64,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx
+//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -240,6 +244,15 @@ func OpenAI(t *testing.T, path string) []byte {
 func Ollama(t *testing.T, path string) []byte {
 	t.Helper()
 	b, err := files.ReadFile("ollama/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// Remote returns the remote mode fixture at path, relative to remote/, such
+// as "payload.json".
+func Remote(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("remote/" + path)
 	require.NoError(t, err)
 	return b
 }
