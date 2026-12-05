@@ -22,10 +22,11 @@ const (
 
 // Target is a configured code host.
 type Target struct {
-	Name string // shown in notes
-	URL  string // checked for reachability when VPN is set
-	VPN  bool   // reachable only through a VPN
-	Host host.Host
+	Name       string // shown in notes
+	URL        string // checked for reachability when VPN is set
+	VPN        bool   // reachable only through a VPN
+	Unverified bool   // its certificate is not checked
+	Host       host.Host
 }
 
 // Lookup looks up the day's merge and pull requests on the code hosts.
