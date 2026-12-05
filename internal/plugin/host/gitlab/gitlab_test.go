@@ -191,3 +191,17 @@ func TestChangesAsksForRequestsUpdatedSinceTheDay(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "2026-12-03T00:00:00Z", (<-queries).Get("updated_after"))
 }
+
+func TestChangesAsksForRequestsUpdatedSinceTheStartOfTheDay(t *testing.T) {
+	queries := make(chan url.Values, 1)
+	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
+		queries <- r.URL.Query()
+		_, _ = w.Write([]byte("[]"))
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/team/app.git", Name: "main"}}
+	late := time.Date(2026, time.December, 3, 23, 30, 0, 0, time.FixedZone("CET", 60*60))
+
+	_, err := h.Changes(context.Background(), late, branches)
+	require.NoError(t, err)
+	assert.Equal(t, "2026-12-03T00:00:00+01:00", (<-queries).Get("updated_after"))
+}
