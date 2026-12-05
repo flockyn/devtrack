@@ -39,7 +39,8 @@ func newDaily(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, pushed *[]tim
 			*pushed = append(*pushed, through)
 			return nil
 		},
-		Log: log,
+		Reporter: newReporter(t),
+		Log:      log,
 	}
 	return d, log, pushed
 }
@@ -57,7 +58,27 @@ func TestDailyCollectsLooksUpAndPushesTheDay(t *testing.T) {
 		`collect: done in \S+\n`+
 		`lookup: note: lookup skipped on request\n`+
 		`lookup: done in \S+\n`+
-		`push: done in \S+\n$`, log.String())
+		`push: done in \S+\n`+
+		`summarize: done in \S+\n$`, log.String())
+}
+
+func TestDailySummarizesTheDay(t *testing.T) {
+	d, _, _ := newDaily(t)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, "logs/2026/2026_W10_Mar_02-Mar_06.md", d.Summary.Path)
+	assert.Equal(t, "## Monday - Mar_02\n\n- standup\n", string(d.Summary.Section))
+}
+
+func TestDailyWithoutEventsMakesNoSummary(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Day = d.Day.AddDate(0, 0, 1)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, pipeline.Summary{}, d.Summary)
+	assert.Contains(t, log.String(), "summarize: no events; no report\n")
 }
 
 func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {

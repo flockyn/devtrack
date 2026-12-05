@@ -27,8 +27,11 @@ type Daily struct {
 	Push   func(ctx context.Context, through time.Time) error // syncs the log repo
 	Log    io.Writer
 
-	Events []event.Event // the day's events, set by collect
-	Found  Result        // the changes and notes, set by lookup
+	Reporter Reporter
+
+	Events  []event.Event // the day's events, set by collect
+	Found   Result        // the changes and notes, set by lookup
+	Summary Summary       // the day's report, set by summarize
 }
 
 // stage is one named step of a daily run. The run goes on past a failed
@@ -43,6 +46,7 @@ var stages = []stage{
 	{"collect", (*Daily).collect, false},
 	{"lookup", (*Daily).lookup, true},
 	{"push", (*Daily).push, false},
+	{"summarize", (*Daily).summarize, true},
 }
 
 // Run runs the stages in order, logging each with its duration, and stops
@@ -51,6 +55,10 @@ var stages = []stage{
 func (d *Daily) Run(ctx context.Context) error {
 	var partial error
 	for _, s := range stages {
+		if s.name == "summarize" && d.Mode == config.ModeRemote {
+			d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
+			break
+		}
 		start := time.Now()
 		err := s.run(d, ctx)
 		took := time.Since(start).Round(time.Millisecond)
@@ -63,9 +71,6 @@ func (d *Daily) Run(ctx context.Context) error {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
 		partial = fmt.Errorf("%w: %s: %w", ErrPartial, s.name, err)
-	}
-	if d.Mode == config.ModeRemote {
-		d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
 	}
 	return partial
 }
@@ -182,4 +187,21 @@ func ReadLastRun(state string) (LastRun, error) {
 		return LastRun{}, fmt.Errorf("read the last daily run: %w", err)
 	}
 	return last, nil
+}
+
+// summarize merges the day into its report file.
+func (d *Daily) summarize(ctx context.Context) error {
+	if len(d.Events) == 0 {
+		d.logf("summarize", "no events; no report")
+		return nil
+	}
+	sum, err := d.Reporter.Merge(ctx, BuildDay(d.Day, d.Events, d.Found.Changes))
+	if err != nil {
+		return err
+	}
+	if sum.Fallback && len(sum.Problems) > 0 {
+		d.logf("summarize", "using the plain list: %v", sum.Problems)
+	}
+	d.Summary = sum
+	return nil
 }
