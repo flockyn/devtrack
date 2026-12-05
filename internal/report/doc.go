@@ -51,7 +51,10 @@
 // every hand-written line (a line of the current section that is not in the
 // plain list and holds none of its URLs, compared without list marker and
 // extra spaces), keep every URL of the plain list and add no URL that is in
-// neither section.
+// neither section. A hand-written line stays under its parent, the nearest
+// less indented line above it, when the answer has that parent, and is not
+// indented without one. A hand-written line whose parent is gone becomes a
+// top-level bullet at the top of the section before the prompt sees it.
 //
 // A day is merged again on each run. [Merged.Generated] holds the lines a
 // merge wrote itself: its section without the hand-written lines it kept.
@@ -60,8 +63,9 @@
 // fallback see it, so a branch that got a request is not listed twice. A
 // line the user added or edited in between is not among them and is kept. A rejected answer is asked for once more with the problems
 // appended; a second rejection, an LLM error or no LLM at all gives
-// [Fallback]: the hand-written lines, then the plain list. The fallback
-// passes validation and is stable when run again.
+// [Fallback]: the plain list with each hand-written line under its parent,
+// after the sibling it followed or else last, and the other hand-written lines
+// first. The fallback passes validation and is stable when run again.
 //
 // # Settings
 //

@@ -20,12 +20,7 @@ func Validate(answer, old, plain []byte) []string {
 	if len(want) > 0 && (len(got) == 0 || got[0].start != 0 || got[0].text != want[0].text || got[0].level != want[0].level) {
 		problems = append(problems, fmt.Sprintf("the answer must start with the heading %q", firstLine(plain)))
 	}
-	kept := lineSet(answer)
-	for _, line := range handWritten(old, plain) {
-		if !kept[normalize(line)] {
-			problems = append(problems, fmt.Sprintf("hand-written line missing: %q", line))
-		}
-	}
+	problems = append(problems, placement(answer, settle(old, plain, nil), plain)...)
 	have := urlSet(answer)
 	for _, u := range urls(plain) {
 		if !have[u] {
@@ -41,31 +36,47 @@ func Validate(answer, old, plain []byte) []string {
 	return problems
 }
 
+// placement returns the problems of the old section's hand-written lines in
+// answer: each must be kept, under its parent when answer has that parent, and
+// not indented without one.
+func placement(answer, old, plain []byte) []string {
+	var problems []string
+	got, all := lines(answer)[1:], lines(old)[1:]
+	gotPar, par := parents(got), parents(all)
+	data, urls := lineSet(plain), urlSet(plain)
+	for i, line := range all {
+		if !isHandWritten(line, data, urls) {
+			continue
+		}
+		n := normalize(line)
+		k := slices.IndexFunc(got, func(g string) bool { return normalize(g) == n })
+		switch p := par[i]; {
+		case k < 0:
+			problems = append(problems, fmt.Sprintf("hand-written line missing: %q", line))
+		case p >= 0 && find(got, all[p]) >= 0 && (gotPar[k] < 0 || !same(got[gotPar[k]], all[p])):
+			problems = append(problems, fmt.Sprintf("hand-written line not under %q: %q", all[p], line))
+		case gotPar[k] < 0 && indent(got[k]) > 0:
+			problems = append(problems, fmt.Sprintf("hand-written line indented without a parent bullet: %q", line))
+		}
+	}
+	return problems
+}
+
+// isHandWritten reports whether line is not blank, not one of the plain
+// section's lines and holds none of its URLs.
+func isHandWritten(line string, data, urls map[string]bool) bool {
+	n := normalize(line)
+	return n != "" && !data[n] && !hasAny(line, urls)
+}
+
 // handWritten returns the lines of the old section below its heading that
 // did not come from the data: not blank, not a line of the plain section and
 // not holding one of its URLs.
 func handWritten(old, plain []byte) []string {
-	var out []string
-	for _, line := range withoutData(old, plain) {
-		if normalize(line) != "" {
-			out = append(out, line)
-		}
-	}
-	return out
-}
-
-// withoutData returns the lines of the old section below its heading, blank
-// ones included, that are not a line of the plain section and hold none of
-// its URLs.
-func withoutData(old, plain []byte) []string {
-	if old == nil {
-		return nil
-	}
 	data, urls := lineSet(plain), urlSet(plain)
 	var out []string
 	for _, line := range lines(old)[1:] {
-		n := normalize(line)
-		if n == "" || !data[n] && !hasAny(line, urls) {
+		if isHandWritten(line, data, urls) {
 			out = append(out, line)
 		}
 	}
@@ -120,10 +131,14 @@ func lineSet(b []byte) map[string]bool {
 // line to another level does not change it.
 func normalize(line string) string {
 	fields := strings.Fields(line)
-	if len(fields) > 0 && (fields[0] == "-" || fields[0] == "*" || fields[0] == "+") {
+	if len(fields) > 0 && isMarker(fields[0]) {
 		fields = fields[1:]
 	}
 	return strings.Join(fields, " ")
+}
+
+func isMarker(field string) bool {
+	return field == "-" || field == "*" || field == "+"
 }
 
 func firstLine(b []byte) string {
@@ -132,16 +147,92 @@ func firstLine(b []byte) string {
 }
 
 // Fallback builds the section without the LLM: the old section's
-// hand-written lines, then the plain section's body.
+// hand-written lines, each under its parent bullet when the plain section has
+// it, the others first.
 func Fallback(old, plain []byte) []byte {
+	old = settle(old, plain, nil)
 	if len(handWritten(old, plain)) == 0 {
 		return plain
 	}
-	all := lines(plain)
-	out := append([]string{all[0], ""}, withoutData(old, plain)...)
-	out = append(out, "")
-	out = append(out, all[1:]...)
+	top, body := nest(old, plain)
+	out := slices.Concat([]string{firstLine(plain), ""}, top, []string{""}, body)
 	return []byte(strings.Join(squeeze(out), "\n") + "\n")
+}
+
+// nest returns the plain section's body with the old section's hand-written
+// lines under their parents, after the sibling they followed or else last,
+// and the hand-written lines whose parent it does not have.
+func nest(old, plain []byte) (top, body []string) {
+	body = lines(plain)[1:]
+	all := lines(old)[1:]
+	par := parents(all)
+	data, urls := lineSet(plain), urlSet(plain)
+	for i, line := range all {
+		if normalize(line) != "" && !isHandWritten(line, data, urls) {
+			continue
+		}
+		q := -1
+		if par[i] >= 0 {
+			q = find(body, all[par[i]])
+		}
+		if q < 0 {
+			top = append(top, line)
+			continue
+		}
+		end := subtreeEnd(body, q)
+		at := end
+		for j := i - 1; j > par[i]; j-- {
+			if s := find(body[q+1:end], all[j]); par[j] == par[i] && s >= 0 {
+				at = subtreeEnd(body, q+1+s)
+				break
+			}
+		}
+		body = slices.Insert(body, at, line)
+	}
+	return top, body
+}
+
+// parents returns the index of each line's parent: the nearest non-blank
+// line above it with less indentation, or -1.
+func parents(all []string) []int {
+	par := make([]int, len(all))
+	for i, line := range all {
+		par[i] = -1
+		for j := i - 1; j >= 0 && normalize(line) != ""; j-- {
+			if normalize(all[j]) != "" && indent(all[j]) < indent(line) {
+				par[i] = j
+				break
+			}
+		}
+	}
+	return par
+}
+
+func indent(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " \t"))
+}
+
+// find returns the index of the first of all that is the same line as line,
+// or -1.
+func find(all []string, line string) int {
+	return slices.IndexFunc(all, func(a string) bool { return same(a, line) })
+}
+
+// same reports whether a and b are the same line: the same text or a link to
+// the same URL.
+func same(a, b string) bool {
+	n := normalize(b)
+	return n != "" && (normalize(a) == n || hasAny(a, urlSet([]byte(b))))
+}
+
+// subtreeEnd returns the index after the i-th line and the lines below it
+// that are indented more.
+func subtreeEnd(all []string, i int) int {
+	j := i + 1
+	for j < len(all) && normalize(all[j]) != "" && indent(all[j]) > indent(all[i]) {
+		j++
+	}
+	return j
 }
 
 // squeeze turns each run of blank lines into one and drops trailing ones.
@@ -188,7 +279,7 @@ func (m Merger) Merge(ctx context.Context, cur Current, day Day) (Merged, error)
 	if err != nil {
 		return Merged{}, err
 	}
-	old := withoutStale(findSection(cur.Doc, plain), plain, cur.Generated)
+	old := settle(findSection(cur.Doc, plain), plain, cur.Generated)
 	merged := m.merge(ctx, old, plain)
 	merged.Generated = generatedLines(merged.Section, old, plain)
 	return merged, nil
@@ -235,26 +326,44 @@ func generatedLines(section, old, plain []byte) []byte {
 	return []byte(strings.Join(gen, "\n") + "\n")
 }
 
-// withoutStale returns old without the lines that an earlier merge generated
-// and the data no longer has, so they are not taken for hand-written lines.
-func withoutStale(old, plain, generated []byte) []byte {
-	gen, stale := lineSet(generated), map[string]bool{}
-	for _, line := range handWritten(old, plain) {
-		if n := normalize(line); gen[n] {
-			stale[n] = true
+// settle returns old without the lines that an earlier merge generated and
+// the data no longer has, and with each indented hand-written line whose parent
+// is gone moved to the top as a top-level bullet, with the lines below it.
+func settle(old, plain, generated []byte) []byte {
+	all := lines(old)
+	body := all[1:]
+	par := parents(body)
+	gen, data, urls := lineSet(generated), lineSet(plain), urlSet(plain)
+	hand := func(i int) bool { return isHandWritten(body[i], data, urls) }
+	stale := func(i int) bool { return hand(i) && gen[normalize(body[i])] }
+	cut := make([]int, len(body))
+	var moved, rest []string
+	for i, line := range body {
+		switch p := par[i]; {
+		case stale(i):
+			continue
+		case !hand(i):
+		case p >= 0 && cut[p] > 0:
+			cut[i] = cut[p]
+		case indent(line) > 0 && (p < 0 || stale(p)):
+			cut[i] = indent(line)
+			if !isMarker(strings.Fields(line)[0]) {
+				line = line[:cut[i]] + "- " + line[cut[i]:]
+			}
+		}
+		if cut[i] > 0 {
+			moved = append(moved, line[cut[i]:])
+		} else {
+			rest = append(rest, line)
 		}
 	}
-	if len(stale) == 0 {
+	if len(rest) == len(body) {
 		return old
 	}
-	all := lines(old)
-	out := all[:1]
-	for _, line := range all[1:] {
-		if !stale[normalize(line)] {
-			out = append(out, line)
-		}
+	if moved != nil {
+		moved = append([]string{""}, moved...)
 	}
-	return []byte(strings.Join(out, "\n") + "\n")
+	return []byte(strings.Join(slices.Concat(all[:1], moved, rest), "\n") + "\n")
 }
 
 // userPrompt asks for the merge of the old section, if any, with plain.

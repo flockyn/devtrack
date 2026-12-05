@@ -217,3 +217,90 @@ func TestMergeAgainAsksTheLLMWithoutTheLinesOfAnEarlierMerge(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{`hand-written line missing: "- Called the bank about the sandbox"`}, got.Problems)
 }
+
+// requestDay is a day of review work and app's request #7 with the checks state.
+func requestDay(work, checks string) Day {
+	return Day{Date: date(2025, 12, 5), Work: []Entry{{Text: work}}, Tasks: []Task{{Repo: "app", Lines: []string{"Add login form"},
+		Changes: []Change{{Number: 7, URL: "https://github.com/acme/app/pull/7", State: "open, checks " + checks}}}}}
+}
+
+// mergedWith returns the day merged once and the report file after line was
+// added by hand after the line holding after.
+func mergedWith(t *testing.T, day Day, after, line string) Current {
+	t.Helper()
+	first, err := newMerger(t, nil).Merge(t.Context(), Current{}, day)
+	require.NoError(t, err)
+	at := strings.Index(string(first.Section), after)
+	require.GreaterOrEqual(t, at, 0)
+	end := at + strings.Index(string(first.Section[at:]), "\n") + 1
+	edited := string(first.Section[:end]) + line + "\n" + string(first.Section[end:])
+	return Current{Doc: []byte("# Week\n\n" + edited), Generated: first.Generated}
+}
+
+func TestMergeAgainKeepsAHandWrittenLineUnderItsParentGolden(t *testing.T) {
+	cur := mergedWith(t, requestDay("Review onboarding docs", "failed"), "checks failed", "    - Pairing with QA on the login flow")
+
+	got, err := newMerger(t, nil).Merge(t.Context(), cur, requestDay("Review onboarding docs", "passed"))
+
+	require.NoError(t, err)
+	fixtures.AssertReport(t, "weekly-days/merged_again_under_parent_friday.golden.md", got.Section)
+	plain, err := newMerger(t, nil).Format.RenderDay(requestDay("Review onboarding docs", "passed"))
+	require.NoError(t, err)
+	assert.Equal(t, string(got.Section), string(Fallback(got.Section, plain)), "a second fallback changes nothing")
+}
+
+func TestMergeAgainMakesAHandWrittenLineWhoseParentIsGoneTopLevelGolden(t *testing.T) {
+	cur := mergedWith(t, requestDay("Review onboarding docs", "passed"), "Review onboarding docs", "    - Notes are in the wiki")
+
+	got, err := newMerger(t, nil).Merge(t.Context(), cur, requestDay("Review the onboarding docs", "passed"))
+
+	require.NoError(t, err)
+	fixtures.AssertReport(t, "weekly-days/merged_again_parent_gone_friday.golden.md", got.Section)
+}
+
+func TestValidateReportsAHandWrittenLineMovedFromItsParent(t *testing.T) {
+	plain := "## Friday - Dec_05\n\n- app\n    - [app#7](https://github.com/acme/app/pull/7) open, checks passed\n- web\n    - Fix the header\n"
+	old := "## Friday - Dec_05\n\n- app\n    - [app#7](https://github.com/acme/app/pull/7) open, checks failed\n" +
+		"    - Pairing with QA on the login flow\n"
+	moved := "## Friday - Dec_05\n\n    - Pairing with QA on the login flow\n\n" + strings.TrimPrefix(plain, "## Friday - Dec_05\n\n")
+	elsewhere := plain + "    - Pairing with QA on the login flow\n"
+	titled := strings.Replace(plain, "- app\n", "- Login redirect fix\n    - Pairing with QA on the login flow\n", 1)
+
+	assert.Equal(t, []string{`hand-written line not under "- app": "    - Pairing with QA on the login flow"`},
+		Validate([]byte(moved), []byte(old), []byte(plain)))
+	assert.Equal(t, []string{`hand-written line not under "- app": "    - Pairing with QA on the login flow"`},
+		Validate([]byte(elsewhere), []byte(old), []byte(plain)))
+	assert.Empty(t, Validate([]byte(titled), []byte(old), []byte(plain)), "a parent the answer renamed")
+	assert.Equal(t, []string{`hand-written line indented without a parent bullet: "    - Pairing with QA on the login flow"`},
+		Validate([]byte(strings.Replace(moved, "- app\n", "- Login redirect fix\n", 1)), []byte(old), []byte(plain)))
+}
+
+func TestFallbackMakesAnIndentedLineWithoutAParentTopLevel(t *testing.T) {
+	plain := "## Saturday - Dec_06\n\n- app\n    - [app#7](https://github.com/acme/app/pull/7) open, checks passed\n"
+	old := "## Saturday - Dec_06\n\n    - Pairing with QA on the login flow\n        - with the release checklist\n\n" +
+		strings.TrimPrefix(plain, "## Saturday - Dec_06\n\n")
+
+	got := Fallback([]byte(old), []byte(plain))
+
+	assert.Equal(t, "## Saturday - Dec_06\n\n- Pairing with QA on the login flow\n    - with the release checklist\n\n"+
+		strings.TrimPrefix(plain, "## Saturday - Dec_06\n\n"), string(got))
+	assert.Empty(t, Validate(got, []byte(old), []byte(plain)))
+	assert.Equal(t, string(got), string(Fallback(got, []byte(plain))), "a second fallback changes nothing")
+}
+
+func TestMergeAgainAsksTheLLMWithALineWhoseParentIsGoneAtTheTop(t *testing.T) {
+	cur := mergedWith(t, requestDay("Review onboarding docs", "passed"), "checks passed", "        - Waiting on the design review")
+	cur.Doc = []byte(strings.Replace(string(cur.Doc), "open, checks passed", "open", 1))
+	cur.Generated = []byte(strings.Replace(string(cur.Generated), "open, checks passed", "open", 1))
+	current := "## Friday - Dec_05\n\n- Waiting on the design review\n\n- Review onboarding docs\n- app\n" +
+		"    - Add login form\n"
+	model := mocks.NewMockLLM(t)
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.MatchedBy(func(p string) bool {
+		return strings.Contains(p, "Current section:\n\n"+current+"\nData:")
+	})).Return("", errors.New("overloaded")).Once()
+
+	_, err := newMerger(t, model).Merge(t.Context(), cur, Day{Date: date(2025, 12, 5), Work: []Entry{{Text: "Review onboarding docs"}},
+		Tasks: []Task{{Repo: "app", Lines: []string{"Add login form"}}}})
+
+	require.NoError(t, err)
+}
