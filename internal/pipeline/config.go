@@ -7,11 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
-	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin"
@@ -117,12 +115,13 @@ func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
 		return err
 	}
 	repo.Settings = settings
+	push := repo.Write
+	if d.Mode == config.ModeRemote {
+		push = repo.Sync
+	}
 	d.Push = func(ctx context.Context, through time.Time) error {
 		repo.Changes = d.changeRecords()
-		if d.Mode == config.ModeRemote {
-			return repo.Sync(ctx, through)
-		}
-		return repo.Write(ctx, through)
+		return push(ctx, through)
 	}
 	if d.Mode == config.ModeRemote {
 		return nil
@@ -134,15 +133,16 @@ func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
 // changeRecords returns the changes found as the log repo records of the
 // run's day, each with the name of the repo its branch was pushed from.
 func (d *Daily) changeRecords() *logrepo.Changes {
+	repos := map[string]string{}
+	for _, e := range d.Events {
+		if _, ok := repos[e.Remote]; !ok {
+			repos[e.Remote] = e.Repo
+		}
+	}
 	c := &logrepo.Changes{Day: d.Day, Looked: d.Found.Looked}
 	for _, ch := range d.Found.Changes {
-		i := slices.IndexFunc(d.Events, func(e event.Event) bool { return e.Remote == ch.Branch.Remote })
-		var repo string
-		if i >= 0 {
-			repo = d.Events[i].Repo
-		}
 		c.Records = append(c.Records, logrepo.Change{
-			Repo: repo, Remote: ch.Branch.Remote, Branch: ch.Branch.Name, Number: ch.Number,
+			Repo: repos[ch.Branch.Remote], Remote: ch.Branch.Remote, Branch: ch.Branch.Name, Number: ch.Number,
 			Title: ch.Title, State: ch.State, URL: ch.URL, Pipeline: ch.Pipeline,
 		})
 	}
