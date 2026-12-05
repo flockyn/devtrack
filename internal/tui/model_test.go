@@ -10,11 +10,13 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/exp/teatest"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 var jakarta = time.FixedZone("WIB", 7*60*60)
@@ -268,4 +270,46 @@ func (e environ) Getenv(key string) string {
 func TestViewIsColoredUnlessNOCOLORIsSet(t *testing.T) {
 	assert.Contains(t, colorModel(t).View(), "\x1b[")
 	assert.NotContains(t, colorModel(t, "NO_COLOR=1").View(), "\x1b[")
+}
+
+// assertScreen runs the view on a day with entries in a test program, waits
+// for the day, sends keys and waits for want on the screen, then compares the
+// final view with the golden name.
+func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
+	t.Helper()
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog", Project: "app"},
+		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
+		{Type: event.Note, Time: at(10, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
+		{Type: event.Note, Time: at(11, 0), Kind: "blocker", Text: "Waiting for VPN access"},
+	}}}
+	m := New(context.Background(), f.deps(), tuesday, lipgloss.NewRenderer(io.Discard))
+	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
+	shows := func(s string) func([]byte) bool {
+		return func(b []byte) bool { return strings.Contains(string(b), s) }
+	}
+	teatest.WaitFor(t, tm.Output(), shows("Waiting for VPN access"))
+	if len(keys) > 0 {
+		for _, k := range keys {
+			tm.Send(k)
+		}
+		teatest.WaitFor(t, tm.Output(), shows(want))
+	}
+	require.NoError(t, tm.Quit())
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(Model)
+	require.True(t, ok)
+	fixtures.AssertTUI(t, name, []byte(final.View()))
+}
+
+func TestScreens(t *testing.T) {
+	t.Run("today", func(t *testing.T) { assertScreen(t, "today.golden.txt", "") })
+	t.Run("quick add", func(t *testing.T) {
+		keys := []tea.KeyMsg{key("a")}
+		for _, r := range "! Waiting for review 14:00-15:00 #app" {
+			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		assertScreen(t, "quick_add.golden.txt", "15:00 #app", keys...)
+	})
+	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
+	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
 }
