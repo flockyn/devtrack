@@ -55,8 +55,28 @@ var stages = []stage{
 
 // Run runs the stages in order, logging each with its duration, and stops
 // after the push in remote mode. It returns an error wrapping ErrPartial when
-// only optional stages failed.
+// only optional stages failed, and sends any error to the alerting outputs.
 func (d *Daily) Run(ctx context.Context) error {
+	err := d.run(ctx)
+	if err != nil {
+		d.alert(ctx, fmt.Sprintf("devtrack daily %s: %v", d.Day.Format("2006-01-02"), err))
+	}
+	return err
+}
+
+// alert sends text to every output that alerts, logging the ones that fail.
+func (d *Daily) alert(ctx context.Context, text string) {
+	for _, o := range d.Outputs {
+		if a, ok := o.(output.Alerter); ok {
+			if err := a.Alert(ctx, text); err != nil {
+				d.logf("alert", "failed: %v", err)
+			}
+		}
+	}
+}
+
+// run runs the stages; see Run.
+func (d *Daily) run(ctx context.Context) error {
 	var partial error
 	for _, s := range stages {
 		if s.skip != nil && s.skip(d) {

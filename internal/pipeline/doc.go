@@ -24,7 +24,8 @@
 // A failed collect, push or output stops the run. A failed lookup adds a
 // note and a failed summary leaves the report out, and the run goes on, so
 // the events still reach the log repo; the error it returns then wraps
-// [ErrPartial]. [Lock] keeps a second run
+// [ErrPartial]. A failed or partly failed run sends its error to every
+// output that is an output.Alerter. [Lock] keeps a second run
 // from starting while one holds the lock file in the state dir. [RecordRun]
 // keeps when the last run started and whether it ended ok, partial or failed
 // in the state dir, and [ReadLastRun] reads it back.

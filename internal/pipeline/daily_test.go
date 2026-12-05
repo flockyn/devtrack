@@ -275,3 +275,36 @@ func TestDailyInRemoteModeRunsNoOutputs(t *testing.T) {
 
 	require.NoError(t, d.Run(t.Context()))
 }
+
+// alertingOutput is an output that can also alert.
+type alertingOutput struct {
+	*outputs.MockOutput
+	*outputs.MockAlerter
+}
+
+func newAlertingOutput(t *testing.T) alertingOutput {
+	return alertingOutput{outputs.NewMockOutput(t), outputs.NewMockAlerter(t)}
+}
+
+func TestDailyAlertsTheOutputsOfAPartialRun(t *testing.T) {
+	d, _, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+	o := newAlertingOutput(t)
+	o.MockOutput.EXPECT().Publish(mock.Anything, mock.Anything).Return(nil).Once()
+	o.MockAlerter.EXPECT().Alert(mock.Anything, "devtrack daily 2026-03-02: partly failed: lookup: 401 Unauthorized").Return(nil).Once()
+	d.Outputs = []output.Output{o}
+
+	require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+}
+
+func TestDailyAlertsTheOutputsOfAFailedRunAndLogsAFailedAlert(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
+	o := newAlertingOutput(t)
+	o.MockAlerter.EXPECT().Alert(mock.Anything, "devtrack daily 2026-03-02: push: remote rejected").Return(errors.New("offline")).Once()
+	d.Outputs = []output.Output{o}
+
+	require.EqualError(t, d.Run(t.Context()), "push: remote rejected")
+	assert.Contains(t, log.String(), "alert: failed: offline\n")
+}
