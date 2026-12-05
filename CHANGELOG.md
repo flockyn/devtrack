@@ -1,6 +1,15 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.3.0-rc.1...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.3.0...0.x)
+
+## [v0.3.0](https://github.com/flockyn/devtrack/compare/v0.2.0...v0.3.0) - 2026-12-05
+
+* [0.x] Add the LLM interface and the Anthropic plugin by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/91
+* [0.x] Add the OpenAI-compatible and Ollama LLM plugins by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/93
+* [0.x] Merge the day into the report with validation and a fallback by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/94
+* [0.x] Write the report to the log repo and publish .devtrack/ by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/96
+* [0.x] Add the Telegram output with the VPN question by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/99
+* [0.x] Add devtrack bot with long polling and commands by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/101
 
 ## [v0.3.0-rc.1](https://github.com/flockyn/devtrack/compare/v0.2.0...v0.3.0-rc.1) - 2026-12-05
 
