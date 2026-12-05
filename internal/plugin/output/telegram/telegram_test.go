@@ -215,3 +215,14 @@ func TestKeepWaitingTakesTheAnswerFromARunningBot(t *testing.T) {
 	assert.False(t, keep)
 	assert.Eventually(t, func() bool { return len(f.Answered()) == 1 && f.Answered()[0] == "cb2" }, 5*time.Second, 5*time.Millisecond)
 }
+
+func TestArchiveSendsASummary(t *testing.T) {
+	f, tg := newFake(t)
+
+	err := tg.Archive(t.Context(), output.Archive{Year: 2025, Path: "archive/2025.zip", Content: []byte("zip"), Files: 3})
+
+	require.NoError(t, err)
+	assert.Equal(t, []fixtures.TelegramMessage{
+		{ID: 1, ChatID: 42, Text: "Archived 2025: 3 files in archive/2025.zip in the log repo."},
+	}, f.Sent())
+}

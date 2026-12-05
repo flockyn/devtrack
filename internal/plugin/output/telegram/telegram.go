@@ -101,3 +101,8 @@ func (t *Telegram) KeepWaiting(ctx context.Context, name string) (bool, error) {
 func (t *Telegram) Alert(ctx context.Context, text string) error {
 	return t.api.Send(ctx, t.chatID, text)
 }
+
+// Archive sends a summary of a year's archive.
+func (t *Telegram) Archive(ctx context.Context, a output.Archive) error {
+	return t.api.Send(ctx, t.chatID, fmt.Sprintf("Archived %d: %d files in %s in the log repo.", a.Year, a.Files, a.Path))
+}

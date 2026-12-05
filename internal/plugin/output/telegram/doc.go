@@ -6,7 +6,8 @@
 // (https://api.telegram.org when empty). Publish sends the day's section as
 // plain text, split into several messages when it is longer than Telegram
 // allows, and nothing when the run made no report. Alert sends the error of a
-// failed or partly failed run.
+// failed or partly failed run. Archive sends a one-line summary of a year's
+// archive: the year, how many files and the zip's path in the log repo.
 //
 // The output is also an output.Asker. KeepWaiting sends the question about an
 // unreachable VPN host with Keep waiting and Skip buttons, then waits for a
