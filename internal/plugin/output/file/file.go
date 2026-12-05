@@ -23,8 +23,11 @@ func New(s config.Section) (*Output, error) {
 }
 
 // Publish writes the report into the folder through a temporary file, so the
-// folder never holds a half-written copy.
+// folder never holds a half-written copy. Without a report it does nothing.
 func (o *Output) Publish(_ context.Context, r output.Report) error {
+	if r.Path == "" {
+		return nil
+	}
 	if err := os.MkdirAll(o.dir, 0o755); err != nil {
 		return fmt.Errorf("file output: %w", err)
 	}

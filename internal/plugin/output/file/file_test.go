@@ -32,3 +32,13 @@ func TestPublishWritesTheReportIntoANewFolder(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, report.Content, got)
 }
+
+func TestPublishWithoutAReportWritesNothing(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "worklog")
+	o, err := file.New(config.Section{"type": "file", "path": dir})
+	require.NoError(t, err)
+
+	require.NoError(t, o.Publish(t.Context(), output.Report{Day: report.Day}))
+
+	assert.NoDirExists(t, dir)
+}
