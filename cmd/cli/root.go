@@ -27,9 +27,13 @@ Git repository you own.`,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if up, _ := cmd.Flags().GetBool(updateFlag); up {
+				return runUpdate(cmd, false)
+			}
 			return cmd.Help()
 		},
 	}
+	root.Flags().Bool(updateFlag, false, "same as devtrack update")
 	root.PersistentFlags().String(configFlag, "", "config file (default: the platform config directory)")
 	root.AddCommand(newInitCmd(), newConfigCmd(), newAddCmd(), newListCmd(), newRmCmd())
 	root.AddCommand(newInstallCmd(), newUninstallCmd(), newHookCmd(), newDoctorCmd(), newStatusCmd())
@@ -37,7 +41,10 @@ Git repository you own.`,
 	return root
 }
 
-const configFlag = "config"
+const (
+	configFlag = "config"
+	updateFlag = "update"
+)
 
 // configPath returns the --config path, or the config file in the default
 // config directory, and whether that file exists.

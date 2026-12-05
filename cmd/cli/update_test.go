@@ -92,3 +92,14 @@ func TestUpdatePrintsThePackageManagerCommand(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "A package manager installed devtrack; update it with: brew upgrade devtrack\n", out)
 }
+
+func TestUpdateFlagOnTheRootIsAnAlias(t *testing.T) {
+	r, exe := useUpdate(t, "old")
+	r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+
+	out, err := run(t, "0.1.0", "--update")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Updated devtrack from v0.1.0 to v0.2.0\n", out)
+	assert.Equal(t, "new", fixtures.ReadFile(t, exe))
+}
