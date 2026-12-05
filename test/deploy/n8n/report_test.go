@@ -447,15 +447,23 @@ func TestChangeRecordsFixtureIsWhatDevtrackWrites(t *testing.T) {
 	assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
 }
 
-// addLine adds a hand-written line under the heading of the day's section
-// in the report file at rel under dir.
+// addLine adds hand-written lines to the day's section in the report file at
+// rel under dir: one under the heading, one under app's bullet and one under
+// its branch feature/login.
 func addLine(t *testing.T, dir, rel, heading string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(rel))
 	b, err := os.ReadFile(path)
 	require.NoError(t, err)
-	edited := strings.Replace(string(b), heading+"\n\n", heading+"\n\n- Called the bank about the sandbox\n", 1)
-	require.Contains(t, edited, "Called the bank")
+	edited := string(b)
+	for _, add := range [][2]string{
+		{heading + "\n\n", "- Called the bank about the sandbox\n"},
+		{"\n- app\n", "    - Pairing with QA on the login flow\n"},
+		{"app#feature/login in progress\n", "        - Waiting on the design review\n"},
+	} {
+		require.Contains(t, edited, add[0])
+		edited = strings.Replace(edited, add[0], add[0]+add[1], 1)
+	}
 	require.NoError(t, os.WriteFile(path, []byte(edited), 0o644))
 }
 
@@ -490,6 +498,8 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 
 			assert.NotContains(t, string(sum.Section), "app#feature/login")
 			assert.Contains(t, string(sum.Section), "Called the bank")
+			assert.Contains(t, string(sum.Section), "\n- Waiting on the design review\n")
+			assert.Regexp(t, `\n- app\n(    - .*\n)*    - Pairing with QA on the login flow\n`, string(sum.Section))
 			require.Len(t, prompts, len(fake.calls), "LLM calls")
 			for i, call := range fake.calls {
 				assert.Equal(t, call[1], prompts[i], "user prompt %d", i)
