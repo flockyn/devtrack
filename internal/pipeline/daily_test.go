@@ -276,7 +276,9 @@ func TestDailyPublishesTheReportToTheOutputs(t *testing.T) {
 
 	o.AssertCalled(t, "Publish", mock.Anything, output.Report{
 		Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc, Section: d.Summary.Section,
+		Generated: d.Summary.Generated, GeneratedPath: d.Summary.GeneratedPath,
 	})
+	assert.NotEmpty(t, d.Summary.Generated)
 	assert.Regexp(t, `summarize: done in \S+\noutputs: done in \S+\n$`, log.String())
 }
 

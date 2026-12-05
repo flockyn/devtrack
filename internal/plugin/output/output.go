@@ -11,6 +11,9 @@ type Report struct {
 	Path    string // slash-separated, relative to the log repo
 	Content []byte
 	Section []byte // the day's section of Content
+
+	Generated     []byte // the lines of Section this run generated, not kept from before
+	GeneratedPath string // where the log repo keeps Generated, like Path
 }
 
 // Output receives the daily report.
