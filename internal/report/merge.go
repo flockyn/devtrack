@@ -20,12 +20,7 @@ func Validate(answer, old, plain []byte) []string {
 	if len(want) > 0 && (len(got) == 0 || got[0].start != 0 || got[0].text != want[0].text || got[0].level != want[0].level) {
 		problems = append(problems, fmt.Sprintf("the answer must start with the heading %q", firstLine(plain)))
 	}
-	kept := lineSet(answer)
-	for _, line := range handWritten(old, plain) {
-		if !kept[normalize(line)] {
-			problems = append(problems, fmt.Sprintf("hand-written line missing: %q", line))
-		}
-	}
+	problems = append(problems, placement(answer, settle(old, plain, nil), plain)...)
 	have := urlSet(answer)
 	for _, u := range urls(plain) {
 		if !have[u] {
@@ -39,6 +34,41 @@ func Validate(answer, old, plain []byte) []string {
 		}
 	}
 	return problems
+}
+
+// placement returns the problems of the old section's hand-written lines in
+// answer: each must be kept, under its parent when answer has that parent, and
+// not indented without one.
+func placement(answer, old, plain []byte) []string {
+	if old == nil {
+		return nil
+	}
+	var problems []string
+	got, all := lines(answer)[1:], lines(old)[1:]
+	gotPar, par := parents(got), parents(all)
+	data, urls := lineSet(plain), urlSet(plain)
+	for i, line := range all {
+		if !isHandWritten(line, data, urls) {
+			continue
+		}
+		k := slices.IndexFunc(got, func(g string) bool { return normalize(g) == normalize(line) })
+		switch p := par[i]; {
+		case k < 0:
+			problems = append(problems, fmt.Sprintf("hand-written line missing: %q", line))
+		case p >= 0 && find(got, 0, len(got), all[p]) >= 0 && (gotPar[k] < 0 || find(got, gotPar[k], gotPar[k]+1, all[p]) < 0):
+			problems = append(problems, fmt.Sprintf("hand-written line not under %q: %q", all[p], line))
+		case gotPar[k] < 0 && indent(got[k]) > 0:
+			problems = append(problems, fmt.Sprintf("hand-written line indented without a parent bullet: %q", line))
+		}
+	}
+	return problems
+}
+
+// isHandWritten reports whether line is not blank, not one of the plain
+// section's lines and holds none of its URLs.
+func isHandWritten(line string, data, urls map[string]bool) bool {
+	n := normalize(line)
+	return n != "" && !data[n] && !hasAny(line, urls)
 }
 
 // handWritten returns the lines of the old section below its heading that
@@ -64,8 +94,7 @@ func withoutData(old, plain []byte) []string {
 	data, urls := lineSet(plain), urlSet(plain)
 	var out []string
 	for _, line := range lines(old)[1:] {
-		n := normalize(line)
-		if n == "" || !data[n] && !hasAny(line, urls) {
+		if normalize(line) == "" || isHandWritten(line, data, urls) {
 			out = append(out, line)
 		}
 	}
@@ -154,7 +183,7 @@ func nest(old, plain []byte) (top, body []string) {
 	par := parents(all)
 	data, urls := lineSet(plain), urlSet(plain)
 	for i, line := range all {
-		if n := normalize(line); n != "" && (data[n] || hasAny(line, urls)) {
+		if normalize(line) != "" && !isHandWritten(line, data, urls) {
 			continue
 		}
 		q := -1
@@ -321,10 +350,7 @@ func settle(old, plain, generated []byte) []byte {
 	body := all[1:]
 	par := parents(body)
 	gen, data, urls := lineSet(generated), lineSet(plain), urlSet(plain)
-	hand := func(i int) bool {
-		n := normalize(body[i])
-		return n != "" && !data[n] && !hasAny(body[i], urls)
-	}
+	hand := func(i int) bool { return isHandWritten(body[i], data, urls) }
 	stale := func(i int) bool { return i >= 0 && hand(i) && gen[normalize(body[i])] }
 	cut := make([]int, len(body))
 	out, changed := all[:1:1], false

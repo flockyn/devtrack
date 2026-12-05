@@ -254,3 +254,20 @@ func TestMergeAgainMakesAHandWrittenLineWhoseParentIsGoneTopLevelGolden(t *testi
 	require.NoError(t, err)
 	fixtures.AssertReport(t, "weekly-days/merged_again_parent_gone_friday.golden.md", got.Section)
 }
+
+func TestValidateReportsAHandWrittenLineMovedFromItsParent(t *testing.T) {
+	plain := "## Friday - Dec_05\n\n- app\n    - [app#7](https://github.com/acme/app/pull/7) open, checks passed\n- web\n    - Fix the header\n"
+	old := "## Friday - Dec_05\n\n- app\n    - [app#7](https://github.com/acme/app/pull/7) open, checks failed\n" +
+		"    - Pairing with QA on the login flow\n"
+	moved := "## Friday - Dec_05\n\n    - Pairing with QA on the login flow\n\n" + strings.TrimPrefix(plain, "## Friday - Dec_05\n\n")
+	elsewhere := plain + "    - Pairing with QA on the login flow\n"
+	titled := strings.Replace(plain, "- app\n", "- Login redirect fix\n    - Pairing with QA on the login flow\n", 1)
+
+	assert.Equal(t, []string{`hand-written line not under "- app": "    - Pairing with QA on the login flow"`},
+		Validate([]byte(moved), []byte(old), []byte(plain)))
+	assert.Equal(t, []string{`hand-written line not under "- app": "    - Pairing with QA on the login flow"`},
+		Validate([]byte(elsewhere), []byte(old), []byte(plain)))
+	assert.Empty(t, Validate([]byte(titled), []byte(old), []byte(plain)), "a parent the answer renamed")
+	assert.Equal(t, []string{`hand-written line indented without a parent bullet: "    - Pairing with QA on the login flow"`},
+		Validate([]byte(strings.Replace(moved, "- app\n", "- Login redirect fix\n", 1)), []byte(old), []byte(plain)))
+}
