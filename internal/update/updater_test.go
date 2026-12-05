@@ -72,3 +72,16 @@ func TestRunKeepsTheBinaryOnBadChecksum(t *testing.T) {
 		})
 	}
 }
+
+func TestRunLeavesTheNewestAlone(t *testing.T) {
+	r := fixtures.NewRelease(t)
+	r.Publish(t, "v0.2.0", runtime.GOOS, runtime.GOARCH, "new")
+	exe := installed(t, "current")
+
+	res, err := updater(r, exe, "0.2.0").Run(context.Background())
+
+	require.NoError(t, err)
+	assert.Equal(t, Result{From: "v0.2.0", To: "v0.2.0"}, res)
+	assert.Equal(t, "current", fixtures.ReadFile(t, exe))
+	assert.Equal(t, []string{"/releases"}, r.Requests(), "nothing is downloaded")
+}
