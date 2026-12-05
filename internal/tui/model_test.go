@@ -96,3 +96,19 @@ func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
 func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
 	assert.Contains(t, newModel(t, &fake{}).View(), "No entries on this day.")
 }
+
+func TestArrowsChangeTheDay(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{
+		"2026-11-30": {{Type: event.Note, Time: at(9, 0).AddDate(0, 0, -1), Kind: "work", Text: "Monday work"}},
+	}}
+	m := newModel(t, f)
+
+	m = press(t, m, key("left"))
+	assert.Contains(t, m.View(), "Mon 2026-11-30")
+	assert.Contains(t, m.View(), "Monday work")
+
+	m = press(t, m, key("right"), key("right"))
+	assert.Contains(t, m.View(), "Wed 2026-12-02")
+	assert.NotContains(t, m.View(), "Monday work")
+	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01", "2026-12-02"}, f.asked)
+}

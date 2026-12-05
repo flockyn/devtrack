@@ -55,13 +55,35 @@ func (m Model) load() tea.Cmd {
 
 // Update handles a key or a finished load.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if msg, ok := msg.(dayMsg); ok && msg.day.Equal(m.day) {
-		m.events, m.note = byTime(msg.events, m.day.Location()), ""
-		if msg.err != nil {
-			m.note = "Error: " + msg.err.Error()
+	switch msg := msg.(type) {
+	case tea.KeyMsg:
+		return m.onKey(msg)
+	case dayMsg:
+		if msg.day.Equal(m.day) {
+			m.events, m.note = byTime(msg.events, m.day.Location()), ""
+			if msg.err != nil {
+				m.note = "Error: " + msg.err.Error()
+			}
 		}
 	}
 	return m, nil
+}
+
+// onKey handles a key on the day's list.
+func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "left", "h":
+		return m.moveDay(-1)
+	case "right", "l":
+		return m.moveDay(1)
+	}
+	return m, nil
+}
+
+// moveDay moves to the day n days away and loads it.
+func (m Model) moveDay(n int) (tea.Model, tea.Cmd) {
+	m.day, m.events, m.note = m.day.AddDate(0, 0, n), nil, ""
+	return m, m.load()
 }
 
 // byTime returns evs sorted by the time they show: a note's range start,
