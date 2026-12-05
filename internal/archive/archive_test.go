@@ -226,3 +226,41 @@ func TestRunDeletesPushedLocalDaysOlderThanTheRetention(t *testing.T) {
 		})
 	}
 }
+
+func TestAutoArchivesThePreviousYearOnceItIsDue(t *testing.T) {
+	tests := []struct {
+		name     string
+		now      time.Time
+		disabled bool
+		want     string // the remote's last commit
+	}{
+		{"within the grace", time.Date(2026, 1, 4, 9, 0, 0, 0, time.UTC), false, "seed"},
+		{"after the grace", january, false, "chore: archive 2025"},
+		{"disabled", january, true, "seed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			remote, a := newArchiver(t)
+			a.Config.Enabled = !tt.disabled
+
+			_, err := a.Auto(t.Context(), tt.now)
+			require.NoError(t, err)
+
+			assert.Equal(t, tt.want, fixtures.Git(t, remote, "log", "-1", "--format=%s"))
+		})
+	}
+}
+
+func TestAutoDoesNothingOnceTheYearIsArchived(t *testing.T) {
+	remote, a := newArchiver(t)
+	_, err := a.Auto(t.Context(), january)
+	require.NoError(t, err)
+	head := fixtures.Git(t, remote, "rev-parse", "HEAD")
+
+	plan, err := a.Auto(t.Context(), january.AddDate(0, 0, 1))
+
+	require.NoError(t, err)
+	assert.Zero(t, plan)
+
+	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
+}

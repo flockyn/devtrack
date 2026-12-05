@@ -112,15 +112,15 @@ func (a *Archiver) send(ctx context.Context, z output.Archive) error {
 // the log repo as it is. It fails with ErrNotOver before the year's last ISO
 // week ends and with ErrArchived when the zip exists.
 func (a *Archiver) Plan(ctx context.Context, year int, now time.Time) (Plan, error) {
-	name, err := report.RenderFilename(a.Config.Name, time.Date(year, time.July, 1, 0, 0, 0, 0, time.UTC))
+	name, err := a.zipName(year)
 	if err != nil {
-		return Plan{}, fmt.Errorf("archive.name: %w", err)
+		return Plan{}, err
 	}
 	if !Due(year, now, 0) {
 		return Plan{}, fmt.Errorf("%w: %d", ErrNotOver, year)
 	}
 	p := Plan{Year: year, Zip: name}
-	if _, err := os.Stat(filepath.Join(a.Dir, filepath.FromSlash(name))); err == nil {
+	if a.exists(name) {
 		return p, fmt.Errorf("%w: %s", ErrArchived, name)
 	}
 	for _, root := range a.roots(year) {
@@ -161,6 +161,21 @@ func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.T
 		}
 	}
 	return old, nil
+}
+
+// zipName returns the archive.name of year.
+func (a *Archiver) zipName(year int) (string, error) {
+	name, err := report.RenderFilename(a.Config.Name, time.Date(year, time.July, 1, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		return "", fmt.Errorf("archive.name: %w", err)
+	}
+	return name, nil
+}
+
+// exists reports whether the slash-separated name is in the log repo.
+func (a *Archiver) exists(name string) bool {
+	_, err := os.Stat(filepath.Join(a.Dir, filepath.FromSlash(name)))
+	return err == nil
 }
 
 // roots returns the slash-separated directories of the log repo that hold
@@ -210,4 +225,22 @@ func (a *Archiver) remove(files []string) error {
 		}
 	}
 	return nil
+}
+
+// Auto archives the year before now's once it is due, unless the archive is
+// off or the year's zip exists, and returns what it did, if anything.
+func (a *Archiver) Auto(ctx context.Context, now time.Time) (Plan, error) {
+	grace, err := a.Config.GraceDuration()
+	year := now.Year() - 1
+	if err != nil || !a.Config.Enabled || !Due(year, now, grace) {
+		return Plan{}, err
+	}
+	if name, err := a.zipName(year); err != nil || a.exists(name) {
+		return Plan{}, err
+	}
+	p, err := a.Run(ctx, year, now)
+	if errors.Is(err, ErrArchived) {
+		return Plan{}, nil
+	}
+	return p, err
 }
