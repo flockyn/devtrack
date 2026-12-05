@@ -151,6 +151,17 @@ func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
 	assert.Equal(t, l.Deadline, f.now, "waited no longer than the deadline")
 }
 
+func TestLookupWithoutADeadlineSkipsAnUnreachableHostAtOnce(t *testing.T) {
+	l, f := vpnLookup(100, vpnHost(owning(t)))
+	l.Deadline = time.Time{}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gitlab: lookup skipped, not reachable: dial tcp: i/o timeout"}, got.Notes)
+	assert.Equal(t, start, f.now, "did not wait")
+}
+
 func TestLookupSkippedLooksUpNothing(t *testing.T) {
 	l := pipeline.Lookup{Skip: true, Hosts: []pipeline.Target{{Name: "gitlab", Host: owning(t)}}}
 

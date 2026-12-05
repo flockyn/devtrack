@@ -32,7 +32,7 @@ patterns = ['(?i)customer-\d+']       # regular expressions; matches become [RED
 [schedule]
 days          = ["mon", "tue", "wed", "thu", "fri"]  # mon … sun
 time          = "17:00"               # local time in `timezone`
-wait_deadline = "19:00"               # stop waiting for an unreachable requires_vpn host; after time
+wait_deadline = "19:00"               # stop waiting for an unreachable requires_vpn host; after time; empty = no wait
 
 [log_repo]
 path   = "~/worklog"                  # local clone of the log repository

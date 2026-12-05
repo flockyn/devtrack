@@ -52,7 +52,7 @@
 // A host with requires_vpn is checked first with a TCP dial to its URL.
 // While it is unreachable the lookup checks again every minute until the
 // schedule's wait_deadline on the day of the run; then it skips that host and
-// goes on with the rest. With an output.Asker set, the user is asked once
+// goes on with the rest. An empty wait_deadline skips it without waiting. With an output.Asker set, the user is asked once
 // whether to keep waiting, and may skip the host at once; no answer means
 // keep waiting. When the wait starts it logs the host and the deadline, and
 // once the host answers it logs that it is reachable; a host reachable at once

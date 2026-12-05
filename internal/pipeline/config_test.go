@@ -46,6 +46,16 @@ func TestNewLookupBuildsTheConfiguredHosts(t *testing.T) {
 	assert.IsType(t, &github.Host{}, l.Hosts[1].Host)
 }
 
+func TestNewLookupWithAnEmptyWaitDeadlineDoesNotWait(t *testing.T) {
+	cfg := config.Default()
+	cfg.Schedule.WaitDeadline = ""
+
+	l, err := pipeline.NewLookup(&cfg, time.Date(2026, 3, 2, 17, 5, 0, 0, time.UTC))
+
+	require.NoError(t, err)
+	assert.True(t, l.Deadline.IsZero(), "no deadline to wait until")
+}
+
 func TestNewLookupRejectsAnUnbuildableHost(t *testing.T) {
 	cfg := config.Default()
 	cfg.Hosts = []config.Section{{"type": "gitlab", "url": "https://gitlab.example.com", "token": "env:DEVTRACK_PIPELINE_TEST_UNSET"}}
