@@ -124,6 +124,14 @@ func (s Section) Bool(key string) bool {
 	return v
 }
 
+// BoolOr returns the boolean at key, or def when it is missing.
+func (s Section) BoolOr(key string, def bool) bool {
+	if v, ok := s[key].(bool); ok {
+		return v
+	}
+	return def
+}
+
 // Strings returns the strings at key, or nil when it is missing.
 func (s Section) Strings(key string) []string {
 	items, _ := s[key].([]any)

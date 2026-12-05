@@ -10,8 +10,7 @@ import (
 
 // Unverified reports whether s sets ssl_verify = false; a missing key verifies.
 func Unverified(s config.Section) bool {
-	v, ok := s["ssl_verify"].(bool)
-	return ok && !v
+	return !s.BoolOr("ssl_verify", true)
 }
 
 // Client returns an HTTP client with timeout that skips certificate
