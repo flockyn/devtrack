@@ -51,7 +51,7 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, *time.Location, erro
 		Run: func(ctx context.Context, day time.Time) (string, error) {
 			return w.command(ctx, "daily", "--date", day.Format(time.DateOnly))
 		},
-		Status: func(ctx context.Context) (string, error) { return w.command(ctx, "status") },
+		Status: func(ctx context.Context, _ time.Time) (string, error) { return w.command(ctx, "status") },
 	}, n.loc, nil
 }
 

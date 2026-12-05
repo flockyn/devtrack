@@ -23,7 +23,7 @@ type Deps struct {
 	// Preview returns the day's report section, merged without the LLM.
 	Preview func(ctx context.Context, day time.Time) (string, error)
 	Run     func(ctx context.Context, day time.Time) (string, error) // the daily run; returns its log
-	Status  func(ctx context.Context) (string, error)
+	Status  func(ctx context.Context, day time.Time) (string, error) // the day is not used
 }
 
 // Model is the Today view.
@@ -101,15 +101,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.note = ""
 		if msg.err != nil {
 			if msg.body == "" {
-				m.note = "Error: " + msg.err.Error()
+				m.note = errNote(msg.err)
 				return m, nil
 			}
-			msg.body += "\nError: " + msg.err.Error() + "\n"
+			msg.body += "\n" + errNote(msg.err) + "\n"
 		}
 		m.panel, m.body = msg.title, msg.body
 	case addedMsg:
 		if msg.err != nil {
-			m.note = "Error: " + msg.err.Error()
+			m.note = errNote(msg.err)
 			return m, nil
 		}
 		m.closePrompt()
@@ -119,7 +119,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.day.Equal(m.day) {
 			m.events = byTime(msg.events, m.day.Location())
 			if msg.err != nil {
-				m.note = "Error: " + msg.err.Error()
+				m.note = errNote(msg.err)
 			}
 		}
 	}
@@ -141,8 +141,7 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		return m.open("Daily run", m.deps.Run)
 	case "s":
-		status := m.deps.Status
-		return m.open("Status", func(ctx context.Context, _ time.Time) (string, error) { return status(ctx) })
+		return m.open("Status", m.deps.Status)
 	case "?":
 		m.panel, m.body, m.note = "Help", help, ""
 	case "q":
@@ -225,16 +224,24 @@ func byTime(evs []event.Event, loc *time.Location) []event.Event {
 	return evs
 }
 
+// errNote is how an error shows under the list or in a panel.
+func errNote(err error) string { return "Error: " + err.Error() }
+
+// title is the screen's heading line with what, if any, before the day.
+func (m Model) title(what string) string {
+	return m.style.title.Render("DevTrack · "+what+m.day.Format("Mon 2006-01-02")) + "\n\n"
+}
+
 // View renders the current screen.
 func (m Model) View() string {
 	var b strings.Builder
 	if m.panel != "" {
-		b.WriteString(m.style.title.Render("DevTrack · "+m.panel+" · "+m.day.Format("Mon 2006-01-02")) + "\n\n")
+		b.WriteString(m.title(m.panel + " · "))
 		b.WriteString(m.body)
 		b.WriteString("\n" + m.style.dim.Render("esc back") + "\n")
 		return b.String()
 	}
-	b.WriteString(m.style.title.Render("DevTrack · "+m.day.Format("Mon 2006-01-02")) + "\n\n")
+	b.WriteString(m.title(""))
 	if len(m.events) == 0 {
 		b.WriteString(m.style.dim.Render("No entries on this day.") + "\n")
 	}

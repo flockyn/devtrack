@@ -113,7 +113,7 @@ func TestTUIRunRunsDailyForTheDayAndReturnsItsLog(t *testing.T) {
 func TestTUIStatusShowsTheStatus(t *testing.T) {
 	useNotes(t, "")
 
-	out, err := testDeps(t).Status(context.Background())
+	out, err := testDeps(t).Status(context.Background(), tuesday)
 
 	require.NoError(t, err)
 	assert.Contains(t, out, "Events today:")
@@ -129,7 +129,7 @@ func TestTUICommandsUseTheGivenConfig(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, os.Remove(other))
 
-	_, err = deps.Status(context.Background())
+	_, err = deps.Status(context.Background(), tuesday)
 
 	assert.ErrorContains(t, err, "no config file at "+other, "status reads the given config, not the default one")
 }

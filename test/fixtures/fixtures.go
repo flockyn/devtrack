@@ -79,8 +79,8 @@ import (
 //go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote n8n tui
 var files embed.FS
 
-// The -update flag is defined here unless a golden helper imported first,
-// such as the one under teatest, already defined it; both then share it.
+// The -update flag is defined here unless teatest's golden package did; Go
+// initializes it first, as packages init in import path order. Both share it.
 func init() {
 	if flag.Lookup("update") == nil {
 		flag.Bool("update", false, "rewrite golden files in test/fixtures")

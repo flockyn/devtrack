@@ -47,7 +47,7 @@ func (f *fake) deps() Deps {
 			f.ran = append(f.ran, day.Format(time.DateOnly))
 			return "collect: 1 events\n", f.runErr
 		},
-		Status: func(context.Context) (string, error) {
+		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
 		},
 		Add: func(_ context.Context, day time.Time, line string) error {
