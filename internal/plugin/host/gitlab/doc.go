@@ -10,5 +10,6 @@
 //
 // Requests time out after 30 seconds. A 429 response is retried once after
 // its Retry-After wait, when that is at most a minute; otherwise it is an
-// error.
+// error. With ssl_verify = false the server's certificate is not checked; the
+// token is then sent to whoever answers.
 package gitlab

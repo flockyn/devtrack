@@ -29,7 +29,8 @@
 // schedule's wait_deadline on the day of the run; then it skips that host and
 // goes on with the rest. With an output.Asker set, the user is asked once
 // whether to keep waiting, and may skip the host at once; no answer means
-// keep waiting. Skip turns the whole lookup off.
+// keep waiting. Skip turns the whole lookup off. Each host with ssl_verify =
+// false logs a warning line before the lookup.
 //
 // Every skipped host, and a skipped lookup, adds a note to the [Result], so
 // the events can be pushed without that host's requests and the gap recorded.
