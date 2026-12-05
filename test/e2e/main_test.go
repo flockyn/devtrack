@@ -99,7 +99,10 @@ func newUser(t *testing.T) *user {
 	t.Helper()
 	bin, err := build()
 	require.NoError(t, err)
-	u := &user{t: t, bin: bin, global: fixtures.IsolateGit(t), home: t.TempDir(), root: t.TempDir()}
+	// The long form of the temp path: Windows gives it with 8.3 short names, but Git runs hooks in the long one.
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	u := &user{t: t, bin: bin, global: fixtures.IsolateGit(t), home: t.TempDir(), root: root}
 	stubDir := t.TempDir()
 	self, err := os.Executable()
 	require.NoError(t, err)
