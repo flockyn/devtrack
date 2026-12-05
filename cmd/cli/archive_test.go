@@ -1,12 +1,16 @@
 package cli
 
 import (
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
 
@@ -16,6 +20,11 @@ func pushed2025(t *testing.T) []string {
 	t.Helper()
 	_, err := run(t, "dev", "add", "Review backlog", "--date", "2025-12-01")
 	require.NoError(t, err)
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	day := store.New(paths, jakarta).Path(time.Date(2025, 12, 1, 0, 0, 0, 0, jakarta))
+	long := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(day, long, long)) // written well before the push, as on a slow machine
 	_, err = run(t, "dev", "daily", "--date", "2025-12-01", "--skip-lookup")
 	require.NoError(t, err)
 	return []string{"logs/2025/2025_W49_Dec_01-Dec_05.md", "events/2025/12/01.generated.md", "events/2025/12/01.jsonl"}
@@ -41,7 +50,8 @@ func TestArchiveArchivesTheYear(t *testing.T) {
 	out, err := run(t, "dev", "archive", "--year", "2025")
 
 	require.NoError(t, err)
-	assert.Equal(t, "archived 2025: 3 files in archive/2025.zip\nremoved 3 files from the log repo\n", out)
+	assert.Equal(t, "archived 2025: 3 files in archive/2025.zip\nremoved 3 files from the log repo\n"+
+		"deleted the local events of 1 days\n", out)
 	assert.Equal(t, "chore: archive 2025", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 	tree := fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD")
 	assert.Contains(t, tree, "archive/2025.zip")
