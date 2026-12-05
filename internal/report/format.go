@@ -35,6 +35,7 @@ type Format struct {
 	Filename string // default filename pattern; empty for custom formats
 	file     *template.Template
 	day      *template.Template
+	sources  map[string][]byte // template sources by file name
 }
 
 // LoadFormat loads the named format, reading each template from
@@ -44,15 +45,14 @@ func LoadFormat(name string, override fs.FS) (*Format, error) {
 	if name == "" || !fs.ValidPath(name) {
 		return nil, fmt.Errorf("%w: %q", ErrUnknownFormat, name)
 	}
-	file, err := loadTemplate(name, FileTemplate, override)
-	if err != nil {
+	f := &Format{Name: name, sources: map[string][]byte{}}
+	var err error
+	if f.file, err = f.loadTemplate(FileTemplate, override); err != nil {
 		return nil, err
 	}
-	day, err := loadTemplate(name, DayTemplate, override)
-	if err != nil {
+	if f.day, err = f.loadTemplate(DayTemplate, override); err != nil {
 		return nil, err
 	}
-	f := &Format{Name: name, file: file, day: day}
 	switch name {
 	case FormatWeeklyDays:
 		f.Filename = WeeklyDaysFilename
@@ -62,7 +62,8 @@ func LoadFormat(name string, override fs.FS) (*Format, error) {
 	return f, nil
 }
 
-func loadTemplate(name, file string, override fs.FS) (*template.Template, error) {
+func (f *Format) loadTemplate(file string, override fs.FS) (*template.Template, error) {
+	name := f.Name
 	path := name + "/" + file
 	src, err := readOverride(override, path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -78,6 +79,7 @@ func loadTemplate(name, file string, override fs.FS) (*template.Template, error)
 	if err != nil {
 		return nil, fmt.Errorf("report: parse template %s: %w", path, err)
 	}
+	f.sources[file] = src
 	return tmpl, nil
 }
 
