@@ -58,6 +58,9 @@ const filesFile = "gdrive-files.json"
 // Publish updates the report period's file by the id stored at its first
 // upload, or creates it in the folder when there is none or it is gone.
 func (g *GDrive) Publish(ctx context.Context, r output.Report) error {
+	if r.Path == "" {
+		return nil
+	}
 	d, err := g.drive(ctx)
 	if err != nil {
 		return err

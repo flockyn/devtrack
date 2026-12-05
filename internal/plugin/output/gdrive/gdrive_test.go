@@ -77,3 +77,11 @@ func TestPublishCreatesTheFileAgainWhenItWasDeleted(t *testing.T) {
 	assert.Equal(t, "# Wednesday\n", string(files[1].Content))
 	assert.Equal(t, 1, files[1].Updates, "the new id is stored")
 }
+
+func TestPublishSendsNothingWithoutAReport(t *testing.T) {
+	f, g := newOutput(t, "Activity", "")
+
+	require.NoError(t, g.Publish(t.Context(), output.Report{Day: time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)}))
+
+	assert.Empty(t, f.Files())
+}
