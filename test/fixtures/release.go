@@ -174,7 +174,8 @@ func (r *Release) Requests() []string {
 func tarGz(t *testing.T, files []archived) []byte {
 	t.Helper()
 	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
+	gz, err := gzip.NewWriterLevel(&buf, gzip.NoCompression) // fast with a real binary inside
+	require.NoError(t, err)
 	tw := tar.NewWriter(gz)
 	for _, f := range files {
 		require.NoError(t, tw.WriteHeader(&tar.Header{Name: f.name, Mode: 0o755, Size: int64(len(f.content))}))
@@ -191,7 +192,7 @@ func zipped(t *testing.T, files []archived) []byte {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for _, f := range files {
-		w, err := zw.Create(f.name)
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: f.name, Method: zip.Store})
 		require.NoError(t, err)
 		_, err = w.Write(f.content)
 		require.NoError(t, err)

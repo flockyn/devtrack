@@ -108,6 +108,7 @@ func newUser(t *testing.T) *user {
 	}
 	u.stubLog = filepath.Join(t.TempDir(), "stub.log")
 	t.Setenv(stubLogEnv, u.stubLog)
+	t.Setenv("GORACE", "atexit_sleep_ms=0") // a stub from a -race build would wait a second on exit
 	t.Setenv("DEVTRACK_HOME", u.home)
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	return u
