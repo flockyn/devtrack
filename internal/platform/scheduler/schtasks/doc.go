@@ -12,4 +12,9 @@
 // task runs only while the user is logged on, so no password is stored, and
 // also on battery. It starts devtrack through conhost.exe --headless, so no
 // console window opens, and its output is discarded.
+//
+// [Bot] keeps devtrack bot running with a hidden task named devtrack-bot,
+// registered the same way. It starts at the user's logon and once at
+// install, has no time limit, and Task Scheduler restarts it a minute after
+// it fails.
 package schtasks

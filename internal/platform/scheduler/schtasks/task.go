@@ -55,6 +55,11 @@ func utf16LE(b []byte) []byte {
 // Installed reports whether the task exists. It looks for the task's name in
 // the CSV task list, whose first column does not depend on the display language.
 func (t Task) Installed(ctx context.Context) (bool, error) {
+	return t.installed(ctx, name)
+}
+
+// installed reports whether the task called task exists.
+func (t Task) installed(ctx context.Context, task string) (bool, error) {
 	out, err := t.Run.Run(ctx, scheduler.Command{Name: "schtasks", Args: []string{"/Query", "/FO", "CSV", "/NH"}})
 	if err != nil {
 		return false, err
@@ -66,7 +71,7 @@ func (t Task) Installed(ctx context.Context) (bool, error) {
 		return false, fmt.Errorf("read the schtasks task list: %w", err)
 	}
 	for _, row := range rows {
-		if row[0] == `\`+name {
+		if row[0] == `\`+task {
 			return true, nil
 		}
 	}
