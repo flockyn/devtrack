@@ -262,15 +262,17 @@ func (a *Archiver) remove(files []string) error {
 }
 
 // Auto archives the year before now's once it is due, unless the archive is
-// off or the year's zip exists, and returns what it did, if anything.
+// off, and returns what it did, if anything. Once the year's zip exists it
+// only deletes the local days that have outlived local_retention.
 func (a *Archiver) Auto(ctx context.Context, now time.Time) (Plan, error) {
 	grace, err := a.Config.GraceDuration()
 	year := now.Year() - 1
 	if err != nil || !a.Config.Enabled || !Due(year, now, grace) {
 		return Plan{}, err
 	}
-	if name, err := a.zipName(year); err != nil || a.exists(name) {
-		return Plan{}, err
+	if a.Archived(year) {
+		days, err := a.local(ctx, year, now)
+		return Plan{}, errors.Join(err, a.deleteLocal(ctx, days))
 	}
 	p, err := a.Run(ctx, year, now)
 	if errors.Is(err, ErrArchived) {
