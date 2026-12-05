@@ -33,7 +33,7 @@
             {
               "id": "88b4f8bf-a70b-4e22-a648-7df6d449211b",
               "name": "config.secret",
-              "value": "={{ $env.DEVTRACK_SECRET }}",
+              "value": "={{ $env.DEVTRACK_WEBHOOK_SECRET }}",
               "type": "string"
             },
             {

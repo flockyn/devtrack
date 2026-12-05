@@ -1,0 +1,44 @@
+package n8n_test
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/webhook"
+)
+
+var envPattern = regexp.MustCompile(`\$env\.([A-Z0-9_]+)`)
+
+func TestReadmeCoversTheSetup(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(deployDir(t), "README.md"))
+	require.NoError(t, err)
+	readme := string(b)
+
+	for _, name := range workflowFiles {
+		assert.Contains(t, readme, "`"+name+"`")
+		w := load(t, name)
+		assert.Contains(t, readme, w.Name, "%s's name", name)
+		raw, err := os.ReadFile(filepath.Join(deployDir(t), name))
+		require.NoError(t, err)
+		for _, m := range envPattern.FindAllStringSubmatch(string(raw), -1) {
+			assert.Contains(t, readme, "`"+m[1]+"`", "%s reads %s", name, m[1])
+		}
+		for _, n := range w.Nodes {
+			for kind := range n.Credentials {
+				assert.Contains(t, readme, kind, "%s: %s's credential type", name, n.Name)
+			}
+		}
+	}
+	assert.Contains(t, readme, "NODE_FUNCTION_ALLOW_BUILTIN="+strings.Join(builtins, ","))
+	assert.Contains(t, readme, webhook.SignatureHeader)
+	assert.Contains(t, readme, "https://n8n.example.com/webhook/devtrack/daily")
+	assert.Contains(t, readme, "https://n8n.example.com/webhook/devtrack/decision")
+	assert.Contains(t, readme, "devtrack convert docx")
+}

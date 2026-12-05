@@ -53,7 +53,7 @@ If a code host is only reachable over a VPN, DevTrack waits for it and asks you 
 to skip the lookup for the day.
 
 The daily summary can run on your machine (`local` mode) or on your own n8n instance (`remote` mode), using the same
-template and prompt from your log repository.
+template and prompt from your log repository. The n8n workflows and their setup are in [`deploy/n8n`](deploy/n8n).
 
 ## Installation
 
