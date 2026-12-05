@@ -73,3 +73,14 @@ func TestSyncReplacesTheRecordsOfTheBranchesLookedUpAgain(t *testing.T) {
 
 	assert.Equal(t, []Change{headerChange(), loginChange("merged")}, pushedChanges(t, remote))
 }
+
+func TestSyncWritesNoRecordsWhenNoBranchWasLookedUp(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	m.repo.Changes = &Changes{Day: at(1, 18)}
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.NotContains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), "01.changes.json")
+}

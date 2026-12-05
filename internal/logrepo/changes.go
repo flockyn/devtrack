@@ -46,7 +46,7 @@ type changesFile struct {
 // writeChanges writes the repo's Changes to the day's change records file.
 func (r *Repo) writeChanges() error {
 	c := r.Changes
-	if c == nil {
+	if c == nil || len(c.Looked) == 0 {
 		return nil
 	}
 	path := strings.TrimSuffix(r.store.Under(r.dir).Path(c.Day), ".jsonl") + ".changes.json"
