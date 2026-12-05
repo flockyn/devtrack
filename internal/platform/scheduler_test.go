@@ -109,3 +109,44 @@ func TestSchedulerScheduledTaskNeedsAHome(t *testing.T) {
 	_, err := NewScheduler(context.Background(), fakeEnv("windows", "", nil), mocks.NewMockRunner(t))
 	assert.ErrorIs(t, err, ErrNoHome)
 }
+
+func TestServiceUsesASystemdUserService(t *testing.T) {
+	home := filepath.Join("home", "you")
+	run := mocks.NewMockRunner(t)
+	run.EXPECT().Run(mock.Anything, showEnvironment).Return("", nil).Once()
+
+	s, err := NewService(context.Background(), fakeEnv("linux", home, nil), run)
+	require.NoError(t, err)
+	assert.Equal(t, systemd.Service{Dir: filepath.Join(home, ".config", "systemd", "user"), Run: run}, s)
+}
+
+func TestServiceUnsupportedWithoutSystemd(t *testing.T) {
+	run := mocks.NewMockRunner(t)
+	run.EXPECT().Run(mock.Anything, showEnvironment).Return("", errors.New("no user session")).Once()
+
+	_, err := NewService(context.Background(), fakeEnv("linux", "/home/you", nil), run)
+	assert.ErrorIs(t, err, scheduler.ErrUnsupported)
+}
+
+func TestServiceUsesALaunchAgentOnMacOS(t *testing.T) {
+	home := filepath.Join("Users", "you")
+	run := mocks.NewMockRunner(t)
+
+	s, err := NewService(context.Background(), fakeEnv("darwin", home, nil), run)
+	require.NoError(t, err)
+	assert.Equal(t, launchd.Bot{
+		Dir:  filepath.Join(home, "Library", "LaunchAgents"),
+		Logs: filepath.Join(home, ".local", "state", AppName),
+		UID:  os.Getuid(),
+		Run:  run,
+	}, s)
+}
+
+func TestServiceUsesAScheduledTaskOnWindows(t *testing.T) {
+	home := filepath.Join("Users", "you")
+	run := mocks.NewMockRunner(t)
+
+	s, err := NewService(context.Background(), fakeEnv("windows", home, map[string]string{"USERDOMAIN": "PC", "USERNAME": "you"}), run)
+	require.NoError(t, err)
+	assert.Equal(t, schtasks.Bot{Dir: filepath.Join(home, "AppData", "Local", AppName, "state"), User: `PC\you`, Run: run}, s)
+}
