@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"bytes"
 	"encoding/xml"
 	"strconv"
 	"strings"
@@ -49,8 +50,23 @@ func (w *writer) block(n ast.Node) {
 		w.paragraph(n, `<w:pStyle w:val="Heading`+strconv.Itoa(n.Level)+`"/>`)
 	case *ast.List:
 		w.list(n, 0)
+	case *ast.FencedCodeBlock, *ast.CodeBlock:
+		w.code(n)
 	default:
 		w.paragraph(n, "")
+	}
+}
+
+// code writes each line of the code block n as a paragraph in the Code style.
+func (w *writer) code(n ast.Node) {
+	lines := n.Lines()
+	for i := range lines.Len() {
+		seg := lines.At(i)
+		line := seg.Value(w.src)
+		w.body.WriteString(`<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>`)
+		w.write(bytes.TrimRight(line, "\r\n"), format{})
+		w.flush()
+		w.body.WriteString("</w:p>\n")
 	}
 }
 
@@ -140,9 +156,17 @@ func (w *writer) flush() {
 		}
 		w.body.WriteString("</w:rPr>")
 	}
-	w.body.WriteString(`<w:t xml:space="preserve">`)
-	escape(&w.body, w.text.String())
-	w.body.WriteString("</w:t></w:r>")
+	for i, part := range strings.Split(w.text.String(), "\t") {
+		if i > 0 {
+			w.body.WriteString("<w:tab/>")
+		}
+		if part != "" {
+			w.body.WriteString(`<w:t xml:space="preserve">`)
+			escape(&w.body, part)
+			w.body.WriteString("</w:t>")
+		}
+	}
+	w.body.WriteString("</w:r>")
 	w.text.Reset()
 }
 
