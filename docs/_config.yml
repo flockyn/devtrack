@@ -1,0 +1,7 @@
+# GitHub Pages builds this folder with Jekyll. The guides in guides/ are
+# Markdown that GitHub shows as it is and Pages renders with _layouts/default.html;
+# links between them (page.md) become links to the rendered pages (page.html).
+title: DevTrack
+description: Turns your Git activity into a written work log.
+exclude:
+  - README.md

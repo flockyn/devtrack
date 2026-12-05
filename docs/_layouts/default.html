@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page.title | default: site.title }} · DevTrack</title>
+    <meta name="description" content="{{ site.description }}">
+    <link rel="icon" type="image/svg+xml" href="../logo.svg">
+    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                },
+            },
+        }
+    </script>
+    <style>
+        body { background-color: #000; }
+        .prose pre { background-color: #0a0a0a; border: 1px solid rgba(255,255,255,0.08); }
+        .prose :not(pre) > code { color: #a5b4fc; }
+        .prose :not(pre) > code::before, .prose :not(pre) > code::after { content: none; }
+        .prose table { display: block; overflow-x: auto; }
+    </style>
+</head>
+<body class="text-gray-100 selection:bg-indigo-500/30 font-sans antialiased">
+
+    <nav class="sticky top-0 z-50 backdrop-blur-md bg-black/50 border-b border-white/5">
+        <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+            <a href="../" class="flex items-center gap-2.5 flex-shrink-0">
+                <img src="../logo.svg" alt="DevTrack" class="w-7 h-7">
+                <span class="font-bold tracking-tight">DevTrack</span>
+            </a>
+            <div class="flex items-center gap-4 text-sm text-gray-400 overflow-x-auto">
+                <a href="install.html" class="hover:text-white transition-colors">Install</a>
+                <a href="configuration.html" class="hover:text-white transition-colors">Configuration</a>
+                <a href="plugins.html" class="hover:text-white transition-colors">Plugins</a>
+                <a href="manual-entries.html" class="hover:text-white transition-colors whitespace-nowrap">Manual entries</a>
+                <a href="remote-mode.html" class="hover:text-white transition-colors whitespace-nowrap">Remote mode</a>
+                <a href="privacy.html" class="hover:text-white transition-colors">Privacy</a>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-3xl mx-auto px-6 py-16">
+        <article class="prose prose-invert prose-indigo max-w-none prose-headings:tracking-tight prose-a:text-indigo-300">
+{{ content }}
+        </article>
+    </main>
+
+    <footer class="border-t border-white/5">
+        <div class="max-w-5xl mx-auto px-6 py-12 flex flex-col md:flex-row justify-between items-center gap-6">
+            <div class="flex items-center gap-2.5">
+                <img src="../logo.svg" alt="DevTrack" class="w-6 h-6 opacity-80">
+                <span class="text-sm text-gray-500">DevTrack · MIT License</span>
+            </div>
+            <div class="flex items-center gap-6 text-sm text-gray-500">
+                <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">GitHub</a>
+                <span class="text-gray-800">·</span>
+                <a href="https://github.com/flockyn/devtrack/releases" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">Releases</a>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
