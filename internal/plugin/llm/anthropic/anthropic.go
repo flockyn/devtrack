@@ -1,9 +1,10 @@
 package anthropic
 
 import (
+	"bytes"
 	"cmp"
 	"context"
-	"errors"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -49,7 +50,59 @@ func New(s config.Section) (*LLM, error) {
 	}, nil
 }
 
-// Complete returns the model's answer to prompt, following system.
-func (l *LLM) Complete(_ context.Context, _, _ string) (string, error) {
-	return "", errors.New("not implemented")
+// message is one turn of a Messages API conversation.
+type message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// request is the body of a Messages API call.
+type request struct {
+	Model     string    `json:"model"`
+	MaxTokens int       `json:"max_tokens"`
+	System    string    `json:"system"`
+	Messages  []message `json:"messages"`
+}
+
+// reply holds the fields read from a Messages API response.
+type reply struct {
+	Content []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	} `json:"content"`
+}
+
+// Complete returns the model's answer to prompt, following system: the text
+// blocks of the reply joined together.
+func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, error) {
+	body, err := json.Marshal(request{
+		Model: l.model, MaxTokens: llm.MaxTokens, System: system,
+		Messages: []message{{Role: "user", Content: prompt}},
+	})
+	if err != nil {
+		return "", err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.api+"/v1/messages", bytes.NewReader(body))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("x-api-key", l.key)
+	req.Header.Set("anthropic-version", "2023-06-01")
+	req.Header.Set("content-type", "application/json")
+	resp, err := l.client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("anthropic: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var r reply
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return "", fmt.Errorf("anthropic: %w", err)
+	}
+	var text strings.Builder
+	for _, c := range r.Content {
+		if c.Type == "text" {
+			text.WriteString(c.Text)
+		}
+	}
+	return text.String(), nil
 }

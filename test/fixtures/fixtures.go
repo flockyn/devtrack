@@ -21,6 +21,9 @@
 // GitHub API responses live under github/: anonymised pull request lists by
 // head branch, and the commit statuses and check runs of their head commits.
 //
+// Anthropic API responses live under anthropic/: a Messages API reply with
+// its text split across two content blocks.
+//
 // Scheduler unit goldens live under scheduler/<backend>/; rewrite them with
 // "go test ./internal/platform/scheduler/... -update".
 //
@@ -42,7 +45,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github scheduler
+//go:embed report config events hooks gitlab github anthropic scheduler
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -161,6 +164,15 @@ func GitLab(t *testing.T, path string) []byte {
 func GitHub(t *testing.T, path string) []byte {
 	t.Helper()
 	b, err := files.ReadFile("github/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// Anthropic returns the Anthropic API response at path, relative to
+// anthropic/, such as "messages.json".
+func Anthropic(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("anthropic/" + path)
 	require.NoError(t, err)
 	return b
 }
