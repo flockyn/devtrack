@@ -208,6 +208,19 @@ func TestDecodeSkipsBadLines(t *testing.T) {
 	assert.Equal(t, []string{good.ID, good.ID}, ids(got))
 }
 
+func TestDayRefusesAnEventOfANewerVersion(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	day := at(1, 12, 0)
+	good := newNote("ok", at(1, 9, 0)).Sealed()
+	newer := `{"v":2,"id":"x","type":"note","time":"2026-12-01T09:00:00Z","text":"later"}` + "\n"
+	writeDay(t, s, day, append(encodeLines(t, []event.Event{good}), newer...))
+
+	_, err := s.Day(t.Context(), day)
+
+	require.ErrorIs(t, err, event.ErrNewerVersion)
+	assert.ErrorContains(t, err, "event version 2 is newer than this devtrack reads (1); update devtrack")
+}
+
 func TestDecodeReadError(t *testing.T) {
 	boom := errors.New("boom")
 	_, err := decode(iotest.ErrReader(boom))

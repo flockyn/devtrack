@@ -39,6 +39,7 @@ var (
 	ErrNoTarget      = errors.New("correction has no target id")
 	ErrNoTargetTime  = errors.New("correction has no target time")
 	ErrWrongVersion  = errors.New("unsupported event version")
+	ErrNewerVersion  = errors.New("newer than this devtrack reads")
 	ErrNoID          = errors.New("event has no id")
 	ErrNotCorrection = errors.New("not a note correction")
 )
@@ -104,6 +105,8 @@ func (e Event) Sealed() Event {
 // Validate reports why e cannot be stored, or nil.
 func (e Event) Validate() error {
 	switch {
+	case e.V > Version:
+		return fmt.Errorf("event version %d is %w (%d); update devtrack", e.V, ErrNewerVersion, Version)
 	case e.V != Version:
 		return fmt.Errorf("%w: %d", ErrWrongVersion, e.V)
 	case !e.Type.Known():
