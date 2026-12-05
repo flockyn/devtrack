@@ -142,3 +142,11 @@ func TestAlertSendsTheFailure(t *testing.T) {
 
 	assert.Equal(t, []fixtures.TelegramMessage{{ID: 1, ChatID: 42, Text: "devtrack daily 2026-03-02: push: remote rejected"}}, f.Sent())
 }
+
+func TestPublishWithoutASectionSendsNothing(t *testing.T) {
+	f, tg := newFake(t)
+
+	require.NoError(t, tg.Publish(t.Context(), output.Report{Day: time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)}))
+
+	assert.Empty(t, f.Sent())
+}
