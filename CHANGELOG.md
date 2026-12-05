@@ -1,6 +1,11 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.1...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.2...0.x)
+
+## [v0.5.0-rc.2](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.1...v0.5.0-rc.2) - 2026-12-05
+
+* [0.x] Match the package names in checksums.txt on pre-releases by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/119
+* [0.x] Keep an archived year out of the log repo by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/120
 
 ## [v0.5.0-rc.1](https://github.com/flockyn/devtrack/compare/v0.4.0...v0.5.0-rc.1) - 2026-12-05
 
