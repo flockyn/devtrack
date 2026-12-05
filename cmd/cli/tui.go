@@ -41,6 +41,9 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, error) {
 		Run: func(ctx context.Context, day time.Time) (string, error) {
 			return runCommand(ctx, cmd, version, "daily", "--date", day.Format(time.DateOnly))
 		},
+		Status: func(ctx context.Context) (string, error) {
+			return runCommand(ctx, cmd, version, "status")
+		},
 	}, nil
 }
 

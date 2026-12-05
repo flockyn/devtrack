@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -106,4 +108,28 @@ func TestTUIRunRunsDailyForTheDayAndReturnsItsLog(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "collect: 1 events\n")
 	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.jsonl"), `"text":"Review backlog"`)
+}
+
+func TestTUIStatusShowsTheStatus(t *testing.T) {
+	useNotes(t, "")
+
+	out, err := testDeps(t).Status(context.Background())
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "Events today:")
+}
+
+func TestTUICommandsUseTheGivenConfig(t *testing.T) {
+	useNotes(t, "")
+	other := filepath.Join(t.TempDir(), "other.toml")
+	writeConfig(t, other, "version = 1\n")
+	root := NewRootCmd("dev")
+	require.NoError(t, root.ParseFlags([]string{"--config", other}))
+	deps, err := tuiDeps(root, "dev")
+	require.NoError(t, err)
+	require.NoError(t, os.Remove(other))
+
+	_, err = deps.Status(context.Background())
+
+	assert.ErrorContains(t, err, "no config file at "+other, "status reads the given config, not the default one")
 }
