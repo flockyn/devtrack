@@ -1,6 +1,9 @@
 package logrepo
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Pull clones the log repo when it is missing, then rebases it on the
 // remote's branch.
@@ -31,4 +34,15 @@ func (r *Repo) Publish(ctx context.Context, message string, paths ...string) err
 		return err
 	}
 	return r.push(ctx)
+}
+
+// Pushed reports whether the store's day that starts at day was pushed: it
+// is before the checkpoint day and its file has not changed since that sync.
+func (r *Repo) Pushed(day time.Time) (bool, error) {
+	cp, err := readCheckpoint(r.state)
+	if err != nil {
+		return false, err
+	}
+	due, err := r.due(cp, day)
+	return !due, err
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,4 +42,25 @@ func TestPublishCommitsTheChangesUnderThePathsAndPushes(t *testing.T) {
 	assert.Equal(t, "chore: archive 2026", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 	assert.Equal(t, "archive/2026.zip", fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"))
 	assert.Equal(t, "?? notes.md", fixtures.Git(t, m.cfg.Path, "status", "--porcelain"))
+}
+
+func TestPushedIsADayBeforeTheCheckpointUnchangedSinceTheSync(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9)), note("b", at(2, 9))))
+	pushed := func(day int) bool {
+		ok, err := m.repo.Pushed(at(day, 0))
+		require.NoError(t, err)
+		return ok
+	}
+	assert.False(t, pushed(1), "before any push")
+	hourAgo := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(m.store.Path(at(1, 0)), hourAgo, hourAgo))
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(2, 18)))
+
+	assert.True(t, pushed(1))
+	assert.False(t, pushed(2), "the checkpoint day may still change")
+	require.NoError(t, m.store.Append(t.Context(), note("c", at(1, 10))))
+	assert.False(t, pushed(1), "changed since the sync")
 }

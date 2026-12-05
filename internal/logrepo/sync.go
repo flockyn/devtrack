@@ -142,19 +142,28 @@ func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]ti
 	}
 	var days []time.Time
 	for _, day := range all {
-		if day.AddDate(0, 0, 1).After(cp.day) {
-			days = append(days, day)
-			continue
-		}
-		info, err := os.Stat(r.store.Path(day))
+		due, err := r.due(cp, day)
 		if err != nil {
-			return nil, fmt.Errorf("check day file: %w", err)
+			return nil, err
 		}
-		if info.ModTime().After(cp.synced.Add(-fileTimeSlack)) {
+		if due {
 			days = append(days, day)
 		}
 	}
 	return days, nil
+}
+
+// due reports whether the store's day that starts at day is on or after the
+// checkpoint day, or its file changed since the last sync.
+func (r *Repo) due(cp checkpoint, day time.Time) (bool, error) {
+	if day.AddDate(0, 0, 1).After(cp.day) {
+		return true, nil
+	}
+	info, err := os.Stat(r.store.Path(day))
+	if err != nil {
+		return false, fmt.Errorf("check day file: %w", err)
+	}
+	return info.ModTime().After(cp.synced.Add(-fileTimeSlack)), nil
 }
 
 // checkpointFile is the file in the state dir that holds the checkpoint.
