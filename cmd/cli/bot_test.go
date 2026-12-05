@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -80,4 +83,19 @@ func TestBotShowsTodaysSection(t *testing.T) {
 	got := reply(t, f, "/today")
 
 	assert.Regexp(t, `^## \w+ - \w{3}_\d{2}\n\n- Review backlog\n$`, got)
+}
+
+func TestBotShowsTheWeeksFile(t *testing.T) {
+	dir := t.TempDir()
+	f, _ := startBot(t, "[log_repo]\npath = '"+dir+"'\nremote = 'git@git.example.com:you/log.git'\n")
+	assert.Equal(t, "No report for this week yet.", reply(t, f, "/week"))
+	name, err := report.RenderFilename(report.WeeklyDaysFilename, time.Now().In(jakarta))
+	require.NoError(t, err)
+	path := filepath.Join(dir, filepath.FromSlash(name))
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("# Weekly Activity Log\n\n## Monday\n\n- standup\n"), 0o600))
+
+	got := reply(t, f, "/week")
+
+	assert.Equal(t, "# Weekly Activity Log\n\n## Monday\n\n- standup\n", got)
 }

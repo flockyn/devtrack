@@ -5,13 +5,19 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/bot"
 	"github.com/flockyn/devtrack/internal/botapi"
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/report"
 )
 
 func newBotCmd() *cobra.Command {
@@ -53,6 +59,7 @@ func runBot(cmd *cobra.Command, _ []string) error {
 		API: botapi.New(token, s.String("base_url")), ChatID: s.Int("chat_id"), State: paths.State,
 		Commands: map[string]bot.Command{
 			"add": self("add", "--"), "status": self("status"), "today": self("report", "preview"),
+			"week": func(context.Context, string) (string, error) { return weekFile(path) },
 		},
 	}
 	return b.Run(cmd.Context())
@@ -81,4 +88,29 @@ func runSelf(ctx context.Context, config string, args []string, arg string) (str
 	root.SetArgs(append([]string{"--" + configFlag + "=" + config}, args...))
 	err := root.ExecuteContext(ctx)
 	return out.String(), err
+}
+
+// weekFile returns this week's report file in the log repo of the config at path.
+func weekFile(path string) (string, error) {
+	cfg, err := config.Load(path)
+	if err != nil {
+		return "", err
+	}
+	loc, err := cfg.Location()
+	if err != nil {
+		return "", err
+	}
+	dir, err := logrepo.Dir(cfg.LogRepo)
+	if err != nil {
+		return "", err
+	}
+	name, err := report.RenderFilename(cfg.Report.Filename, time.Now().In(loc))
+	if err != nil {
+		return "", err
+	}
+	b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "No report for this week yet.", nil
+	}
+	return string(b), err
 }
