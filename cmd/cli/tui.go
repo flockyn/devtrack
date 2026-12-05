@@ -5,6 +5,8 @@ import (
 	"context"
 	"time"
 
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
@@ -15,15 +17,32 @@ import (
 // stdoutIsTerminal reports whether the root command's output is a terminal.
 var stdoutIsTerminal = isTerminal
 
-// openTUI runs the terminal UI until the user quits it.
-var openTUI = func(cmd *cobra.Command, version string) error { return nil }
+// openTUI opens the terminal UI; tests replace it. It is set in init, as
+// the TUI runs commands of the root that calls it.
+var openTUI func(cmd *cobra.Command, version string) error
+
+func init() { openTUI = runTUI }
+
+// runTUI runs the terminal UI on today until the user quits it. Colors
+// follow the terminal, and NO_COLOR turns them off.
+func runTUI(cmd *cobra.Command, version string) error {
+	deps, loc, err := tuiDeps(cmd, version)
+	if err != nil {
+		return err
+	}
+	ctx := cmd.Context()
+	m := tui.New(ctx, deps, time.Now().In(loc), lipgloss.NewRenderer(cmd.OutOrStdout()))
+	_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
+		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	return err
+}
 
 // tuiDeps wires the TUI to the store, the shared entry parser and the
-// pipeline, with the config that cmd's flags name.
-func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, error) {
+// pipeline, with the config that cmd's flags name, and returns its time zone.
+func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, *time.Location, error) {
 	n, err := openNotes(cmd)
 	if err != nil {
-		return tui.Deps{}, err
+		return tui.Deps{}, nil, err
 	}
 	return tui.Deps{
 		Day: n.store.Day,
@@ -44,7 +63,7 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, error) {
 		Status: func(ctx context.Context) (string, error) {
 			return runCommand(ctx, cmd, version, "status")
 		},
-	}, nil
+	}, n.loc, nil
 }
 
 // previewPlain returns the day's report section merged without the LLM and

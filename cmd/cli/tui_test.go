@@ -55,7 +55,7 @@ func TestRootPrintsHelpWithNoTUIOrWithoutATerminal(t *testing.T) {
 // testDeps returns the TUI's dependencies as the root command wires them.
 func testDeps(t *testing.T) tui.Deps {
 	t.Helper()
-	deps, err := tuiDeps(NewRootCmd("dev"), "dev")
+	deps, _, err := tuiDeps(NewRootCmd("dev"), "dev")
 	require.NoError(t, err)
 	return deps
 }
@@ -125,7 +125,7 @@ func TestTUICommandsUseTheGivenConfig(t *testing.T) {
 	writeConfig(t, other, "version = 1\n")
 	root := NewRootCmd("dev")
 	require.NoError(t, root.ParseFlags([]string{"--config", other}))
-	deps, err := tuiDeps(root, "dev")
+	deps, _, err := tuiDeps(root, "dev")
 	require.NoError(t, err)
 	require.NoError(t, os.Remove(other))
 
