@@ -84,3 +84,14 @@ func TestRmAmbiguousPrefix(t *testing.T) {
 	assert.ErrorContains(t, err, "matches 2 entries")
 	assert.Len(t, day(t, s, "2026-12-01"), 2)
 }
+
+func TestRmRefusesANoteOfAnArchivedYear(t *testing.T) {
+	s := useArchived2025(t)
+	note := event.Event{Type: event.Note, Time: time.Date(2025, 12, 1, 9, 0, 0, 0, jakarta), Kind: "work", Text: "Lunch"}.Sealed()
+	require.NoError(t, s.Append(context.Background(), note))
+
+	_, err := run(t, "dev", "rm", note.ID[:8])
+
+	assert.EqualError(t, err, archived2025)
+	assert.Len(t, day(t, s, "2025-12-01"), 1)
+}

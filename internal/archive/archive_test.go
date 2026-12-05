@@ -231,6 +231,39 @@ func TestRunDeletesPushedLocalDaysOlderThanTheRetention(t *testing.T) {
 	}
 }
 
+func TestRunDeletesALocalDayTheLogRepoHoldsThoughItChangedSinceTheSync(t *testing.T) {
+	_, a := newArchiver(t)
+	day := time.Date(2025, 12, 20, 9, 0, 0, 0, time.UTC)
+	require.NoError(t, a.Store.Append(t.Context(), event.Event{Type: event.Note, Time: day, Kind: "work", Text: "x"}))
+	require.NoError(t, a.Repo.Sync(t.Context(), time.Date(2026, 1, 15, 9, 0, 0, 0, time.UTC)))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(a.Store.Path(day), later, later))
+
+	plan, err := a.Run(t.Context(), 2025, january)
+
+	require.NoError(t, err)
+	assert.Equal(t, []time.Time{day.Truncate(24 * time.Hour)}, plan.Local)
+	assert.NoFileExists(t, a.Store.Path(day))
+}
+
+func TestAutoDeletesTheLocalDaysOfAnArchivedYearOnceOlderThanTheRetention(t *testing.T) {
+	_, a := newArchiver(t)
+	a.Config.LocalRetention = 35
+	day := time.Date(2025, 12, 20, 9, 0, 0, 0, time.UTC)
+	require.NoError(t, a.Store.Append(t.Context(), event.Event{Type: event.Note, Time: day, Kind: "work", Text: "x"}))
+	hourAgo := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(a.Store.Path(day), hourAgo, hourAgo))
+	require.NoError(t, a.Repo.Sync(t.Context(), time.Date(2026, 1, 15, 9, 0, 0, 0, time.UTC)))
+	_, err := a.Auto(t.Context(), january)
+	require.NoError(t, err)
+	require.FileExists(t, a.Store.Path(day), "within the retention")
+
+	_, err = a.Auto(t.Context(), january.AddDate(0, 0, 10))
+
+	require.NoError(t, err)
+	assert.NoFileExists(t, a.Store.Path(day))
+}
+
 func TestAutoArchivesThePreviousYearOnceItIsDue(t *testing.T) {
 	tests := []struct {
 		name     string

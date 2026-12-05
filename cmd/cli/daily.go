@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -75,6 +76,9 @@ func newDailyCmd() *cobra.Command {
 			a, err := pipeline.NewArchiver(cfg, repo, s)
 			if err != nil {
 				return err
+			}
+			if zip, ok := a.Zip(day.Year()); ok {
+				return fmt.Errorf("%d is archived in %s; its days can no longer run", day.Year(), zip)
 			}
 			a.Outputs = d.Outputs
 			d.Archive = a.Auto

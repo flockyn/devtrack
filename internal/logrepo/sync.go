@@ -21,8 +21,9 @@ import (
 
 // Repo syncs a store's events with a log repository.
 type Repo struct {
-	Settings map[string][]byte // published under .devtrack/ by path on each sync
-	Changes  *Changes          // written with the next Write; nil writes none
+	Settings map[string][]byte   // published under .devtrack/ by path on each sync
+	Changes  *Changes            // written with the next Write; nil writes none
+	Archived func(year int) bool // whether year is archived, so its days are left out; nil archives none
 
 	cfg   config.LogRepo
 	store *store.Store
@@ -126,14 +127,23 @@ func (r *Repo) Commit(ctx context.Context, message string, files ...File) error 
 const fileTimeSlack = 2 * time.Second
 
 // days returns the store days through the day of through that are on or
-// after the checkpoint day, or whose file changed since the last sync.
+// after the checkpoint day, or whose file changed since the last sync,
+// leaving out the archived years.
 func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]time.Time, error) {
 	all, err := r.store.Days(ctx, time.Time{}, through)
 	if err != nil {
 		return nil, err
 	}
 	var days []time.Time
+	archived := map[int]bool{}
 	for _, day := range all {
+		y := day.Year()
+		if _, ok := archived[y]; !ok {
+			archived[y] = r.Archived != nil && r.Archived(y)
+		}
+		if archived[y] {
+			continue
+		}
 		due, err := r.due(cp, day)
 		if err != nil {
 			return nil, err
@@ -347,14 +357,34 @@ func (r *Repo) unionMerge(ctx context.Context) error {
 // writeDay appends the store's events of day that the repo's day file lacks,
 // matched by id.
 func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
-	evs, err := r.store.Raw(ctx, day)
+	missing, _, err := r.missing(ctx, r.dir, day)
 	if err != nil {
 		return err
 	}
-	repo := r.store.Under(r.dir)
-	have, err := repo.Raw(ctx, day)
+	return r.store.Under(r.dir).Append(ctx, missing...)
+}
+
+// Holds reports whether the log repo's day file has every event of the
+// store's day, matched by id.
+func (r *Repo) Holds(ctx context.Context, day time.Time) (bool, error) {
+	dir, err := Dir(r.cfg)
 	if err != nil {
-		return err
+		return false, err
+	}
+	missing, have, err := r.missing(ctx, dir, day)
+	return have > 0 && len(missing) == 0, err
+}
+
+// missing returns the store's events of day that the day file of the log
+// repo at dir lacks, matched by id, and how many events that file has.
+func (r *Repo) missing(ctx context.Context, dir string, day time.Time) ([]event.Event, int, error) {
+	evs, err := r.store.Raw(ctx, day)
+	if err != nil {
+		return nil, 0, err
+	}
+	have, err := r.store.Under(dir).Raw(ctx, day)
+	if err != nil {
+		return nil, 0, err
 	}
 	seen := make(map[string]bool, len(have))
 	for _, e := range have {
@@ -366,7 +396,7 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 			missing = append(missing, e)
 		}
 	}
-	return repo.Append(ctx, missing...)
+	return missing, len(have), nil
 }
 
 // git runs git with args in the repo.

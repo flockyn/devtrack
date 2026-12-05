@@ -94,7 +94,7 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
 	e.Text = w.notes.redact.Redact(e.Text)
 	note := e.Note(day.Truncate(time.Second))
-	if err := w.notes.store.Append(ctx, note); err != nil {
+	if err := w.notes.append(ctx, note); err != nil {
 		return err
 	}
 	w.added = append(w.added, note)
@@ -105,12 +105,12 @@ func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) 
 func (w *tuiWiring) edit(ctx context.Context, target event.Event, e collector.Entry) error {
 	e.Text = w.notes.redact.Redact(e.Text)
 	now := time.Now().In(w.notes.loc)
-	return w.notes.store.Append(ctx, event.Update(target, e.Note(target.Time), now))
+	return w.notes.append(ctx, event.Update(target, e.Note(target.Time), now))
 }
 
 // remove appends a note_removed event for target.
 func (w *tuiWiring) remove(ctx context.Context, target event.Event) error {
-	return w.notes.store.Append(ctx, event.Remove(target, time.Now().In(w.notes.loc)))
+	return w.notes.append(ctx, event.Remove(target, time.Now().In(w.notes.loc)))
 }
 
 // recentDays is how many days, through the shown one, the form takes its

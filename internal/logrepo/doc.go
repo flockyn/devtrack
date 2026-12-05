@@ -13,7 +13,8 @@
 // a rebase over another machine's lines of the same day never conflicts;
 // readers drop repeated ids. A rebase that conflicts on any other file is
 // aborted and the sync fails. Files named DD.remote.jsonl belong to remote
-// mode and are never written.
+// mode and are never written. Days of a year that Archived reports as
+// archived are left out, so the year's zip stays its only copy.
 //
 // Each sync also replaces .devtrack/ with the repo's Settings, so files
 // dropped from the settings are removed. Sync commits the events and the
@@ -75,6 +76,7 @@
 // For the year-end archive, Pull clones the repo when it is missing and
 // rebases it on the remote's branch, Publish commits the changes under the
 // given paths, removals included, and pushes, and Pushed picks the store
-// days that are before the checkpoint day and unchanged since that sync, so
+// days that are before the checkpoint day and unchanged since that sync, and
+// Holds whether the log repo's day file has every event of a store day, so
 // their local files can go.
 package logrepo

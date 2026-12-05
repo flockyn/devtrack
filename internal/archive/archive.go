@@ -137,8 +137,8 @@ func (a *Archiver) Plan(ctx context.Context, year int, now time.Time) (Plan, err
 	return p, err
 }
 
-// local returns the local days of year and before that were pushed and are
-// older than local_retention days at now.
+// local returns the local days of year and before that are older than
+// local_retention days at now and that were pushed or the log repo holds.
 func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.Time, error) {
 	if a.Store == nil {
 		return nil, nil
@@ -153,7 +153,23 @@ func (a *Archiver) local(ctx context.Context, year int, now time.Time) ([]time.T
 			old = append(old, day)
 		}
 	}
-	return a.Repo.Pushed(old)
+	pushed, err := a.Repo.Pushed(old)
+	if err != nil {
+		return nil, err
+	}
+	var gone []time.Time
+	for _, day := range old {
+		ok := slices.Contains(pushed, day)
+		if !ok {
+			if ok, err = a.Repo.Holds(ctx, day); err != nil {
+				return nil, err
+			}
+		}
+		if ok {
+			gone = append(gone, day)
+		}
+	}
+	return gone, nil
 }
 
 // zipName returns the archive.name of year.
@@ -163,6 +179,19 @@ func (a *Archiver) zipName(year int) (string, error) {
 		return "", fmt.Errorf("archive.name: %w", err)
 	}
 	return name, nil
+}
+
+// Archived reports whether the log repo holds the zip of year.
+func (a *Archiver) Archived(year int) bool {
+	_, ok := a.Zip(year)
+	return ok
+}
+
+// Zip returns the slash-separated path of year's zip and whether the log
+// repo holds it.
+func (a *Archiver) Zip(year int) (string, bool) {
+	name, err := a.zipName(year)
+	return name, err == nil && a.exists(name)
 }
 
 // exists reports whether the slash-separated name is in the log repo.
@@ -221,15 +250,17 @@ func (a *Archiver) remove(files []string) error {
 }
 
 // Auto archives the year before now's once it is due, unless the archive is
-// off or the year's zip exists, and returns what it did, if anything.
+// off, and returns what it did, if anything. Once the year's zip exists it
+// only deletes the local days that have outlived local_retention.
 func (a *Archiver) Auto(ctx context.Context, now time.Time) (Plan, error) {
 	grace, err := a.Config.GraceDuration()
 	year := now.Year() - 1
 	if err != nil || !a.Config.Enabled || !Due(year, now, grace) {
 		return Plan{}, err
 	}
-	if name, err := a.zipName(year); err != nil || a.exists(name) {
-		return Plan{}, err
+	if a.Archived(year) {
+		days, err := a.local(ctx, year, now)
+		return Plan{}, errors.Join(err, a.deleteLocal(ctx, days))
 	}
 	p, err := a.Run(ctx, year, now)
 	if errors.Is(err, ErrArchived) {

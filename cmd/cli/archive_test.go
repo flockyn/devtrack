@@ -39,7 +39,8 @@ func TestArchiveDryRunListsWhatWouldGoAndChangesNothing(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "would write archive/2025.zip with:\n  "+strings.Join(files, "\n  ")+"\n"+
-		"would remove from the log repo:\n  "+strings.Join(files, "\n  ")+"\n", out)
+		"would remove from the log repo:\n  "+strings.Join(files, "\n  ")+"\n"+
+		"would delete the local events of:\n  2025-12-01\n", out)
 	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
 }
 
@@ -95,4 +96,45 @@ func TestDailyArchivesThePreviousYearOnceDue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "archive: 3 files of 2025 in archive/2025.zip\n")
 	assert.Equal(t, "chore: archive 2025", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
+}
+
+// touch2025 marks the local file of 2025-12-01 as changed after the last sync.
+func touch2025(t *testing.T) string {
+	t.Helper()
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	day := store.New(paths, jakarta).Path(time.Date(2025, 12, 1, 0, 0, 0, 0, jakarta))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(day, later, later))
+	return day
+}
+
+func TestDailyNeverPushesTheDaysOfAnArchivedYearAgain(t *testing.T) {
+	remote := useLogRepo(t, "")
+	pushed2025(t)
+	local := touch2025(t)
+	_, err := run(t, "dev", "daily", "--date", "2026-12-05", "--skip-lookup")
+	require.NoError(t, err)
+	require.Contains(t, fixtures.Git(t, remote, "log", "--format=%s"), "chore: archive 2025")
+	assert.NoFileExists(t, local, "the zip holds it; local_retention is 0")
+	_, err = run(t, "dev", "add", "Plan the week", "--date", "2026-12-05")
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-05", "--skip-lookup")
+
+	require.NoError(t, err)
+	assert.NotContains(t, fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"), "events/2025/")
+}
+
+func TestDailyRefusesADayOfAnArchivedYear(t *testing.T) {
+	remote := useLogRepo(t, "")
+	pushed2025(t)
+	_, err := run(t, "dev", "archive", "--year", "2025")
+	require.NoError(t, err)
+	head := fixtures.Git(t, remote, "rev-parse", "HEAD")
+
+	_, err = run(t, "dev", "daily", "--date", "2025-12-02", "--skip-lookup")
+
+	assert.EqualError(t, err, "2025 is archived in archive/2025.zip; its days can no longer run")
+	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
 }
