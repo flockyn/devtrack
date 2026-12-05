@@ -51,7 +51,7 @@ func runRm(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("%s is a Git %s event; only manual entries can be removed", shortID(found[0].ID), found[0].Type)
 	}
 	target := found[0]
-	if err := n.store.Append(cmd.Context(), event.Remove(target, time.Now().In(n.loc))); err != nil {
+	if err := n.append(cmd.Context(), event.Remove(target, time.Now().In(n.loc))); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(cmd.OutOrStdout(), "Removed %s  %s  %s  %s  %s\n",
