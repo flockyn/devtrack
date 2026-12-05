@@ -76,7 +76,7 @@ homebrew_casks:
     repository:
       owner: flockyn
       name: homebrew-tap
-      token: '{{ index .Env "TAP_GITHUB_TOKEN" }}'
+      token: '{{ .Env.TAP_GITHUB_TOKEN }}'
     directory: Casks
     homepage: https://github.com/flockyn/devtrack
     description: Turns your Git activity into a written work log.
@@ -95,7 +95,7 @@ scoops:
     repository:
       owner: flockyn
       name: scoop-bucket
-      token: '{{ index .Env "TAP_GITHUB_TOKEN" }}'
+      token: '{{ .Env.TAP_GITHUB_TOKEN }}'
     homepage: https://github.com/flockyn/devtrack
     description: Turns your Git activity into a written work log.
     license: MIT
