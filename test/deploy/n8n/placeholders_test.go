@@ -27,11 +27,12 @@ func placeholder(host string) bool {
 // deployFiles returns every file in deploy/n8n and its text.
 func deployFiles(t *testing.T) map[string]string {
 	t.Helper()
-	entries, err := os.ReadDir(deployDir(t))
+	dir := deployDir(t)
+	entries, err := os.ReadDir(dir)
 	require.NoError(t, err)
 	out := map[string]string{}
 	for _, e := range entries {
-		b, err := os.ReadFile(filepath.Join(deployDir(t), e.Name()))
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		require.NoError(t, err)
 		out[e.Name()] = string(b)
 	}
@@ -70,10 +71,8 @@ func TestWorkflowsHoldNoInstanceData(t *testing.T) {
 				assert.Equal(t, "={{ $('Config').first().json.config.chatId }}", chat, "%s: %s", name, n.Name)
 			}
 		}
-		b, err := os.ReadFile(filepath.Join(deployDir(t), name))
-		require.NoError(t, err)
 		var raw map[string]any
-		require.NoError(t, json.Unmarshal(b, &raw))
+		require.NoError(t, json.Unmarshal(w.raw, &raw))
 		assert.Equal(t, false, raw["active"], name)
 		assert.NotContains(t, raw, "id", "%s: a workflow id of an n8n instance", name)
 		assert.Empty(t, raw["pinData"], "%s: pinned data", name)

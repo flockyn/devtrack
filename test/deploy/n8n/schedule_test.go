@@ -1,7 +1,6 @@
 package n8n_test
 
 import (
-	"fmt"
 	"net/http"
 	"testing"
 	"time"
@@ -24,7 +23,6 @@ func onceADay(t *testing.T, w workflow, payload, state map[string]any) codeResul
 func TestFallbackRunsOnlyWithoutAWebhookThatDay(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
-	nodeJS(t)
 	state := map[string]any{}
 	webhookCall := map[string]any{"v": 1, "day": "2026-03-02", "events": 5}
 	fallback := map[string]any{"v": 1, "day": "2026-03-02", "fallback": true}
@@ -50,23 +48,26 @@ func TestFallbackRunsOnlyWithoutAWebhookThatDay(t *testing.T) {
 func TestOnceADayForgetsOldDays(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
-	nodeJS(t)
-	state := map[string]any{}
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := range 40 {
-		day := start.AddDate(0, 0, i).Format(time.DateOnly)
-		state = onceADay(t, w, map[string]any{"v": 1, "day": day}, state).StaticData
-	}
-	days, _ := state["webhooks"].(map[string]any)
+	state := map[string]any{"webhooks": monthOfDays(true)}
+	days := onceADay(t, w, map[string]any{"v": 1, "day": "2026-02-01"}, state).StaticData["webhooks"]
 	assert.Len(t, days, 31)
-	assert.Contains(t, days, "2026-02-09")
-	assert.NotContains(t, days, "2026-01-09")
+	assert.Contains(t, days, "2026-02-01")
+	assert.NotContains(t, days, "2026-01-01")
 }
 
-// signRequest runs the Sign request node of w with in.
-func signRequest(t *testing.T, w workflow, in map[string]any) map[string]any {
+// monthOfDays maps each day of January 2026 to v.
+func monthOfDays(v any) map[string]any {
+	out := map[string]any{}
+	for d := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC); d.Month() == time.January; d = d.AddDate(0, 0, 1) {
+		out[d.Format(time.DateOnly)] = v
+	}
+	return out
+}
+
+// signRequest runs the Sign request node of w with in at the time now.
+func signRequest(t *testing.T, w workflow, in map[string]any, now string) map[string]any {
 	t.Helper()
-	res := runCode(t, w, "Sign request", codeRun{Items: []map[string]any{in}, Nodes: map[string][]map[string]any{"Config": {{"config": config("")}}}})
+	res := runCode(t, w, "Sign request", codeRun{Items: []map[string]any{in}, Nodes: withConfig(""), Now: now})
 	require.Len(t, res.Out, 1)
 	return res.Out[0]
 }
@@ -74,17 +75,12 @@ func signRequest(t *testing.T, w workflow, in map[string]any) map[string]any {
 func TestFallbackPostsASignedRunForToday(t *testing.T) {
 	t.Parallel()
 	w := load(t, fallbackFile)
-	nodeJS(t)
-	before := time.Now().In(jakarta).Format(time.DateOnly)
-	out := signRequest(t, w, map[string]any{"request": map[string]any{"fallback": true}})
-	after := time.Now().In(jakarta).Format(time.DateOnly)
+	// 01:30 on 2 December in the configured zone.
+	out := signRequest(t, w, map[string]any{"request": map[string]any{"fallback": true}}, "2026-12-01T18:30:00Z")
 
 	body, _ := out["body"].(string)
 	assert.Equal(t, webhook.Sign(secret, []byte(body)), out["signature"])
-	assert.Contains(t, []string{
-		fmt.Sprintf(`{"v":1,"day":%q,"fallback":true}`, before),
-		fmt.Sprintf(`{"v":1,"day":%q,"fallback":true}`, after),
-	}, body)
+	assert.Equal(t, `{"v":1,"day":"2026-12-02","fallback":true}`, body)
 	assert.Equal(t, "https://n8n.example.com/webhook/devtrack/daily", out["url"])
 
 	check := runCode(t, load(t, dailyFile), "Check signature", signedPost(body, out["signature"].(string)))

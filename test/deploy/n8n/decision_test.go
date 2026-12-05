@@ -2,7 +2,6 @@ package n8n_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -30,7 +29,6 @@ func record(t *testing.T, w workflow, day, decision string, state map[string]any
 func TestDecisionAsksOnceAndServesTheAnswer(t *testing.T) {
 	t.Parallel()
 	w := load(t, decisionFile)
-	nodeJS(t)
 	first := poll(t, w, "2026-03-02", map[string]any{})
 	assert.Equal(t, map[string]any{"decision": ""}, first.Out[0]["reply"])
 	assert.Equal(t, true, first.Out[0]["ask"], "the first poll sends the question")
@@ -53,7 +51,6 @@ func TestDecisionAsksOnceAndServesTheAnswer(t *testing.T) {
 func TestDecisionRefusesUnknownAnswers(t *testing.T) {
 	t.Parallel()
 	w := load(t, decisionFile)
-	nodeJS(t)
 	res := record(t, w, "2026-03-02", "later", map[string]any{})
 	assert.Equal(t, float64(400), res.Out[0]["status"])
 	assert.Equal(t, map[string]any{"decision": ""}, poll(t, w, "2026-03-02", res.StaticData).Out[0]["reply"])
@@ -62,7 +59,6 @@ func TestDecisionRefusesUnknownAnswers(t *testing.T) {
 func TestDecisionPassesRejectedRequestsOn(t *testing.T) {
 	t.Parallel()
 	w := load(t, decisionFile)
-	nodeJS(t)
 	for _, name := range []string{"Decide", "Record answer"} {
 		in := map[string]any{"status": float64(401), "reply": map[string]any{"error": "bad signature"}}
 		res := runCode(t, w, name, codeRun{Items: []map[string]any{in}})
@@ -75,13 +71,10 @@ func TestDecisionPassesRejectedRequestsOn(t *testing.T) {
 func TestDecisionForgetsOldDays(t *testing.T) {
 	t.Parallel()
 	w := load(t, decisionFile)
-	nodeJS(t)
-	state := map[string]any{}
-	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := range 40 {
-		state = poll(t, w, start.AddDate(0, 0, i).Format(time.DateOnly), state).StaticData
-	}
-	assert.Len(t, state["decisions"], 31)
+	days := poll(t, w, "2026-02-01", map[string]any{"decisions": monthOfDays("skip")}).StaticData["decisions"]
+	assert.Len(t, days, 31)
+	assert.Contains(t, days, "2026-02-01")
+	assert.NotContains(t, days, "2026-01-01")
 }
 
 func TestDecisionSendsTheQuestionWithButtons(t *testing.T) {

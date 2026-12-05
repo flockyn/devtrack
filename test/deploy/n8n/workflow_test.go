@@ -27,6 +27,8 @@ type workflow struct {
 	Nodes       []node                               `json:"nodes"`
 	Connections map[string]map[string][][]connection `json:"connections"`
 	Settings    map[string]any                       `json:"settings"`
+
+	raw []byte // the file as exported
 }
 
 type node struct {
@@ -60,7 +62,7 @@ func load(t *testing.T, name string) workflow {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(deployDir(t), name))
 	require.NoError(t, err)
-	var w workflow
+	w := workflow{raw: b}
 	require.NoError(t, json.Unmarshal(b, &w), name)
 	return w
 }

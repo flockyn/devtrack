@@ -25,9 +25,7 @@ func TestReadmeCoversTheSetup(t *testing.T) {
 		assert.Contains(t, readme, "`"+name+"`")
 		w := load(t, name)
 		assert.Contains(t, readme, w.Name, "%s's name", name)
-		raw, err := os.ReadFile(filepath.Join(deployDir(t), name))
-		require.NoError(t, err)
-		for _, m := range envPattern.FindAllStringSubmatch(string(raw), -1) {
+		for _, m := range envPattern.FindAllStringSubmatch(string(w.raw), -1) {
 			assert.Contains(t, readme, "`"+m[1]+"`", "%s reads %s", name, m[1])
 		}
 		for _, n := range w.Nodes {

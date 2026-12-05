@@ -36,7 +36,6 @@ func route(t *testing.T, w workflow, u map[string]any) []map[string]any {
 func TestTelegramRoutesCommandsOfTheConfiguredChat(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
 	help := "Commands: /add, /status, /today, /week"
 	cases := []struct {
 		name   string
@@ -106,10 +105,9 @@ func TestTelegramSwitchSendsEachCommandOn(t *testing.T) {
 func TestTelegramButtonPostsTheSignedDecision(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
 	out := route(t, w, press(chat, "skip:2026-03-02"))
 	require.Len(t, out, 1)
-	res := runCode(t, w, "Sign button", codeRun{Items: out, Nodes: map[string][]map[string]any{"Config": {{"config": config("")}}}})
+	res := runCode(t, w, "Sign button", codeRun{Items: out, Nodes: withConfig("")})
 	signed := res.Out[0]
 	assert.Equal(t, "https://n8n.example.com/webhook/devtrack/decision", signed["url"])
 
@@ -128,9 +126,8 @@ func TestTelegramButtonPostsTheSignedDecision(t *testing.T) {
 func TestTelegramTodayRunsTheDailySummary(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
 	out := route(t, w, update(chat, "/today"))
-	res := runCode(t, w, "Sign run", codeRun{Items: out, Nodes: map[string][]map[string]any{"Config": {{"config": config("")}}}})
+	res := runCode(t, w, "Sign run", codeRun{Items: out, Nodes: withConfig("")})
 	body, _ := res.Out[0]["body"].(string)
 	assert.Contains(t, body, `"rerun":true`)
 	assert.Equal(t, "https://n8n.example.com/webhook/devtrack/daily", res.Out[0]["url"])
@@ -143,22 +140,17 @@ func TestTelegramTodayRunsTheDailySummary(t *testing.T) {
 func TestTelegramWeekSendsTheCurrentReport(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
-	c := reportCase{format: "weekly-days", day: "2026-12-01", answers: []answer{dataOnly}}
-	_, _, settings := localMode(t, c)
-	now := time.Now().In(jakarta)
-	name, err := report.RenderFilename(report.WeeklyDaysFilename, now)
+	c := reportCase{day: "2026-12-01"}
+	name, err := report.RenderFilename(report.WeeklyDaysFilename, time.Date(2026, 12, 2, 1, 30, 0, 0, jakarta))
 	require.NoError(t, err)
-	dir := logRepo(t, c, settings, "")
+	dir := logRepo(t, c, settings(t, "weekly-days"), "")
 	long := "# Week\n\n" + strings.Repeat("- a line of the report\n", 400)
 	writeFile(t, dir, name, []byte(long))
-	if time.Now().In(jakarta).Format(time.DateOnly) != now.Format(time.DateOnly) {
-		t.Skip("the day changed while the test ran")
-	}
 
 	res := runCode(t, w, "Read week", codeRun{
 		Items: []map[string]any{{"command": "week"}},
-		Nodes: map[string][]map[string]any{"Config": {{"config": config(dir)}}},
+		Nodes: withConfig(dir),
+		Now:   "2026-12-01T18:30:00Z",
 	})
 	require.Greater(t, len(res.Out), 1, "long reports go in several messages")
 	var got strings.Builder
@@ -171,7 +163,7 @@ func TestTelegramWeekSendsTheCurrentReport(t *testing.T) {
 
 	empty := runCode(t, w, "Read week", codeRun{
 		Items: []map[string]any{{"command": "week"}},
-		Nodes: map[string][]map[string]any{"Config": {{"config": config(t.TempDir())}}},
+		Nodes: withConfig(t.TempDir()),
 	})
 	assert.Equal(t, []map[string]any{{"reply": "Nothing to show."}}, empty.Out)
 }
@@ -179,19 +171,15 @@ func TestTelegramWeekSendsTheCurrentReport(t *testing.T) {
 func TestTelegramStatusCountsTodaysEvents(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
 	dir := t.TempDir()
-	now := time.Now().In(jakarta)
-	day := "events/" + now.Format("2006/01/02")
+	day := "events/2026/12/02"
 	writeFile(t, dir, day+".jsonl", []byte(`{"v":1,"id":"a"}`+"\n"+`{"v":1,"id":"b"}`+"\n"))
 	writeFile(t, dir, day+".remote.jsonl", []byte(`{"v":1,"id":"b"}`+"\n"+`{"v":1,"id":"c"}`+"\n"))
 	res := runCode(t, w, "Status", codeRun{
 		Items: []map[string]any{{"exitCode": 0, "stdout": "2026-12-01T20:00:00+07:00 docs: 2026-12-01"}},
-		Nodes: map[string][]map[string]any{"Config": {{"config": config(dir)}}},
+		Nodes: withConfig(dir),
+		Now:   "2026-12-01T18:30:00Z", // 2 December in the configured zone
 	})
-	if time.Now().In(jakarta).Format(time.DateOnly) != now.Format(time.DateOnly) {
-		t.Skip("the day changed while the test ran")
-	}
 	assert.Equal(t, []map[string]any{{
 		"reply": "Last log repo commit: 2026-12-01T20:00:00+07:00 docs: 2026-12-01\nEvents today: 3",
 	}}, res.Out)

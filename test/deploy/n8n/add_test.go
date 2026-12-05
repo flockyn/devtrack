@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-	_ "time/tzdata" // the tests use Asia/Jakarta on any machine
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -29,16 +28,13 @@ func addNote(t *testing.T, w workflow, dir string, m message) codeResult {
 	t.Helper()
 	return tryCode(t, w, "Add note", codeRun{
 		Items: []map[string]any{{"command": "add", "arg": m.Text, "date": m.Date}},
-		Nodes: map[string][]map[string]any{"Config": {{"config": config(dir)}}},
+		Nodes: withConfig(dir),
 	})
 }
 
 func TestAddWritesRemoteEvents(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
-	loc, err := time.LoadLocation("Asia/Jakarta")
-	require.NoError(t, err)
 	var msgs []message
 	require.NoError(t, json.Unmarshal(fixtures.N8nFile(t, "add.input.json"), &msgs))
 
@@ -50,7 +46,7 @@ func TestAddWritesRemoteEvents(t *testing.T) {
 		require.Len(t, res.Out, 1)
 		entry, err := collector.ParseEntry(m.Text)
 		require.NoError(t, err)
-		b, err := json.Marshal(entry.Note(time.Unix(m.Date, 0).In(loc)))
+		b, err := json.Marshal(entry.Note(time.Unix(m.Date, 0).In(jakarta)))
 		require.NoError(t, err)
 		want = append(want, string(b))
 		assert.Contains(t, res.Out[0]["reply"], "Added", m.Text)
@@ -75,7 +71,6 @@ func TestAddWritesRemoteEvents(t *testing.T) {
 func TestAddSkipsARepeatedNote(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
 	dir := t.TempDir()
 	m := message{Text: "Retro with QA 16:30-17:00", Date: 1796116542}
 	addNote(t, w, dir, m)
@@ -86,7 +81,6 @@ func TestAddSkipsARepeatedNote(t *testing.T) {
 func TestAddRejectsBadEntries(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	nodeJS(t)
 	for _, text := range []string{"", "  #app 09:00-10:00", "Standup 10:00-09:00", "Standup 25:00-26:00"} {
 		t.Run(text, func(t *testing.T) {
 			t.Parallel()
