@@ -81,3 +81,17 @@ func TestCompleteFailsWithTheMessageOfAnErrorReply(t *testing.T) {
 	assert.EqualError(t, err, "openai: 401 Unauthorized: Incorrect API key provided: sk-wrong. "+
 		"You can find your API key at https://platform.openai.com/account/api-keys.")
 }
+
+func TestCompleteSendsNoAuthorizationWithoutAKey(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Empty(t, r.Header.Values("Authorization"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(fixtures.OpenAI(t, "chat_completions.json"))
+	}))
+	t.Cleanup(srv.Close)
+	o, err := New(config.Section{"provider": "openai", "base_url": srv.URL})
+	require.NoError(t, err)
+
+	_, err = o.Complete(context.Background(), "system", "prompt")
+	assert.NoError(t, err)
+}

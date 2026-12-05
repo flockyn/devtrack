@@ -87,7 +87,9 @@ func (l *LLM) Complete(ctx context.Context, system, prompt string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("Authorization", "Bearer "+l.key)
+	if l.key != "" {
+		req.Header.Set("Authorization", "Bearer "+l.key)
+	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := l.client.Do(req)
 	if err != nil {
