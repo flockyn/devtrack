@@ -1,6 +1,21 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.3...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.5.0...0.x)
+
+## [v0.5.0](https://github.com/flockyn/devtrack/compare/v0.4.0...v0.5.0) - 2026-12-05
+
+* [0.x] Add devtrack update by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/95
+* [0.x] Add the TUI Today view by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/97
+* [0.x] Add the year-end archive by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/104
+* [0.x] Add the TUI add/edit form and delete by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/110
+* [0.x] Add the guides and the landing page by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/111
+* [0.x] Treat an empty wait_deadline as no wait by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/113
+* [0.x] Freeze the file and wire formats for v1 by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/114
+* [0.x] Add deb and rpm packages and the Homebrew and Scoop config by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/115
+* [0.x] Run the end-to-end tests on Linux, macOS and Windows by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/116
+* [0.x] Match the package names in checksums.txt on pre-releases by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/119
+* [0.x] Keep an archived year out of the log repo by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/120
+* [0.x] Finish the TUI's store calls before it returns by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/121
 
 ## [v0.5.0-rc.3](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.2...v0.5.0-rc.3) - 2026-12-05
 
