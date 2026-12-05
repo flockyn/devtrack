@@ -208,6 +208,48 @@ func TestDecodeSkipsBadLines(t *testing.T) {
 	assert.Equal(t, []string{good.ID, good.ID}, ids(got))
 }
 
+func TestRawReadsEveryVersion1EventType(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	day := at(1, 12, 0)
+	writeDay(t, s, day, fixtures.V1(t, "events.jsonl"))
+
+	got, err := s.Raw(t.Context(), day)
+
+	require.NoError(t, err)
+	var types []event.Type
+	for _, e := range got {
+		types = append(types, e.Type)
+	}
+	assert.Equal(t, []event.Type{event.Commit, event.Checkout, event.Merge, event.Rewrite, event.Push,
+		event.Note, event.NoteUpdated, event.NoteRemoved}, types)
+}
+
+func TestDayIgnoresUnknownFields(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	day := at(1, 12, 0)
+	good := newNote("ok", at(1, 9, 0)).Sealed()
+	line := strings.Replace(string(encodeLines(t, []event.Event{good})), `"v":1,`, `"v":1,"mood":"calm",`, 1)
+	writeDay(t, s, day, []byte(line))
+
+	got, err := s.Day(t.Context(), day)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{good.ID}, ids(got))
+}
+
+func TestDayRefusesAnEventOfANewerVersion(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	day := at(1, 12, 0)
+	good := newNote("ok", at(1, 9, 0)).Sealed()
+	newer := `{"v":2,"id":"x","type":"note","time":"2026-12-01T09:00:00Z","text":"later"}` + "\n"
+	writeDay(t, s, day, append(encodeLines(t, []event.Event{good}), newer...))
+
+	_, err := s.Day(t.Context(), day)
+
+	require.ErrorIs(t, err, event.ErrNewerVersion)
+	assert.ErrorContains(t, err, "event version 2 is newer than this devtrack reads (1); update devtrack")
+}
+
 func TestDecodeReadError(t *testing.T) {
 	boom := errors.New("boom")
 	_, err := decode(iotest.ErrReader(boom))

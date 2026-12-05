@@ -6,7 +6,7 @@
 {"v":1,"id":"7b47d370948374b5","type":"note_updated","time":"2026-12-01T13:00:00+07:00","kind":"meeting","text":"Sprint planning","time_from":"10:00","time_to":"11:30","target":"83424650e8569ad7","target_time":"2026-12-01T10:00:00+07:00"}
 {"v":1,"id":"33f62f13cd717b61","type":"note","time":"2026-12-01T12:00:00+07:00","kind":"work","text":"Lunch"}
 {"v":1,"id":"e4faa6840cf69cfb","type":"note_removed","time":"2026-12-02T08:00:00+07:00","target":"33f62f13cd717b61","target_time":"2026-12-01T12:00:00+07:00"}
-{"v":2,"id":"0000000000000000","type":"commit","time":"2026-12-01T11:00:00+07:00","repo":"app"}
+{"v":0,"id":"0000000000000000","type":"commit","time":"2026-12-01T11:00:00+07:00","repo":"app"}
 {"v":1,"id":"29cfc599cb58472e","type":"push","time":"2026-12-01T10:00:00Z","repo":"app","branch":"feature/login","sha":"0123456789abcdef0123456789abcdef01234567","ref":"refs/heads/feature/login"}
 
 {"v":1,"id":"7b47d370948374b5","type":"note_updated","time":"2026-12-01T13:00:00+07:00","kind":"meeting","text":"Sprint planning","time_from":"10:00","time_to":"11:30","target":"83424650e8569ad7","target_time":"2026-12-01T10:00:00+07:00"}

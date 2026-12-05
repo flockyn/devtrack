@@ -68,6 +68,18 @@ func TestReporterMergesADayAgainWithoutTheLinesOfTheEarlierRunGolden(t *testing.
 	fixtures.AssertReport(t, "weekly-days/merged_again_monday.golden.md", got.Section)
 }
 
+func TestReporterMergesIntoAVersion1LogRepo(t *testing.T) {
+	r := newReporter(t)
+	write(t, r.Dir, "logs/2026/2026_W10_Mar_02-Mar_06.md", string(fixtures.V1(t, "report.md")))
+	write(t, r.Dir, "events/2026/03/02.generated.md", string(fixtures.V1(t, "generated.md")))
+
+	got, err := r.Merge(t.Context(), branchDay("https://github.com/acme/app/pull/7"))
+
+	require.NoError(t, err)
+	assert.Equal(t, "## Monday - Mar_02\n\n- Called the bank about the sandbox\n\n- app\n"+
+		"    - [app#7](https://github.com/acme/app/pull/7) open, checks failed\n    - Add login form\n", string(got.Section))
+}
+
 // write writes content to the slash-separated path rel under dir.
 func write(t *testing.T, dir, rel, content string) {
 	t.Helper()

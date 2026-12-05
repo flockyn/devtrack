@@ -55,5 +55,6 @@ go test ./test/docs/
 ```
 
 The tests run both installers against a fake release server, check that every relative link in the README and the
-guides resolves, and that the configuration guide documents exactly the keys of the config schema. The PowerShell tests run when `pwsh` (or Windows PowerShell on Windows) is installed and are skipped otherwise. CI
+guides resolves, that the configuration guide documents exactly the keys of the config schema, and that the formats
+guide documents every event field. The PowerShell tests run when `pwsh` (or Windows PowerShell on Windows) is installed and are skipped otherwise. CI
 also runs ShellCheck on `install.sh` and PSScriptAnalyzer on `install.ps1`.

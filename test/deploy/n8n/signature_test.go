@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/webhook"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 const secret = "s3cret"
@@ -39,6 +40,8 @@ func signedPost(body, sig string) codeRun {
 func TestBodySignatureIsChecked(t *testing.T) {
 	t.Parallel()
 	body := `{"v":1,"day":"2026-03-02","events":5,"repos":[],"lookup":{"changes":0,"notes":[]}}`
+	v1 := strings.TrimSpace(string(fixtures.V1(t, "payload.json")))
+	extra := strings.Replace(body, `"v":1,`, `"v":1,"later":true,`, 1)
 	cases := []struct {
 		name   string
 		in     codeRun
@@ -53,6 +56,8 @@ func TestBodySignatureIsChecked(t *testing.T) {
 			in.Items[0]["config"] = map[string]any{"secret": ""}
 			return in
 		}(), 401},
+		{"v1 fixture", signedPost(v1, webhook.Sign(secret, []byte(v1))), 200},
+		{"unknown field", signedPost(extra, webhook.Sign(secret, []byte(extra))), 200},
 		{"not a v1 payload", signedPost(`{"v":2}`, webhook.Sign(secret, []byte(`{"v":2}`))), 400},
 	}
 	for _, file := range []string{dailyFile, decisionFile} {

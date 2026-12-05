@@ -99,6 +99,6 @@ func TestConfigShowRejectsInvalidFile(t *testing.T) {
 	writeConfig(t, path, "version = 3\n")
 
 	out, err := run(t, "dev", "config", "show")
-	assert.EqualError(t, err, path+":1: version: unsupported version 3; this build reads version 1")
+	assert.EqualError(t, err, path+":1: version: config version 3 is newer than this devtrack reads (1); update devtrack")
 	assert.Empty(t, out)
 }

@@ -330,6 +330,29 @@ func TestLoadDayUsesThePublishedPrompt(t *testing.T) {
 	assert.Equal(t, "A prompt of the user's own.\n", res.Out[0]["system"])
 }
 
+func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	dir := t.TempDir()
+	writeFile(t, dir, "events/2026/12/01.jsonl", fixtures.V1(t, "events.jsonl"))
+	writeFile(t, dir, "events/2026/12/01.changes.json", fixtures.V1(t, "changes.json"))
+	for _, name := range []string{"prompt.md", "report.toml", "weekly-days/day.md.tmpl", "weekly-days/file.md.tmpl"} {
+		writeFile(t, dir, ".devtrack/"+name, fixtures.V1(t, "devtrack/"+name))
+	}
+
+	res := runCode(t, w, "Load day", codeRun{Items: []map[string]any{{"day": "2026-12-01"}}, Nodes: withConfig(dir)})
+
+	require.Len(t, res.Out, 1)
+	out := res.Out[0]
+	assert.Equal(t, "logs/2026/2026_W49_Nov_30-Dec_04.md", out["path"])
+	assert.Equal(t, "events/2026/12/01.generated.md", out["generated"])
+	assert.Equal(t, string(fixtures.V1(t, "devtrack/prompt.md")), out["system"])
+	assert.Equal(t, "## Tuesday - Dec_01\n\n- shop\n    - shop#feature/login in progress\n    - shop#main in progress\n"+
+		"    - Add login form\n- Add login form\n"+
+		"    - [#12](https://gitlab.example.com/team/app/-/merge_requests/12) merged, checks passed\n"+
+		"- Fix the header\n    - [#7](https://github.example.com/team/web/pull/7) open\n", out["plain"])
+}
+
 func TestLoadDayWithoutEventsMakesNoReport(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)

@@ -118,6 +118,11 @@ func TestParseExampleConfig(t *testing.T) {
 	assert.NoError(t, err)
 }
 
+func TestParseVersion1Config(t *testing.T) {
+	_, err := Parse("config", fixtures.V1(t, "config.toml"))
+	assert.NoError(t, err)
+}
+
 func readExample(t *testing.T) []byte {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("..", "..", "examples", "config"))

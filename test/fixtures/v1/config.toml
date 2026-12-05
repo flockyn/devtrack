@@ -1,0 +1,107 @@
+# DevTrack configuration: every option, with example values.
+#
+# Location: ~/.config/devtrack/config on Linux and macOS ($XDG_CONFIG_HOME is
+# honoured), %APPDATA%\devtrack\config on Windows, or $DEVTRACK_HOME/config/config
+# when DEVTRACK_HOME is set. "config.toml" is accepted too. `devtrack init`
+# writes a shorter starter. The guide to every key:
+# https://flockyn.github.io/devtrack/guides/configuration.html
+#
+# The file may hold secrets, so DevTrack refuses it when other users can read
+# it (fix with `chmod 600` on Linux and macOS). Any secret may instead be
+# "env:NAME" to read it from the environment variable NAME.
+#
+# `devtrack config validate` checks this file; unknown keys are errors.
+# `devtrack config show` prints it with defaults filled in and secrets masked.
+# vim: ft=toml
+
+version    = 1                        # config format version; required
+timezone   = "Europe/Berlin"          # IANA name; empty = the system's time zone
+identities = ["you@example.com", "you@work.example.com"]  # whose activity is recorded
+
+[collect]
+roots   = ["~/code"]                  # repositories under these folders are tracked
+exclude = ["~/code/sandbox/**"]       # glob patterns to skip
+
+[collect.aliases]                     # repository path = display name
+"~/code/shop-api" = "shop"
+
+[collect.redaction]
+enabled  = false                      # mask matches in commit subjects, branch and ref names, and notes
+patterns = ['(?i)customer-\d+']       # regular expressions; matches become [REDACTED]
+
+[schedule]
+days          = ["mon", "tue", "wed", "thu", "fri"]  # mon … sun
+time          = "17:00"               # local time in `timezone`
+wait_deadline = "19:00"               # stop waiting for an unreachable requires_vpn host; after time; empty = no wait
+
+[log_repo]
+path   = "~/worklog"                  # local clone of the log repository
+remote = "git@example.com:you/worklog.git"
+
+# Code hosts, to look up merge and pull requests. One table per host.
+[[hosts]]
+type         = "gitlab"               # any GitLab, self-hosted included
+url          = "https://gitlab.example.com"
+token        = "env:GITLAB_TOKEN"
+requires_vpn = true                   # when unreachable, wait until wait_deadline, asking on Telegram
+ssl_verify   = true                   # false only for a server whose certificate cannot be verified; the token is then sent without checking who answers
+
+[[hosts]]
+type         = "github"
+url          = "https://github.example.com"  # GitHub Enterprise Server; omit for github.com
+token        = "env:GITHUB_TOKEN"
+requires_vpn = false
+ssl_verify   = true
+
+# The model that writes the daily summary (local mode).
+[llm]
+provider = "anthropic"                # anthropic | openai | ollama
+model    = ""                         # empty = the provider's default
+api_key  = "env:ANTHROPIC_API_KEY"    # required for anthropic, optional for openai, unused by ollama
+base_url = ""                         # API URL; empty = the provider's (set it for an OpenAI-compatible endpoint or Ollama)
+language = "English"                  # language the report is written in; empty = as the prompt says
+
+[report]
+format   = "weekly-days"              # weekly-days | daily | path to a template directory
+prompt   = "default"                  # default | path to a prompt file
+# File name pattern; the default depends on the format. Required with a template directory.
+filename = "logs/{{.ISOYear}}/{{.ISOYear}}_W{{.ISOWeek}}_{{.Monday}}-{{.Friday}}.md"
+
+[pipeline]
+mode = "local"                        # local | remote (n8n runs the summary and outputs)
+
+[pipeline.remote]                     # VPN decisions are polled from .../devtrack/decision
+webhook = "https://n8n.example.com/webhook/devtrack/daily"
+secret  = "env:DEVTRACK_WEBHOOK_SECRET" # signs each request (X-DevTrack-Signature)
+
+# Where the report goes besides the log repository.
+[[outputs]]
+type     = "telegram"                 # also answers questions, such as VPN prompts
+token    = "env:TELEGRAM_BOT_TOKEN"
+chat_id  = 123456789
+base_url = ""                         # Bot API URL; empty = https://api.telegram.org
+
+[[outputs]]
+type          = "gdrive"
+folder        = "Activity/{{.ISOYear}}"  # a pattern like report.filename; empty = My Drive
+format        = "docx"                # docx | md
+client_id     = "0000000000.apps.googleusercontent.com"
+client_secret = "env:GDRIVE_CLIENT_SECRET"  # then sign in once with `devtrack auth gdrive`
+
+[[outputs]]
+type   = "webhook"                    # POSTs the report as JSON
+url    = "https://hooks.example.com/devtrack"
+secret = "env:REPORT_WEBHOOK_SECRET"
+
+[[outputs]]
+type = "file"
+path = "~/Documents/worklog"
+
+[archive]
+enabled          = true
+grace            = "7d"               # wait after the year's last ISO week ends
+name             = "archive/{{.Year}}.zip"
+include          = ["logs", "events"] # logs by ISO year, events by calendar year
+remove_originals = true               # Git history still has them
+send_to_outputs  = true               # gdrive uploads the zip, telegram sends a summary
+local_retention  = 0                  # days to keep pushed local events of archived years; 0 = delete them

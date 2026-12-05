@@ -189,14 +189,18 @@ func readFile(path string) ([]event.Event, error) {
 	return decode(f)
 }
 
-// decode parses JSONL from r, skipping blank, malformed and invalid lines.
-// It accepts LF and CRLF line endings.
+// decode parses JSONL from r, skipping blank, malformed and invalid lines,
+// and refusing an event of a newer version. It accepts LF and CRLF line endings.
 func decode(r io.Reader) ([]event.Event, error) {
 	br := bufio.NewReader(r)
 	var evs []event.Event
 	for {
 		line, err := br.ReadBytes('\n')
-		if e, ok := parse(line); ok {
+		e, ok, perr := parse(line)
+		if perr != nil {
+			return nil, perr
+		}
+		if ok {
 			evs = append(evs, e)
 		}
 		if errors.Is(err, io.EOF) {
@@ -208,16 +212,24 @@ func decode(r io.Reader) ([]event.Event, error) {
 	}
 }
 
-func parse(line []byte) (event.Event, bool) {
+// parse returns the event on line, false for a line to skip, and an error
+// for an event of a newer version, which this build must not drop.
+func parse(line []byte) (event.Event, bool, error) {
 	line = bytes.TrimSpace(line)
 	if len(line) == 0 {
-		return event.Event{}, false
+		return event.Event{}, false, nil
 	}
 	var e event.Event
-	if err := json.Unmarshal(line, &e); err != nil || e.Validate() != nil {
-		return event.Event{}, false
+	if err := json.Unmarshal(line, &e); err != nil {
+		return event.Event{}, false, nil
 	}
-	return e, true
+	if err := e.Validate(); err != nil {
+		if errors.Is(err, event.ErrNewerVersion) {
+			return event.Event{}, false, fmt.Errorf("read day file: %w", err)
+		}
+		return event.Event{}, false, nil
+	}
+	return e, true, nil
 }
 
 // fold drops repeated ids, applies corrections to their notes in file order

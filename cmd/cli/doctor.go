@@ -49,7 +49,8 @@ func newDoctorCmd() *cobra.Command {
 		Use:   "doctor",
 		Short: "Check the config, Git, the hooks and the event store",
 		Long: `Runs every check and lists each one as pass, warn or fail, with a fix for
-each problem. Exits non-zero when any check fails.`,
+each problem, and explains any config change that a config written for an
+earlier 0.x version needs. Exits non-zero when any check fails.`,
 		Args: cobra.NoArgs,
 		RunE: runDoctor,
 	}
@@ -113,7 +114,8 @@ func (d *doctor) err() error {
 	return fmt.Errorf("%d of %d checks failed", failed, len(d.checks))
 }
 
-// checkConfig checks that the config file exists, parses and is owner-only.
+// checkConfig checks that the config file exists, parses and is owner-only,
+// and explains each change a config from an earlier 0.x version needs.
 func (d *doctor) checkConfig() {
 	path, found, err := configPath(d.cmd)
 	if err != nil {
@@ -133,6 +135,9 @@ func (d *doctor) checkConfig() {
 		d.fail("config", err.Error(), "edit "+path+", then run \"devtrack config validate\"")
 	} else {
 		d.pass("config", path+" is valid")
+	}
+	for _, u := range config.Upgrades(data) {
+		d.warn("config upgrade", u.Detail, u.Fix)
 	}
 	err = platform.CheckPrivateFile(path)
 	var insecure *platform.InsecureFileError

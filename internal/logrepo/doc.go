@@ -67,6 +67,8 @@
 // looked up, those with no request included, and keeps the rest, so a host
 // that was skipped or unreachable keeps its earlier records. A lookup that
 // looked up no branch writes nothing. The file is committed with the events.
+// A file of a newer version fails the sync with a request to update devtrack,
+// rather than being rewritten as version 1; unknown fields are ignored.
 //
 // # Year-end archive
 //

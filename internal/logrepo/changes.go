@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 )
 
@@ -63,7 +64,7 @@ func (r *Repo) writeChanges() error {
 }
 
 // keptChanges returns the records in the file at path whose branch is not in
-// looked; none when there is no file.
+// looked; none when there is no file. It refuses a file of a newer version.
 func keptChanges(path string, looked []host.Branch) ([]Change, error) {
 	kept := []Change{}
 	b, err := os.ReadFile(path)
@@ -73,6 +74,9 @@ func keptChanges(path string, looked []host.Branch) ([]Change, error) {
 	var old changesFile
 	if err == nil {
 		err = json.Unmarshal(b, &old)
+	}
+	if err == nil && old.V > changesVersion {
+		err = event.NewerVersion("change records", old.V, changesVersion)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read change records: %w", err)

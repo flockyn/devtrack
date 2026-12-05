@@ -39,6 +39,7 @@ var (
 	ErrNoTarget      = errors.New("correction has no target id")
 	ErrNoTargetTime  = errors.New("correction has no target time")
 	ErrWrongVersion  = errors.New("unsupported event version")
+	ErrNewerVersion  = errors.New("newer than this devtrack reads")
 	ErrNoID          = errors.New("event has no id")
 	ErrNotCorrection = errors.New("not a note correction")
 )
@@ -64,6 +65,12 @@ type Event struct {
 	Project    string    `json:"project,omitempty"`    // repo or alias a note belongs to
 	Target     string    `json:"target,omitempty"`     // id of the note a correction changes
 	TargetTime time.Time `json:"target_time,omitzero"` // time of that note
+}
+
+// NewerVersion returns ErrNewerVersion for a what of version got, newer than
+// the version want that this build reads, asking to update devtrack.
+func NewerVersion(what string, got, want int) error {
+	return fmt.Errorf("%s version %d is %w (%d); update devtrack", what, got, ErrNewerVersion, want)
 }
 
 // Known reports whether t is one of the defined event types.
@@ -104,6 +111,8 @@ func (e Event) Sealed() Event {
 // Validate reports why e cannot be stored, or nil.
 func (e Event) Validate() error {
 	switch {
+	case e.V > Version:
+		return NewerVersion("event", e.V, Version)
 	case e.V != Version:
 		return fmt.Errorf("%w: %d", ErrWrongVersion, e.V)
 	case !e.Type.Known():

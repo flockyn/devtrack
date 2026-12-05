@@ -97,6 +97,33 @@ func TestLoadFormatCustom(t *testing.T) {
 	assert.Equal(t, "# Team 2026-W01\n", string(file))
 }
 
+func TestVersion1CustomFormatRendersEveryField(t *testing.T) {
+	override := fstest.MapFS{
+		"team/file.md.tmpl": {Data: fixtures.V1(t, "format/team/file.md.tmpl")},
+		"team/day.md.tmpl":  {Data: fixtures.V1(t, "format/team/day.md.tmpl")},
+	}
+	f, err := LoadFormat("team", override)
+	require.NoError(t, err)
+
+	file, err := f.RenderFile(date(2025, 12, 31))
+	require.NoError(t, err)
+	day, err := f.RenderDay(Day{
+		Date:     date(2025, 12, 31),
+		Work:     []Entry{{Text: "Review", Time: TimeRange{From: "09:00", To: "10:00"}}},
+		Meetings: []Entry{{Text: "Standup"}},
+		Tasks:    []Task{{Repo: "app", Lines: []string{"Add login form"}}},
+		Blockers: []Entry{{Text: "VPN down"}},
+		Next:     []Entry{{Text: "Deploy"}},
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, "# 2026-W01 Dec_29 to Jan_02, from Wednesday 2025-12-31 (2025)\n\n"+
+		"## Monday - Dec_29\n\n## Tuesday - Dec_30\n\n## Wednesday - Dec_31\n\n"+
+		"## Thursday - Jan_01\n\n## Friday - Jan_02\n", string(file))
+	assert.Equal(t, "## Wednesday - Dec_31 (2025-12-31)\n- Review [09:00 - 10:00]\n- meeting: Standup\n"+
+		"- app\n    - Add login form\n- blocker: VPN down\n- next: Deploy\n", string(day))
+}
+
 func TestLoadFormatErrors(t *testing.T) {
 	tests := []struct {
 		name     string

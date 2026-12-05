@@ -1,0 +1,43 @@
+devtrack
+devtrack --no-tui bool
+devtrack --update bool
+devtrack --config (persistent) string
+devtrack add ["<text>"]
+devtrack add --date string
+devtrack add --editor bool
+devtrack add --kind string
+devtrack add --project string
+devtrack add --time string
+devtrack archive
+devtrack archive --dry-run bool
+devtrack archive --year int
+devtrack auth
+devtrack auth gdrive
+devtrack bot
+devtrack config
+devtrack config show
+devtrack config validate
+devtrack convert
+devtrack convert docx <in.md>
+devtrack convert docx --output -o string
+devtrack daily
+devtrack daily --date string
+devtrack daily --skip-lookup bool
+devtrack doctor
+devtrack doctor --json bool
+devtrack hook <name> [args...]
+devtrack init
+devtrack init --no-edit bool
+devtrack install
+devtrack list
+devtrack list --date string
+devtrack report
+devtrack report preview
+devtrack report preview --date string
+devtrack rm <id>
+devtrack status
+devtrack status --json bool
+devtrack uninstall
+devtrack uninstall --keep-data bool
+devtrack update
+devtrack update --major bool
