@@ -129,6 +129,7 @@ jobs:
           permission-contents: write
 
       - name: Build and publish the release
+        id: publish
         env:
           GITHUB_TOKEN: ${{ github.token }}
           MAKE_LATEST: ${{ steps.latest.outputs.make_latest }}
@@ -136,10 +137,13 @@ jobs:
         run: |
           goreleaser release --clean --release-notes "$RUNNER_TEMP/notes.md"
 
+      # Also after GoReleaser failed late, such as at the taps: once the release is out, it belongs in the changelog.
       - name: Update CHANGELOG.md
+        if: ${{ !cancelled() && steps.publish.outcome != 'skipped' }}
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          if ! gh release view "v$VERSION" >/dev/null 2>&1; then echo "v$VERSION was not released; nothing to record"; exit 0; fi
           previous=$(cat "$RUNNER_TEMP/previous.txt")
           url="https://github.com/$GITHUB_REPOSITORY"
           compare="$url/compare/${previous:-v$VERSION}...v$VERSION"
