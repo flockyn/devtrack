@@ -132,16 +132,91 @@ func firstLine(b []byte) string {
 }
 
 // Fallback builds the section without the LLM: the old section's
-// hand-written lines, then the plain section's body.
+// hand-written lines, each under its parent bullet when the plain section has
+// it, the others first.
 func Fallback(old, plain []byte) []byte {
 	if len(handWritten(old, plain)) == 0 {
 		return plain
 	}
-	all := lines(plain)
-	out := append([]string{all[0], ""}, withoutData(old, plain)...)
+	top, body := nest(old, plain)
+	out := append([]string{firstLine(plain), ""}, top...)
 	out = append(out, "")
-	out = append(out, all[1:]...)
+	out = append(out, body...)
 	return []byte(strings.Join(squeeze(out), "\n") + "\n")
+}
+
+// nest returns the plain section's body with the old section's hand-written
+// lines under their parents, after the sibling they followed or else last,
+// and the hand-written lines whose parent it does not have.
+func nest(old, plain []byte) (top, body []string) {
+	body = lines(plain)[1:]
+	all := lines(old)[1:]
+	par := parents(all)
+	data, urls := lineSet(plain), urlSet(plain)
+	for i, line := range all {
+		if n := normalize(line); n != "" && (data[n] || hasAny(line, urls)) {
+			continue
+		}
+		q := -1
+		if par[i] >= 0 {
+			q = find(body, 0, len(body), all[par[i]])
+		}
+		if q < 0 {
+			top = append(top, line)
+			continue
+		}
+		at := subtreeEnd(body, q)
+		for j := i - 1; j > par[i]; j-- {
+			if s := find(body, q+1, subtreeEnd(body, q), all[j]); par[j] == par[i] && s >= 0 {
+				at = subtreeEnd(body, s)
+				break
+			}
+		}
+		body = slices.Insert(body, at, line)
+	}
+	return top, body
+}
+
+// parents returns the index of each line's parent: the nearest non-blank
+// line above it with less indentation, or -1.
+func parents(all []string) []int {
+	par := make([]int, len(all))
+	for i, line := range all {
+		par[i] = -1
+		for j := i - 1; j >= 0 && normalize(line) != ""; j-- {
+			if normalize(all[j]) != "" && indent(all[j]) < indent(line) {
+				par[i] = j
+				break
+			}
+		}
+	}
+	return par
+}
+
+func indent(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " \t"))
+}
+
+// find returns the index of the first of all[from:to] that is the same line
+// as line, the same text or a link to the same URL, or -1.
+func find(all []string, from, to int, line string) int {
+	n, urls := normalize(line), urlSet([]byte(line))
+	for i := from; i < to && n != ""; i++ {
+		if normalize(all[i]) == n || hasAny(all[i], urls) {
+			return i
+		}
+	}
+	return -1
+}
+
+// subtreeEnd returns the index after the i-th line and the lines below it
+// that are indented more.
+func subtreeEnd(all []string, i int) int {
+	j := i + 1
+	for j < len(all) && normalize(all[j]) != "" && indent(all[j]) > indent(all[i]) {
+		j++
+	}
+	return j
 }
 
 // squeeze turns each run of blank lines into one and drops trailing ones.

@@ -217,3 +217,31 @@ func TestMergeAgainAsksTheLLMWithoutTheLinesOfAnEarlierMerge(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{`hand-written line missing: "- Called the bank about the sandbox"`}, got.Problems)
 }
+
+// requestDay is a day of review work and app's request #7 with the checks state.
+func requestDay(work, checks string) Day {
+	return Day{Date: date(2025, 12, 5), Work: []Entry{{Text: work}}, Tasks: []Task{{Repo: "app", Lines: []string{"Add login form"},
+		Changes: []Change{{Number: 7, URL: "https://github.com/acme/app/pull/7", State: "open, checks " + checks}}}}}
+}
+
+// mergedWith returns the day merged once and the report file after line was
+// added by hand after the line holding after.
+func mergedWith(t *testing.T, day Day, after, line string) Current {
+	t.Helper()
+	first, err := newMerger(t, nil).Merge(t.Context(), Current{}, day)
+	require.NoError(t, err)
+	at := strings.Index(string(first.Section), after)
+	require.GreaterOrEqual(t, at, 0)
+	end := at + strings.Index(string(first.Section[at:]), "\n") + 1
+	edited := string(first.Section[:end]) + line + "\n" + string(first.Section[end:])
+	return Current{Doc: []byte("# Week\n\n" + edited), Generated: first.Generated}
+}
+
+func TestMergeAgainKeepsAHandWrittenLineUnderItsParentGolden(t *testing.T) {
+	cur := mergedWith(t, requestDay("Review onboarding docs", "failed"), "checks failed", "    - Pairing with QA on the login flow")
+
+	got, err := newMerger(t, nil).Merge(t.Context(), cur, requestDay("Review onboarding docs", "passed"))
+
+	require.NoError(t, err)
+	fixtures.AssertReport(t, "weekly-days/merged_again_under_parent_friday.golden.md", got.Section)
+}
