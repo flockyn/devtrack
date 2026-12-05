@@ -52,14 +52,19 @@ func newDailyCmd() *cobra.Command {
 					return err
 				}
 			}
+			rep, err := pipeline.NewReporter(cfg)
+			if err != nil {
+				return err
+			}
 			s := store.New(paths, loc)
 			d := &pipeline.Daily{
-				Day:    day,
-				Mode:   cfg.Pipeline.Mode,
-				Store:  s,
-				Lookup: lookup,
-				Push:   logrepo.New(cfg.LogRepo, s, paths.State).Sync,
-				Log:    cmd.ErrOrStderr(),
+				Day:      day,
+				Mode:     cfg.Pipeline.Mode,
+				Store:    s,
+				Lookup:   lookup,
+				Push:     logrepo.New(cfg.LogRepo, s, paths.State).Sync,
+				Reporter: rep,
+				Log:      cmd.ErrOrStderr(),
 			}
 			return d.Run(cmd.Context())
 		},

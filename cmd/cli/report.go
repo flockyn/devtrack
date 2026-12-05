@@ -3,16 +3,13 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
+	"io"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
-	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/store"
 )
 
@@ -49,15 +46,7 @@ func newReportPreviewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			evs, err := store.New(paths, loc).Day(cmd.Context(), day)
-			if err != nil {
-				return err
-			}
-			m, err := pipeline.NewMerger(cfg)
-			if err != nil {
-				return err
-			}
-			doc, err := readReport(cfg.LogRepo.Path, cfg.Report.Filename, day)
+			rep, err := pipeline.NewReporter(cfg)
 			if err != nil {
 				return err
 			}
@@ -67,42 +56,20 @@ func newReportPreviewCmd() *cobra.Command {
 				return err
 			}
 			lookup.Deadline = now // a preview does not wait for a VPN
-			found, err := lookup.Run(cmd.Context(), day, evs)
-			if err != nil {
-				found.Notes = append(found.Notes, "lookup failed: "+err.Error())
-			}
-			for _, n := range found.Notes {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "lookup: note:", n)
-			}
-			merged, err := m.Merge(cmd.Context(), doc, pipeline.BuildDay(day, evs, found.Changes))
-			if err != nil {
+			d := &pipeline.Daily{Day: day, Store: store.New(paths, loc), Lookup: lookup, Reporter: rep, Log: io.Discard}
+			if err := d.Run(cmd.Context()); err != nil && !errors.Is(err, pipeline.ErrPartial) {
 				return err
 			}
-			if merged.Fallback && len(merged.Problems) > 0 {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "summary: using the plain list:", merged.Problems)
+			for _, n := range d.Found.Notes {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "lookup: note:", n)
 			}
-			_, err = cmd.OutOrStdout().Write(merged.Section)
+			if d.Summary.Fallback && len(d.Summary.Problems) > 0 {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "summary: using the plain list:", d.Summary.Problems)
+			}
+			_, err = cmd.OutOrStdout().Write(d.Summary.Section)
 			return err
 		},
 	}
 	cmd.Flags().StringVar(&date, "date", "", "day to preview, YYYY-MM-DD (default: today)")
 	return cmd
-}
-
-// readReport returns the report file holding day in the log repo, or nil
-// when it does not exist yet.
-func readReport(repo, pattern string, day time.Time) ([]byte, error) {
-	dir, err := platform.ExpandHome(repo, platform.SystemEnv().Home)
-	if err != nil {
-		return nil, fmt.Errorf("log_repo.path %w", err)
-	}
-	name, err := report.RenderFilename(pattern, day)
-	if err != nil {
-		return nil, err
-	}
-	doc, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(name)))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	return doc, err
 }
