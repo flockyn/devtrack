@@ -6,7 +6,7 @@ import (
 )
 
 // Pull clones the log repo when it is missing, then rebases it on the
-// remote's branch.
+// remote's branch, if the remote has it yet.
 func (r *Repo) Pull(ctx context.Context) error {
 	dir, err := Dir(r.cfg)
 	if err != nil {
@@ -21,6 +21,10 @@ func (r *Repo) Pull(ctx context.Context) error {
 	}
 	branch, err := r.git(ctx, "symbolic-ref", "--short", "HEAD")
 	if err != nil {
+		return err
+	}
+	heads, err := r.git(ctx, "ls-remote", "--heads", "origin", branch)
+	if err != nil || heads == "" {
 		return err
 	}
 	_, err = r.git(ctx, "pull", "-q", "--rebase", "origin", branch)

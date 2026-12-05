@@ -64,3 +64,11 @@ func TestPushedIsADayBeforeTheCheckpointUnchangedSinceTheSync(t *testing.T) {
 	require.NoError(t, m.store.Append(t.Context(), note("c", at(1, 10))))
 	assert.False(t, pushed(1), "changed since the sync")
 }
+
+func TestPullOfAnEmptyRemoteOnlyClones(t *testing.T) {
+	m := newMachine(t, newRemote(t))
+
+	require.NoError(t, m.repo.Pull(t.Context()))
+
+	assert.DirExists(t, filepath.Join(m.cfg.Path, ".git"))
+}
