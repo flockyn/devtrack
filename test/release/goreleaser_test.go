@@ -111,9 +111,10 @@ func TestTapTemplatesRenderWithAndWithoutTheToken(t *testing.T) {
 	tmpls := tapTemplates(t)
 	for i := 0; i < len(tmpls); i += 2 {
 		token, skip := tmpls[i], tmpls[i+1]
+		// GoReleaser accepts a repository token only in this exact form.
+		assert.Equal(t, `{{ .Env.TAP_GITHUB_TOKEN }}`, token)
 		assert.Equal(t, "secret", renderEnv(t, token, map[string]string{"TAP_GITHUB_TOKEN": "secret"}))
 		assert.Equal(t, "auto", renderEnv(t, skip, map[string]string{"TAP_GITHUB_TOKEN": "secret"}))
 		assert.Equal(t, "true", renderEnv(t, skip, map[string]string{}))
-		assert.Empty(t, renderEnv(t, token, map[string]string{}))
 	}
 }
