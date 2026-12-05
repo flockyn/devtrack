@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -249,6 +251,54 @@ func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
 	require.Len(t, evs, 1)
 	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
 	assert.Contains(t, out.String(), "Added "+evs[0].ID[:8]+"  15:00  meeting  Call [REDACTED]\n")
+}
+
+// storeCallRunning reports whether a goroutine is inside a call into the store.
+func storeCallRunning() bool {
+	buf := make([]byte, 1<<20)
+	return strings.Contains(string(buf[:runtime.Stack(buf, true)]), "internal/store.(*Store)")
+}
+
+// holdStoreLock takes the store's lock until the test ends, so the TUI's
+// calls into the store wait for it.
+func holdStoreLock(t *testing.T) {
+	t.Helper()
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(paths.State, 0o700))
+	held, err := platform.Lock(context.Background(), filepath.Join(paths.State, store.LockFileName))
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, held.Close()) })
+}
+
+func TestAddFormLeavesNoStoreCallRunningWhenItReturns(t *testing.T) {
+	useNotes(t, "")
+	holdStoreLock(t)
+	cmd := NewRootCmd("dev")
+	cmd.SetContext(context.Background())
+	cmd.SetIn(strings.NewReader("\x03")) // ctrl+c while the suggestions wait for the lock
+	cmd.SetOut(io.Discard)
+	n, err := openNotes(cmd)
+	require.NoError(t, err)
+
+	require.NoError(t, runAddForm(cmd, n, event.Event{Time: tuesday, Kind: "meeting"}))
+
+	assert.Never(t, storeCallRunning, 200*time.Millisecond, 10*time.Millisecond,
+		"a store call the form started is still running after it returned")
+}
+
+func TestTUILeavesNoStoreCallRunningWhenItReturns(t *testing.T) {
+	useNotes(t, "")
+	holdStoreLock(t)
+	cmd := NewRootCmd("dev")
+	cmd.SetContext(context.Background())
+	cmd.SetIn(strings.NewReader("q")) // quit while the day waits for the lock
+	cmd.SetOut(io.Discard)
+
+	require.NoError(t, runTUI(cmd, "dev"))
+
+	assert.Never(t, storeCallRunning, 200*time.Millisecond, 10*time.Millisecond,
+		"a store call the TUI started is still running after it returned")
 }
 
 func TestTUIRefusesNotesOfAnArchivedYear(t *testing.T) {

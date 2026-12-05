@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -32,10 +33,13 @@ func runTUI(cmd *cobra.Command, version string) error {
 	if err != nil {
 		return err
 	}
-	ctx := cmd.Context()
-	m := tui.New(ctx, deps, time.Now().In(loc))
+	ctx, cancel := context.WithCancel(cmd.Context())
+	var calls inFlight
+	m := tui.New(ctx, calls.wrap(deps), time.Now().In(loc))
 	_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	cancel()
+	calls.wait()
 	return err
 }
 
@@ -43,11 +47,87 @@ func runTUI(cmd *cobra.Command, version string) error {
 // from e, and prints the entry it adds.
 func runAddForm(cmd *cobra.Command, n *notes, e event.Event) error {
 	w := &tuiWiring{cmd: cmd, notes: n}
-	deps := tui.Deps{Save: w.save, Projects: w.projects}
-	ctx := cmd.Context()
+	ctx, cancel := context.WithCancel(cmd.Context())
+	var calls inFlight
+	deps := calls.wrap(tui.Deps{Save: w.save, Projects: w.projects})
 	_, err := tea.NewProgram(tui.New(ctx, deps, e.Time).OnlyForm(e), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	cancel()
+	calls.wait()
 	return errors.Join(err, printAdded(cmd.OutOrStdout(), n.loc, w.added))
+}
+
+// inFlight tracks the calls a Bubble Tea program runs in the background,
+// which it does not wait for when it quits.
+type inFlight struct {
+	mu     sync.Mutex
+	closed bool
+	wg     sync.WaitGroup
+}
+
+// do runs fn, or returns context.Canceled once wait has begun.
+func (f *inFlight) do(fn func() error) error {
+	f.mu.Lock()
+	if f.closed {
+		f.mu.Unlock()
+		return context.Canceled
+	}
+	f.wg.Add(1)
+	f.mu.Unlock()
+	defer f.wg.Done()
+	return fn()
+}
+
+// wait stops new calls and waits for the running ones to return.
+func (f *inFlight) wait() {
+	f.mu.Lock()
+	f.closed = true
+	f.mu.Unlock()
+	f.wg.Wait()
+}
+
+// wrap returns d with each call run through f.do.
+func (f *inFlight) wrap(d tui.Deps) tui.Deps {
+	day, add, preview, run, status := d.Day, d.Add, d.Preview, d.Run, d.Status
+	remove, save, edit, projects := d.Remove, d.Save, d.Edit, d.Projects
+	text := func(fn func(context.Context, time.Time) (string, error)) func(context.Context, time.Time) (string, error) {
+		return func(ctx context.Context, t time.Time) (string, error) {
+			return tracked(f, func() (string, error) { return fn(ctx, t) })
+		}
+	}
+	return tui.Deps{
+		Day: func(ctx context.Context, t time.Time) ([]event.Event, error) {
+			return tracked(f, func() ([]event.Event, error) { return day(ctx, t) })
+		},
+		Add: func(ctx context.Context, t time.Time, line string) error {
+			return f.do(func() error { return add(ctx, t, line) })
+		},
+		Preview: text(preview),
+		Run:     text(run),
+		Status:  text(status),
+		Remove: func(ctx context.Context, target event.Event) error {
+			return f.do(func() error { return remove(ctx, target) })
+		},
+		Save: func(ctx context.Context, t time.Time, e collector.Entry) error {
+			return f.do(func() error { return save(ctx, t, e) })
+		},
+		Edit: func(ctx context.Context, target event.Event, e collector.Entry) error {
+			return f.do(func() error { return edit(ctx, target, e) })
+		},
+		Projects: func(ctx context.Context, t time.Time) ([]string, error) {
+			return tracked(f, func() ([]string, error) { return projects(ctx, t) })
+		},
+	}
+}
+
+// tracked is f.do for a call that returns a value.
+func tracked[T any](f *inFlight, fn func() (T, error)) (T, error) {
+	var v T
+	err := f.do(func() (err error) {
+		v, err = fn()
+		return err
+	})
+	return v, err
 }
 
 // tuiDeps wires the TUI to the store, the shared entry parser and the
