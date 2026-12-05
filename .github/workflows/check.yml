@@ -4,23 +4,49 @@ on:
   push:
     branches: [main, "*.x"]
   pull_request:
+  # Run by hand to test on all three systems; the Release workflow calls it the same way before it tags anything.
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # go vet and the tests. Linux only for now to save Actions minutes; macOS and Windows return before 1.0.
+  # macOS minutes cost ten times Linux ones and Windows minutes twice, so until 1.0 the 0.x branch tests on Linux
+  # only. Runs by hand, before a release and on 1.x and later branches test on all three.
+  systems:
+    name: Pick the systems
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.pick.outputs.os }}
+    steps:
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.base_ref || github.ref_name }}
+        run: |
+          if [[ $EVENT == workflow_dispatch || $BRANCH =~ ^[1-9][0-9]*\.x$ ]]; then
+            echo 'os=["ubuntu-latest", "macos-latest", "windows-latest"]'
+          else
+            echo 'os=["ubuntu-latest"]'
+          fi | tee -a "$GITHUB_OUTPUT"
+
+  # go vet and the tests, the end-to-end suite in test/e2e included.
   test:
     name: Test (${{ matrix.os }})
+    needs: systems
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: ${{ fromJSON(needs.systems.outputs.os) }}
     runs-on: ${{ matrix.os }}
+    env:
+      # "true" once the repository is public: the end-to-end suite then installs the latest GitHub release.
+      DEVTRACK_E2E_REAL_RELEASE: false
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

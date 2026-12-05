@@ -1,8 +1,9 @@
 name: Release
 
-# Run by hand from the Actions tab on a release branch (0.x, 1.x, ...) with the version to release. It checks the
-# version belongs to that branch, commits VERSION and tags it, builds the binaries and publishes the GitHub Release
-# with notes from the merged pull requests, then adds those notes to CHANGELOG.md.
+# Run by hand from the Actions tab on a release branch (0.x, 1.x, ...) with the version to release. It runs the
+# checks on Linux, macOS and Windows, checks the version belongs to that branch, commits VERSION and tags it, builds
+# the binaries and publishes the GitHub Release with notes from the merged pull requests, then adds those notes to
+# CHANGELOG.md.
 on:
   workflow_dispatch:
     inputs:
@@ -18,8 +19,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The Check workflow on Linux, macOS and Windows; nothing is tagged or published unless all three pass.
+  check:
+    name: Check
+    uses: ./.github/workflows/check.yml
+
   release:
     name: Release ${{ inputs.version }}
+    needs: check
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
