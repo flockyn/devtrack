@@ -350,6 +350,17 @@ func TestScreens(t *testing.T) {
 		}
 		assertScreen(t, "quick_add.golden.txt", "15:00 #app", keys...)
 	})
+	t.Run("add form", func(t *testing.T) {
+		keys := []tea.KeyMsg{key("a")}
+		for _, r := range "Pair on the release" {
+			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		assertScreen(t, "add_form.golden.txt", "Pair on the release", keys...)
+	})
+	t.Run("edit form", func(t *testing.T) {
+		assertScreen(t, "edit_form.golden.txt", "Edit", key("down"), key("down"), key("e"))
+	})
+	t.Run("delete", func(t *testing.T) { assertScreen(t, "delete.golden.txt", "y/n", key("d")) })
 	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
 	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
 }
