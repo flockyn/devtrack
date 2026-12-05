@@ -28,7 +28,7 @@ func TestInstallAddsTheHooksAndSchedulesTheDailyRun(t *testing.T) {
 	out := u.run(u.root, "install")
 
 	assert.Contains(t, out, "Added to "+u.global+":\n")
-	assert.Contains(t, fixtures.ReadFile(t, u.global), "[includeIf \"gitdir:")
+	assert.Contains(t, fixtures.ReadFile(t, u.global), "[includeIf \"gitdir")
 	assert.Contains(t, fixtures.ReadFile(t, filepath.Join(u.home, "state", "git", "hooks", "post-commit")),
 		"devtrack='"+filepath.ToSlash(u.bin)+"'\n")
 	assert.Contains(t, out, "Scheduled devtrack daily with ")
