@@ -65,6 +65,9 @@ func newDailyCmd() *cobra.Command {
 				Reporter: rep,
 				Log:      cmd.ErrOrStderr(),
 			}
+			if err := d.UseOutputs(cfg); err != nil {
+				return err
+			}
 			if err := d.UseLogRepo(logrepo.New(cfg.LogRepo, s, paths.State)); err != nil {
 				return err
 			}
