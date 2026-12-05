@@ -35,3 +35,9 @@ func splitRemote(remote string) (host, path string) {
 	}
 	return userHost[strings.LastIndex(userHost, "@")+1:], path
 }
+
+// Owns reports whether remote points to a repository on this GitHub.
+func (h *Host) Owns(remote string) bool {
+	_, ok := repoPath(h.base, remote)
+	return ok
+}
