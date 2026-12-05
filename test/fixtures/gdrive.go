@@ -24,6 +24,8 @@ const (
 	GDriveAccessToken  = "test-access-token"
 )
 
+const gdriveCode = "test-code"
+
 // GDriveFile is a file or folder in the fake Drive.
 type GDriveFile struct {
 	ID       string
@@ -80,9 +82,9 @@ func (f *GDrive) Approve(authURL string) error {
 		return errors.New("no offline access")
 	}
 	f.mu.Lock()
-	f.challenge, f.redirect, f.code = q.Get("code_challenge"), q.Get("redirect_uri"), "test-code"
+	f.challenge, f.redirect, f.code = q.Get("code_challenge"), q.Get("redirect_uri"), gdriveCode
 	f.mu.Unlock()
-	return redirect(q.Get("redirect_uri"), url.Values{"code": {"test-code"}, "state": {q.Get("state")}})
+	return redirect(q.Get("redirect_uri"), url.Values{"code": {gdriveCode}, "state": {q.Get("state")}})
 }
 
 // Deny plays the browser of a user who refuses consent on authURL.

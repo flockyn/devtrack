@@ -37,6 +37,8 @@ const Scope = "https://www.googleapis.com/auth/drive.file"
 // tokenFile holds the refresh token, in the state dir.
 const tokenFile = "gdrive-token.json"
 
+func tokenPath(state string) string { return filepath.Join(state, tokenFile) }
+
 // oauthConfig makes the OAuth client of the gdrive section s.
 func oauthConfig(s config.Section) (*oauth2.Config, error) {
 	secret, err := s.Secret("client_secret").Resolve()
@@ -135,7 +137,7 @@ func saveToken(refresh string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(paths.State, tokenFile)
+	path := tokenPath(paths.State)
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		return err
 	}

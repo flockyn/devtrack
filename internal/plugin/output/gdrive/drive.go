@@ -19,12 +19,13 @@ type drive struct {
 	base string
 }
 
-// file is the metadata of a Drive file.
+// file is a Drive file's metadata and, for an upload, its content.
 type file struct {
 	ID       string   `json:"id,omitempty"`
 	Name     string   `json:"name,omitempty"`
 	MimeType string   `json:"mimeType,omitempty"`
 	Parents  []string `json:"parents,omitempty"`
+	Content  []byte   `json:"-"`
 }
 
 // apiError is a Drive API reply with an error status.
@@ -45,13 +46,10 @@ func (d *drive) folder(ctx context.Context, path string) (string, error) {
 		return parent, nil
 	}
 	for _, name := range strings.Split(path, "/") {
-		id, err := d.find(ctx, file{Name: name, MimeType: folderType, Parents: []string{parent}})
-		if err != nil {
-			return "", err
-		}
-		if id == "" {
-			var made file
-			err = d.call(ctx, http.MethodPost, "/drive/v3/files", file{Name: name, MimeType: folderType, Parents: []string{parent}}, &made)
+		id, err := d.findFolder(ctx, name, parent)
+		if err == nil && id == "" {
+			made := file{Name: name, MimeType: folderType, Parents: []string{parent}}
+			err = d.do(ctx, call{method: http.MethodPost, path: "/drive/v3/files", json: made, out: &made})
 			id = made.ID
 		}
 		if err != nil {
@@ -62,86 +60,60 @@ func (d *drive) folder(ctx context.Context, path string) (string, error) {
 	return parent, nil
 }
 
-// find returns the id of the file with f's name, type and parent, or "".
-func (d *drive) find(ctx context.Context, f file) (string, error) {
+// findFolder returns the id of the folder called name in parent, or "".
+func (d *drive) findFolder(ctx context.Context, name, parent string) (string, error) {
 	q := fmt.Sprintf("name = '%s' and mimeType = '%s' and '%s' in parents and trashed = false",
-		quote(f.Name), f.MimeType, f.Parents[0])
+		queryQuoter.Replace(name), folderType, parent)
 	var list struct {
 		Files []file `json:"files"`
 	}
-	err := d.call(ctx, http.MethodGet, "/drive/v3/files?"+url.Values{"q": {q}, "fields": {"files(id)"}}.Encode(), nil, &list)
-	if err != nil || len(list.Files) == 0 {
+	path := "/drive/v3/files?" + url.Values{"q": {q}, "fields": {"files(id)"}}.Encode()
+	if err := d.do(ctx, call{method: http.MethodGet, path: path, out: &list}); err != nil || len(list.Files) == 0 {
 		return "", err
 	}
 	return list.Files[0].ID, nil
 }
 
-// quote escapes s for a string in a Drive search query.
-func quote(s string) string {
-	return strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(s)
-}
+// queryQuoter escapes a string in a Drive search query.
+var queryQuoter = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
 
-// create uploads content as a new file with meta and returns its id.
-func (d *drive) create(ctx context.Context, meta file, content []byte) (string, error) {
+// create uploads f as a new file and returns its id.
+func (d *drive) create(ctx context.Context, f file) (string, error) {
 	var made file
-	err := d.upload(ctx, http.MethodPost, "/upload/drive/v3/files", meta, content, &made)
+	err := d.do(ctx, call{method: http.MethodPost, path: "/upload/drive/v3/files", upload: &f, out: &made})
 	return made.ID, err
 }
 
-// update replaces the content of the file with id.
-func (d *drive) update(ctx context.Context, id string, meta file, content []byte) error {
-	return d.upload(ctx, http.MethodPatch, "/upload/drive/v3/files/"+url.PathEscape(id), meta, content, &file{})
+// update replaces the content of the file with id by f's.
+func (d *drive) update(ctx context.Context, id string, f file) error {
+	path := "/upload/drive/v3/files/" + url.PathEscape(id)
+	return d.do(ctx, call{method: http.MethodPatch, path: path, upload: &f, out: &file{}})
 }
 
-// upload sends meta and content as one multipart upload.
-func (d *drive) upload(ctx context.Context, method, path string, meta file, content []byte, out any) error {
-	var body bytes.Buffer
-	w := multipart.NewWriter(&body)
-	part, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {"application/json; charset=UTF-8"}})
-	if err == nil {
-		err = json.NewEncoder(part).Encode(meta)
-	}
-	if err == nil {
-		part, err = w.CreatePart(textproto.MIMEHeader{"Content-Type": {meta.MimeType}})
-	}
-	if err == nil {
-		_, err = part.Write(content)
-	}
-	if err == nil {
-		err = w.Close()
-	}
+// call is one Drive API request: json is sent as the body, or upload as a
+// multipart upload of its metadata and content; the reply goes into out.
+type call struct {
+	method, path string
+	json         any
+	upload       *file
+	out          any
+}
+
+func (d *drive) do(ctx context.Context, c call) error {
+	body, typ, err := c.body()
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, method, d.base+path+"?uploadType=multipart", &body)
+	if c.upload != nil {
+		c.path += "?uploadType=multipart"
+	}
+	req, err := http.NewRequestWithContext(ctx, c.method, d.base+c.path, body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "multipart/related; boundary="+w.Boundary())
-	return d.do(req, out)
-}
-
-// call sends in as JSON, when not nil, and decodes the reply into out.
-func (d *drive) call(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
-			return err
-		}
-		body = bytes.NewReader(b)
+	if typ != "" {
+		req.Header.Set("Content-Type", typ)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, d.base+path, body)
-	if err != nil {
-		return err
-	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	return d.do(req, out)
-}
-
-func (d *drive) do(req *http.Request, out any) error {
 	resp, err := d.http.Do(req)
 	if err != nil {
 		return err
@@ -156,5 +128,33 @@ func (d *drive) do(req *http.Request, out any) error {
 		_ = json.NewDecoder(resp.Body).Decode(&reply)
 		return &apiError{Status: resp.StatusCode, Message: reply.Error.Message}
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return json.NewDecoder(resp.Body).Decode(c.out)
+}
+
+// body returns the request body of c and its content type, if any.
+func (c call) body() (io.Reader, string, error) {
+	if c.upload == nil {
+		if c.json == nil {
+			return nil, "", nil
+		}
+		b, err := json.Marshal(c.json)
+		return bytes.NewReader(b), "application/json", err
+	}
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	meta, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {"application/json; charset=UTF-8"}})
+	if err != nil {
+		return nil, "", err
+	}
+	if err := json.NewEncoder(meta).Encode(c.upload); err != nil {
+		return nil, "", err
+	}
+	media, err := w.CreatePart(textproto.MIMEHeader{"Content-Type": {c.upload.MimeType}})
+	if err != nil {
+		return nil, "", err
+	}
+	if _, err := media.Write(c.upload.Content); err != nil {
+		return nil, "", err
+	}
+	return &buf, "multipart/related; boundary=" + w.Boundary(), w.Close()
 }

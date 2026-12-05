@@ -85,15 +85,15 @@ func (g *GDrive) Publish(ctx context.Context, r output.Report) error {
 			return fmt.Errorf("gdrive folder: %w", err)
 		}
 	}
-	meta, content, err := g.file(r)
+	f, err := g.file(r)
 	if err != nil {
 		return err
 	}
 	ids := g.loadIDs()
-	key := path.Join(folder, meta.Name)
+	key := path.Join(folder, f.Name)
 	if id, ok := ids[key]; ok {
 		var gone *apiError
-		if err := d.update(ctx, id, meta, content); !errors.As(err, &gone) || gone.Status != http.StatusNotFound {
+		if err := d.update(ctx, id, f); !errors.As(err, &gone) || gone.Status != http.StatusNotFound {
 			return err
 		}
 	}
@@ -101,8 +101,8 @@ func (g *GDrive) Publish(ctx context.Context, r output.Report) error {
 	if err != nil {
 		return err
 	}
-	meta.Parents = []string{parent}
-	if ids[key], err = d.create(ctx, meta, content); err != nil {
+	f.Parents = []string{parent}
+	if ids[key], err = d.create(ctx, f); err != nil {
 		return err
 	}
 	return g.saveIDs(ids)
@@ -125,19 +125,19 @@ func (g *GDrive) saveIDs(ids map[string]string) error {
 	return os.WriteFile(filepath.Join(g.state, filesFile), b, 0o600)
 }
 
-// file returns the Drive metadata and content of r in the output's format.
-func (g *GDrive) file(r output.Report) (file, []byte, error) {
+// file returns the Drive file of r in the output's format.
+func (g *GDrive) file(r output.Report) (file, error) {
 	base := strings.TrimSuffix(path.Base(r.Path), path.Ext(r.Path))
 	if g.format == "md" {
-		return file{Name: base + ".md", MimeType: "text/markdown"}, r.Content, nil
+		return file{Name: base + ".md", MimeType: "text/markdown", Content: r.Content}, nil
 	}
 	b, err := docx.Convert(r.Content)
-	return file{Name: base + ".docx", MimeType: docxType}, b, err
+	return file{Name: base + ".docx", MimeType: docxType, Content: b}, err
 }
 
 // drive returns a Drive client signed in with the stored refresh token.
 func (g *GDrive) drive(ctx context.Context) (*drive, error) {
-	b, err := os.ReadFile(filepath.Join(g.state, tokenFile))
+	b, err := os.ReadFile(tokenPath(g.state))
 	if err != nil {
 		return nil, fmt.Errorf("gdrive is not signed in; run devtrack auth gdrive: %w", err)
 	}
