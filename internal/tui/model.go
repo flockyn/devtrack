@@ -46,9 +46,11 @@ type Model struct {
 	adding bool   // the quick-add prompt is open
 	delete bool   // the note asks to confirm deleting the selected entry
 	form   *form  // the open entry form, if any
-	panel  string // the title of the open text panel, if any
-	body   string // the open text panel's text
-	input  textinput.Model
+	// formOnly is set for the form alone: closing it quits, and done once it has.
+	formOnly, done bool
+	panel          string // the title of the open text panel, if any
+	body           string // the open text panel's text
+	input          textinput.Model
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -82,8 +84,13 @@ type dayMsg struct {
 	err    error
 }
 
-// Init loads the day.
-func (m Model) Init() tea.Cmd { return m.load() }
+// Init loads the day, or for the form alone its project suggestions.
+func (m Model) Init() tea.Cmd {
+	if m.formOnly {
+		return m.loadProjects()
+	}
+	return m.load()
+}
 
 // load reads the model's day.
 func (m Model) load() tea.Cmd {
@@ -138,6 +145,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.note = errNote(msg.err)
 			return m, nil
+		}
+		if m.formOnly {
+			m.done = true
+			return m, tea.Quit
 		}
 		m.form, m.note = nil, msg.note
 		return m, m.load()
@@ -256,8 +267,13 @@ type savedMsg struct {
 // openForm opens f and loads the projects it suggests.
 func (m Model) openForm(f *form) (tea.Model, tea.Cmd) {
 	m.form, m.note = f, ""
+	return m, m.loadProjects()
+}
+
+// loadProjects reads the projects the form suggests.
+func (m Model) loadProjects() tea.Cmd {
 	ctx, day, projects := m.ctx, m.day, m.deps.Projects
-	return m, func() tea.Msg {
+	return func() tea.Msg {
 		names, _ := projects(ctx, day) // an error only leaves the form without suggestions
 		return projectsMsg(names)
 	}
@@ -280,6 +296,10 @@ func (m Model) save() tea.Cmd {
 func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
 	case tea.KeyEsc:
+		if m.formOnly {
+			m.done = true
+			return m, tea.Quit
+		}
 		m.form, m.note = nil, ""
 		return m, nil
 	case tea.KeyTab:
@@ -363,6 +383,9 @@ func (m Model) title(what string) string {
 
 // View renders the current screen.
 func (m Model) View() string {
+	if m.done {
+		return ""
+	}
 	var b strings.Builder
 	if m.panel != "" {
 		b.WriteString(m.title(m.panel + " · "))

@@ -1,9 +1,12 @@
 package tui
 
 import (
+	"context"
+	"io"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -101,4 +104,34 @@ func TestERefusesAGitEvent(t *testing.T) {
 
 	assert.Contains(t, m.View(), "Only manual entries can be edited.")
 	assert.NotContains(t, m.View(), "Kind")
+}
+
+// newFormModel returns a form-only model on tuesday over f, filled from e.
+func newFormModel(t *testing.T, f *fake, e event.Event) Model {
+	t.Helper()
+	m := NewForm(context.Background(), f.deps(), tuesday, e).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	return do(t, m, m.Init())
+}
+
+func TestNewFormSavesAndQuits(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, newFormModel(t, f, event.Event{Kind: "meeting", Project: "app"}), "Planning")
+	require.Contains(t, m.View(), "Kind     meeting")
+
+	_, cmd := m.Update(key("enter"))
+	next, cmd := m.Update(cmd())
+
+	assert.Equal(t, []string{"2026-12-01 meeting|Planning|-|app"}, f.saved)
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd())
+	assert.Empty(t, next.(Model).View(), "nothing is left on the screen")
+}
+
+func TestNewFormEscQuitsWithoutSaving(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	_, cmd := newFormModel(t, f, event.Event{}).Update(key("esc"))
+
+	assert.Empty(t, f.saved)
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd())
 }
