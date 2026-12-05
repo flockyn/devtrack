@@ -46,6 +46,10 @@ func validateTop(ps *problems, c *Config) {
 	case 0:
 		ps.add("version", "missing; add version = %d", Version)
 	default:
+		if c.Version > Version {
+			ps.add("version", "version %d is newer than this devtrack reads (%d); update devtrack", c.Version, Version)
+			break
+		}
 		ps.add("version", "unsupported version %d; this build reads version %d", c.Version, Version)
 	}
 	if _, err := c.Location(); err != nil {
