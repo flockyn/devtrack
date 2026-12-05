@@ -38,10 +38,7 @@ also takes prereleases. Set GITHUB_TOKEN to raise GitHub's rate limit.`,
 }
 
 func runUpdate(cmd *cobra.Command, major bool) error {
-	exe, err := executable()
-	if err == nil {
-		exe, err = filepath.EvalSymlinks(exe)
-	}
+	exe, err := runningBinary()
 	if err != nil {
 		return err
 	}
@@ -69,4 +66,23 @@ func runUpdate(cmd *cobra.Command, major bool) error {
 			res.From, semver.Major(res.From))
 	}
 	return p.err
+}
+
+// removeOldBinary removes the binary an update moved aside on Windows.
+func removeOldBinary(goos string) {
+	if goos != "windows" {
+		return
+	}
+	if exe, err := runningBinary(); err == nil {
+		update.RemoveOld(exe)
+	}
+}
+
+// runningBinary returns the running binary with symbolic links resolved.
+func runningBinary() (string, error) {
+	exe, err := executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
 }

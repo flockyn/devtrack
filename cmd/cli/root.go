@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/spf13/cobra"
 
@@ -62,6 +63,7 @@ func configPath(cmd *cobra.Command) (path string, found bool, err error) {
 
 // Execute runs the root command and returns the process exit code.
 func Execute(version string) int {
+	removeOldBinary(runtime.GOOS)
 	err := NewRootCmd(version).ExecuteContext(context.Background())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "devtrack:", err)

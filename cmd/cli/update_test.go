@@ -103,3 +103,14 @@ func TestUpdateFlagOnTheRootIsAnAlias(t *testing.T) {
 	assert.Equal(t, "Updated devtrack from v0.1.0 to v0.2.0\n", out)
 	assert.Equal(t, "new", fixtures.ReadFile(t, exe))
 }
+
+func TestStartRemovesTheBinaryMovedAsideOnWindows(t *testing.T) {
+	_, exe := useUpdate(t, "new")
+	require.NoError(t, os.WriteFile(exe+".old", []byte("old"), 0o755))
+
+	removeOldBinary("linux")
+	assert.FileExists(t, exe+".old", "only Windows moves the binary aside")
+
+	removeOldBinary("windows")
+	assert.NoFileExists(t, exe+".old")
+}
