@@ -1,8 +1,10 @@
 # DevTrack configuration: every option, with example values.
 #
 # Location: ~/.config/devtrack/config on Linux and macOS ($XDG_CONFIG_HOME is
-# honoured), %APPDATA%\devtrack\config on Windows, or $DEVTRACK_HOME/config.
-# "config.toml" is accepted too. `devtrack init` writes a shorter starter.
+# honoured), %APPDATA%\devtrack\config on Windows, or $DEVTRACK_HOME/config/config
+# when DEVTRACK_HOME is set. "config.toml" is accepted too. `devtrack init`
+# writes a shorter starter. The guide to every key:
+# https://flockyn.github.io/devtrack/guides/configuration.html
 #
 # The file may hold secrets, so DevTrack refuses it when other users can read
 # it (fix with `chmod 600` on Linux and macOS). Any secret may instead be
@@ -24,13 +26,13 @@ exclude = ["~/code/sandbox/**"]       # glob patterns to skip
 "~/code/shop-api" = "shop"
 
 [collect.redaction]
-enabled  = false                      # mask matches in commit messages and notes
-patterns = ['(?i)customer-\d+']       # regular expressions
+enabled  = false                      # mask matches in commit subjects, branch and ref names, and notes
+patterns = ['(?i)customer-\d+']       # regular expressions; matches become [REDACTED]
 
 [schedule]
 days          = ["mon", "tue", "wed", "thu", "fri"]  # mon … sun
 time          = "17:00"               # local time in `timezone`
-wait_deadline = "19:00"               # stop waiting for an unreachable host; empty = no wait
+wait_deadline = "19:00"               # stop waiting for an unreachable requires_vpn host; after time
 
 [log_repo]
 path   = "~/worklog"                  # local clone of the log repository
@@ -41,7 +43,7 @@ remote = "git@example.com:you/worklog.git"
 type         = "gitlab"               # any GitLab, self-hosted included
 url          = "https://gitlab.example.com"
 token        = "env:GITLAB_TOKEN"
-requires_vpn = true                   # ask on Telegram and wait when it is unreachable
+requires_vpn = true                   # when unreachable, wait until wait_deadline, asking on Telegram
 ssl_verify   = true                   # false only for a server whose certificate cannot be verified; the token is then sent without checking who answers
 
 [[hosts]]
@@ -55,13 +57,14 @@ ssl_verify   = true
 [llm]
 provider = "anthropic"                # anthropic | openai | ollama
 model    = ""                         # empty = the provider's default
-api_key  = "env:ANTHROPIC_API_KEY"    # not needed for ollama
+api_key  = "env:ANTHROPIC_API_KEY"    # required for anthropic, optional for openai, unused by ollama
 base_url = ""                         # API URL; empty = the provider's (set it for an OpenAI-compatible endpoint or Ollama)
-language = "English"                  # language the report is written in
+language = "English"                  # language the report is written in; empty = as the prompt says
 
 [report]
 format   = "weekly-days"              # weekly-days | daily | path to a template directory
 prompt   = "default"                  # default | path to a prompt file
+# File name pattern; the default depends on the format. Required with a template directory.
 filename = "logs/{{.ISOYear}}/{{.ISOYear}}_W{{.ISOWeek}}_{{.Monday}}-{{.Friday}}.md"
 
 [pipeline]
@@ -80,10 +83,10 @@ base_url = ""                         # Bot API URL; empty = https://api.telegra
 
 [[outputs]]
 type          = "gdrive"
-folder        = "Activity/{{.ISOYear}}"
+folder        = "Activity/{{.ISOYear}}"  # a pattern like report.filename; empty = My Drive
 format        = "docx"                # docx | md
 client_id     = "0000000000.apps.googleusercontent.com"
-client_secret = "env:GDRIVE_CLIENT_SECRET"
+client_secret = "env:GDRIVE_CLIENT_SECRET"  # then sign in once with `devtrack auth gdrive`
 
 [[outputs]]
 type   = "webhook"                    # POSTs the report as JSON
@@ -101,4 +104,4 @@ name             = "archive/{{.Year}}.zip"
 include          = ["logs", "events"] # logs by ISO year, events by calendar year
 remove_originals = true               # Git history still has them
 send_to_outputs  = true               # gdrive uploads the zip, telegram sends a summary
-local_retention  = 0                  # days to keep pushed local events; 0 = delete
+local_retention  = 0                  # days to keep pushed local events of archived years; 0 = delete them
