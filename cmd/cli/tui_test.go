@@ -231,3 +231,19 @@ func TestTUICommandsUseTheGivenConfig(t *testing.T) {
 
 	assert.ErrorContains(t, err, "no config file at "+other, "status reads the given config, not the default one")
 }
+
+func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
+	s := useNotes(t, "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
+	cmd := NewRootCmd("dev")
+	var out strings.Builder
+	cmd.SetContext(context.Background())
+	cmd.SetIn(strings.NewReader("Call Customer-1\r"))
+	cmd.SetOut(&out)
+
+	require.NoError(t, runAddForm(cmd, tuesday, event.Event{Kind: "meeting"}))
+
+	evs := day(t, s, "2026-12-01")
+	require.Len(t, evs, 1)
+	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
+	assert.Contains(t, out.String(), "Added "+evs[0].ID[:8]+"  15:00  meeting  Call [REDACTED]\n")
+}

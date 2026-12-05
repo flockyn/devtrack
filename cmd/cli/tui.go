@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -22,7 +23,7 @@ var stdoutIsTerminal = isTerminal
 // the TUI runs commands of the root that calls it.
 var openTUI func(cmd *cobra.Command, version string) error
 
-func init() { openTUI = runTUI }
+func init() { openTUI, openAddForm = runTUI, runAddForm }
 
 // runTUI runs the terminal UI on today until the user quits it. Colors
 // follow the terminal through the default renderer, and NO_COLOR turns them off.
@@ -35,6 +36,26 @@ func runTUI(cmd *cobra.Command, version string) error {
 	m := tui.New(ctx, deps, time.Now().In(loc))
 	_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	return err
+}
+
+// runAddForm runs the TUI form for one entry on day, filled from e, and
+// prints the entry it adds.
+func runAddForm(cmd *cobra.Command, day time.Time, e event.Event) error {
+	n, err := openNotes(cmd)
+	if err != nil {
+		return err
+	}
+	w := &tuiWiring{cmd: cmd, notes: n}
+	deps := tui.Deps{Save: w.save, Projects: w.projects}
+	ctx := cmd.Context()
+	_, err = tea.NewProgram(tui.NewForm(ctx, deps, day, e), tea.WithContext(ctx),
+		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	for _, a := range w.added {
+		if _, perr := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(a.ID), a.When(n.loc), a.Label(), a.Describe()); perr != nil {
+			return perr
+		}
+	}
 	return err
 }
 
@@ -66,6 +87,7 @@ type tuiWiring struct {
 	cmd     *cobra.Command
 	version string
 	notes   *notes
+	added   []event.Event // the notes save stored
 }
 
 // add parses line as "devtrack add" does and stores it on day.
@@ -81,7 +103,12 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 // save stores the form's entry e on day.
 func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
 	e.Text = w.notes.redact.Redact(e.Text)
-	return w.notes.store.Append(ctx, e.Note(day.Truncate(time.Second)))
+	note := e.Note(day.Truncate(time.Second))
+	if err := w.notes.store.Append(ctx, note); err != nil {
+		return err
+	}
+	w.added = append(w.added, note)
+	return nil
 }
 
 // edit appends a note_updated event that gives target the fields of e.

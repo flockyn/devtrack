@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -270,6 +271,43 @@ func TestAddEditorFailure(t *testing.T) {
 	t.Setenv("VISUAL", filepath.Join(t.TempDir(), "no-such-editor"))
 	_, err := runInput(t, "", "add", "--editor")
 	assert.ErrorContains(t, err, "no-such-editor")
+}
+
+// fakeAddForm makes stdin a terminal and records the day and the fields
+// "devtrack add" opens the form with, instead of opening it.
+func fakeAddForm(t *testing.T) *[]string {
+	t.Helper()
+	var opened []string
+	oldTerm, oldOpen := stdinIsTerminal, openAddForm
+	t.Cleanup(func() { stdinIsTerminal, openAddForm = oldTerm, oldOpen })
+	stdinIsTerminal = func(any) bool { return true }
+	openAddForm = func(_ *cobra.Command, day time.Time, e event.Event) error {
+		opened = append(opened, day.Format(time.DateOnly)+" "+e.Kind+"|"+e.When(jakarta)+"|"+e.Project)
+		return nil
+	}
+	return &opened
+}
+
+func TestAddWithoutTextOnATerminalOpensTheFormFilledFromTheFlags(t *testing.T) {
+	useNotes(t, "")
+	opened := fakeAddForm(t)
+
+	_, err := runInput(t, "", "add", "--date", "2026-12-01", "--kind", "meeting", "--time", "10:00-11:00", "--project", "app")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"2026-12-01 meeting|10:00-11:00|app"}, *opened)
+}
+
+func TestAddEditorOnATerminalStillOpensTheEditor(t *testing.T) {
+	s := useNotes(t, "")
+	opened := fakeAddForm(t)
+	useFakeEditor(t, "Review backlog\n")
+
+	_, err := runInput(t, "", "add", "--editor", "--date", "2026-12-01")
+
+	require.NoError(t, err)
+	assert.Empty(t, *opened)
+	assert.Len(t, day(t, s, "2026-12-01"), 1)
 }
 
 func TestParseLines(t *testing.T) {

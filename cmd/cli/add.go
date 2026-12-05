@@ -80,6 +80,10 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 	if err != nil {
 		return err
 	}
+	if len(args) == 0 && !o.editor && stdinIsTerminal(cmd.InOrStdin()) {
+		e := o.apply(collector.Entry{})
+		return openAddForm(cmd, at, event.Event{Kind: e.Kind, TimeFrom: e.TimeFrom, TimeTo: e.TimeTo, Project: e.Project})
+	}
 	entries, err := readEntries(cmd, args, o.editor)
 	if err != nil {
 		return err
@@ -130,7 +134,7 @@ func (o *addOptions) apply(e collector.Entry) collector.Entry {
 	return e
 }
 
-// readEntries parses the entries from args, the editor or piped stdin.
+// readEntries parses the entries from args, the editor or stdin.
 func readEntries(cmd *cobra.Command, args []string, editor bool) ([]collector.Entry, error) {
 	if len(args) > 0 {
 		e, err := collector.ParseEntry(strings.Join(args, " "))
@@ -141,7 +145,7 @@ func readEntries(cmd *cobra.Command, args []string, editor bool) ([]collector.En
 	}
 	var text []byte
 	var err error
-	if editor || isTerminal(cmd.InOrStdin()) {
+	if editor {
 		text, err = editEntries(cmd)
 	} else {
 		text, err = io.ReadAll(cmd.InOrStdin())
@@ -197,6 +201,14 @@ func parseLines(text []byte) ([]collector.Entry, error) {
 	}
 	return entries, nil
 }
+
+// stdinIsTerminal reports whether "devtrack add" reads from a terminal;
+// tests replace it.
+var stdinIsTerminal = isTerminal
+
+// openAddForm opens the TUI form for one entry on day, filled from e; tests
+// replace it. It is set in init, as the form's wiring builds the root.
+var openAddForm func(cmd *cobra.Command, day time.Time, e event.Event) error
 
 // isTerminal reports whether stream, a reader or a writer, is an
 // interactive terminal.
