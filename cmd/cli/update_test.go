@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -50,10 +49,8 @@ func TestUpdateReplacesTheBinaryAndKeepsHooksWorking(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, filepath.ToSlash(exe), called, "the hooks still call the same path")
 	repo := filepath.Join(root, "app")
-	for _, args := range [][]string{{"init", "-q", repo}, {"-C", repo, "commit", "-q", "--allow-empty", "-m", "first"}} {
-		gitOut, err := exec.Command("git", args...).CombinedOutput()
-		require.NoError(t, err, string(gitOut))
-	}
+	fixtures.Git(t, root, "init", "-q", repo)
+	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "first")
 	assert.Equal(t, "hook post-commit\n", fixtures.ReadFile(t, log), "the hook runs the new binary")
 }
 

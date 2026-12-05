@@ -50,10 +50,7 @@ func TestRunReplacesTheBinaryWithTheNewestInTheMajor(t *testing.T) {
 }
 
 func TestRunKeepsTheBinaryOnBadChecksum(t *testing.T) {
-	asset := "devtrack_" + runtime.GOOS + "_" + runtime.GOARCH + ".tar.gz"
-	if runtime.GOOS == "windows" {
-		asset = "devtrack_" + runtime.GOOS + "_" + runtime.GOARCH + ".zip"
-	}
+	asset := assetName(runtime.GOOS, runtime.GOARCH)
 	for name, tc := range map[string]struct{ checksums, want string }{
 		"wrong":    {strings.Repeat("0", 64) + "  " + asset + "\n", "checksum mismatch for " + asset},
 		"unlisted": {strings.Repeat("0", 64) + "  devtrack_other.tar.gz\n", asset + " is not listed in checksums.txt"},

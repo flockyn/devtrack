@@ -32,7 +32,6 @@ type Release struct {
 	files     map[string][]byte
 	checksums map[string]string
 	tags      []string
-	drafts    map[string]bool
 	assets    map[string][]string
 	requested []string
 	auth      string
@@ -41,7 +40,7 @@ type Release struct {
 // NewRelease starts a fake release server that stops when the test ends.
 func NewRelease(t *testing.T) *Release {
 	t.Helper()
-	r := &Release{files: map[string][]byte{}, checksums: map[string]string{}, drafts: map[string]bool{},
+	r := &Release{files: map[string][]byte{}, checksums: map[string]string{},
 		assets: map[string][]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.Lock()
@@ -96,13 +95,6 @@ func (r *Release) add(tag, asset string, archive []byte, sum string) {
 	r.files[path.Join(dir(tag), "checksums.txt")] = []byte(r.checksums[tag])
 }
 
-// Draft marks a published tag as a draft release.
-func (r *Release) Draft(tag string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.drafts[tag] = true
-}
-
 // Auth returns the Authorization header of the last request.
 func (r *Release) Auth() string {
 	r.mu.Lock()
@@ -112,7 +104,6 @@ func (r *Release) Auth() string {
 
 type releaseJSON struct {
 	Tag        string      `json:"tag_name"`
-	Draft      bool        `json:"draft"`
 	Prerelease bool        `json:"prerelease"`
 	Assets     []assetJSON `json:"assets"`
 }
@@ -127,7 +118,7 @@ type assetJSON struct {
 func (r *Release) list() []releaseJSON {
 	var out []releaseJSON
 	for _, tag := range slices.Backward(r.tags) {
-		rel := releaseJSON{Tag: tag, Draft: r.drafts[tag], Prerelease: strings.Contains(tag, "-")}
+		rel := releaseJSON{Tag: tag, Prerelease: strings.Contains(tag, "-")}
 		for _, name := range append(r.assets[tag], "checksums.txt") {
 			rel.Assets = append(rel.Assets, assetJSON{Name: name, URL: r.URL + path.Join(dir(tag), name)})
 		}

@@ -35,8 +35,9 @@ type Result struct {
 // Run replaces Exe with the newest release it may update to.
 func (u Updater) Run(ctx context.Context) (Result, error) {
 	RemoveOld(u.Exe)
+	from := version(u.Current)
 	if cmd := Manager(u.Exe); cmd != "" {
-		return Result{From: version(u.Current), Manager: cmd}, nil
+		return Result{From: from, Manager: cmd}, nil
 	}
 	releases, err := u.releases(ctx)
 	if err != nil {
@@ -44,7 +45,7 @@ func (u Updater) Run(ctx context.Context) (Result, error) {
 	}
 	rel, ok, err := Newest(releases, u.Current, u.Major)
 	if err != nil || !ok {
-		return Result{From: version(u.Current), To: version(u.Current)}, err
+		return Result{From: from, To: from}, err
 	}
 	binary, err := u.download(ctx, rel)
 	if err != nil {
@@ -53,21 +54,18 @@ func (u Updater) Run(ctx context.Context) (Result, error) {
 	if err := replace(u.Exe, binary, u.GOOS); err != nil {
 		return Result{}, err
 	}
-	return Result{From: version(u.Current), To: rel.Tag}, nil
+	return Result{From: from, To: rel.Tag}, nil
 }
 
 // download returns the binary in rel's archive for u.GOOS and u.GOARCH,
 // once the archive matches its sha256 in checksums.txt.
 func (u Updater) download(ctx context.Context, rel Release) ([]byte, error) {
-	name := "devtrack_" + u.GOOS + "_" + u.GOARCH + ".tar.gz"
-	if u.GOOS == "windows" {
-		name = strings.TrimSuffix(name, ".tar.gz") + ".zip"
-	}
-	archive, err := u.fetch(ctx, rel, name)
+	name := assetName(u.GOOS, u.GOARCH)
+	sums, err := u.fetch(ctx, rel, "checksums.txt")
 	if err != nil {
 		return nil, err
 	}
-	sums, err := u.fetch(ctx, rel, "checksums.txt")
+	archive, err := u.fetch(ctx, rel, name)
 	if err != nil {
 		return nil, err
 	}
@@ -75,6 +73,14 @@ func (u Updater) download(ctx context.Context, rel Release) ([]byte, error) {
 		return nil, err
 	}
 	return extract(archive, name)
+}
+
+// assetName returns the release archive for goos and goarch, as the install scripts name it.
+func assetName(goos, goarch string) string {
+	if goos == "windows" {
+		return "devtrack_" + goos + "_" + goarch + ".zip"
+	}
+	return "devtrack_" + goos + "_" + goarch + ".tar.gz"
 }
 
 // fetch returns the content of rel's file named name.

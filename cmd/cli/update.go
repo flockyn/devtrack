@@ -78,7 +78,8 @@ func removeOldBinary(goos string) {
 	}
 }
 
-// runningBinary returns the running binary with symbolic links resolved.
+// runningBinary returns the running binary with symbolic links resolved,
+// the file an update replaces; binaryPath keeps the link the hooks call.
 func runningBinary() (string, error) {
 	exe, err := executable()
 	if err != nil {

@@ -39,19 +39,22 @@ func Newest(releases []Release, current string, crossMajor bool) (Release, bool,
 		return Release{}, false, fmt.Errorf("cannot update from version %q: not a release build; install a release first", current)
 	}
 	pre := semver.Prerelease(cur) != ""
-	best, found := Release{}, false
+	best := Release{Tag: cur}
 	for _, r := range releases {
 		switch {
 		case r.Draft, r.Prerelease && !pre, !semver.IsValid(r.Tag):
 			continue
 		case !crossMajor && semver.Major(r.Tag) != semver.Major(cur):
 			continue
-		case semver.Compare(r.Tag, cur) <= 0, found && semver.Compare(r.Tag, best.Tag) <= 0:
+		case semver.Compare(r.Tag, best.Tag) <= 0:
 			continue
 		}
-		best, found = r, true
+		best = r
 	}
-	return best, found, nil
+	if best.Tag == cur {
+		return Release{}, false, nil
+	}
+	return best, true, nil
 }
 
 // version returns v with the leading "v" semver expects.
