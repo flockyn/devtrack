@@ -16,14 +16,22 @@ import (
 )
 
 // useReportFile sets up a config, with extra appended, whose log repo holds
-// the weekly report of 2026-12-01 with content, and returns the file's path.
-func useReportFile(t *testing.T, content, extra string) string {
+// the weekly report of 2026-12-01 with content, and returns the repo and
+// the file's path.
+func useReportFile(t *testing.T, content, extra string) (repo, path string) {
 	t.Helper()
-	dir := t.TempDir()
-	useNotes(t, "[log_repo]\npath = '"+dir+"'\nremote = 'git@git.example.com:you/log.git'\n"+extra)
+	repo = t.TempDir()
+	useNotes(t, "[log_repo]\npath = '"+repo+"'\nremote = 'git@git.example.com:you/log.git'\n"+extra)
 	name, err := report.RenderFilename(report.WeeklyDaysFilename, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
-	path := filepath.Join(dir, filepath.FromSlash(name))
+	return repo, writeFile(t, repo, name, content)
+}
+
+// writeFile writes content to the slash-separated path rel under dir and
+// returns the file's path.
+func writeFile(t *testing.T, dir, rel, content string) string {
+	t.Helper()
+	path := filepath.Join(dir, filepath.FromSlash(rel))
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
 	return path
@@ -31,7 +39,7 @@ func useReportFile(t *testing.T, content, extra string) string {
 
 func TestReportPreviewPrintsThePlainListWithoutAnLLM(t *testing.T) {
 	doc := "# Weekly Activity Log - W49 (Nov_30 - Dec_04)\n\n## Tuesday - Dec_01\n\n- Called the bank\n"
-	path := useReportFile(t, doc, "")
+	_, path := useReportFile(t, doc, "")
 	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
 	require.NoError(t, err)
 

@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -16,7 +15,6 @@ import (
 
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
-	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/internal/tui"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -102,13 +100,8 @@ func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
 }
 
 func TestTUIPreviewDropsTheLinesAnEarlierRunGeneratedAsReportPreviewDoes(t *testing.T) {
-	path := useReportFile(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Old standup\n", "")
-	name, err := report.RenderFilename(report.WeeklyDaysFilename, tuesday)
-	require.NoError(t, err)
-	repo := strings.TrimSuffix(path, filepath.FromSlash(name))
-	generated := filepath.Join(repo, filepath.FromSlash(logrepo.GeneratedPath(tuesday)))
-	require.NoError(t, os.MkdirAll(filepath.Dir(generated), 0o755))
-	require.NoError(t, os.WriteFile(generated, []byte("- Old standup\n"), 0o600))
+	repo, _ := useReportFile(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Old standup\n", "")
+	writeFile(t, repo, logrepo.GeneratedPath(tuesday), "- Old standup\n")
 	deps := testDeps(t)
 	require.NoError(t, deps.Add(context.Background(), tuesday, "Review backlog"))
 
