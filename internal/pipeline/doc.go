@@ -19,7 +19,9 @@
 // them with the settings and the report file in one commit, "docs: <day>",
 // then pushes. In remote mode the push commits and pushes the days and the
 // settings alone, and the run stops there; calling the webhook is not
-// supported yet.
+// supported yet. [Daily.UseOutputs] adds the [[outputs]] sections that have
+// a plugin, logging the others as not supported yet, and makes the first one
+// that is an output.Asker the lookup's.
 //
 // A failed collect, push or output stops the run. A failed lookup adds a
 // note and a failed summary leaves the report out, and the run goes on, so

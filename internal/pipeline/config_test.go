@@ -1,6 +1,7 @@
 package pipeline_test
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/plugin/host/github"
 	"github.com/flockyn/devtrack/internal/plugin/host/gitlab"
+	"github.com/flockyn/devtrack/internal/plugin/output/telegram"
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -111,4 +113,30 @@ func TestNewReporterUsesTheLogRepoAndTheFilename(t *testing.T) {
 	assert.Equal(t, filepath.Join(home, "worklog"), r.Dir)
 	assert.Equal(t, report.DailyFilename, r.Filename)
 	assert.Equal(t, report.FormatWeeklyDays, r.Merger.Format.Name)
+}
+
+func TestUseOutputsAddsTheBuiltOutputsAndAsksThroughTelegram(t *testing.T) {
+	cfg := config.Default()
+	cfg.Outputs = []config.Section{
+		{"type": "gdrive", "client_id": "id", "client_secret": "secret"},
+		{"type": "telegram", "token": "123456:test-token", "chat_id": int64(42)},
+	}
+	var log bytes.Buffer
+	d := &pipeline.Daily{Log: &log}
+
+	require.NoError(t, d.UseOutputs(&cfg))
+
+	require.Len(t, d.Outputs, 1)
+	assert.IsType(t, &telegram.Telegram{}, d.Outputs[0])
+	assert.Same(t, d.Outputs[0], d.Lookup.Asker)
+	assert.Equal(t, "outputs: gdrive is not supported yet; skipped\n", log.String())
+}
+
+func TestUseOutputsRejectsAnUnbuildableOutput(t *testing.T) {
+	cfg := config.Default()
+	cfg.Outputs = []config.Section{{"type": "telegram", "token": "env:DEVTRACK_PIPELINE_TEST_UNSET", "chat_id": int64(42)}}
+
+	err := (&pipeline.Daily{}).UseOutputs(&cfg)
+
+	assert.ErrorContains(t, err, "telegram token")
 }

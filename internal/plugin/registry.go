@@ -31,6 +31,14 @@ func Register(kind config.Kind, name string, def Def) {
 	registry.defs[kind][name] = def
 }
 
+// Has reports whether a plugin called name is registered for kind.
+func Has(kind config.Kind, name string) bool {
+	registry.RLock()
+	defer registry.RUnlock()
+	_, ok := registry.defs[kind][name]
+	return ok
+}
+
 // Build makes the plugin that section s of kind selects.
 func Build[T any](kind config.Kind, s config.Section) (T, error) {
 	var zero T
