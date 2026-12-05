@@ -31,6 +31,8 @@ var repoFiles = map[string]string{
 	"logs/2025/2025_W01_Dec_30-Jan_03.md": "# W01\n",
 	"logs/2026/2026_W01_Dec_29-Jan_02.md": "# 2026 W01\n",
 	"events/2025/01/02.jsonl":             "{\"id\":\"a\"}\n",
+	"events/2025/12/31.changes.json":      "{\"v\":1}\n",
+	"events/2025/12/31.generated.md":      "- Review backlog\n",
 	"events/2025/12/31.jsonl":             "{\"id\":\"b\"}\n",
 	"events/2025/12/31.remote.jsonl":      "{\"id\":\"c\"}\n",
 	"events/2026/01/02.jsonl":             "{\"id\":\"d\"}\n",
@@ -42,6 +44,8 @@ var archived2025 = []string{
 	"logs/2025/2025_W01_Dec_30-Jan_03.md",
 	"logs/2025/2025_W52_Dec_22-Dec_26.md",
 	"events/2025/01/02.jsonl",
+	"events/2025/12/31.changes.json",
+	"events/2025/12/31.generated.md",
 	"events/2025/12/31.jsonl",
 	"events/2025/12/31.remote.jsonl",
 }
@@ -169,7 +173,7 @@ func TestRunSendsTheZipToTheOutputsThatArchive(t *testing.T) {
 	got := o.MockArchiver.Calls[0].Arguments.Get(1).(output.Archive)
 	assert.Equal(t, 2025, got.Year)
 	assert.Equal(t, "archive/2025.zip", got.Path)
-	assert.Equal(t, 5, got.Files)
+	assert.Equal(t, len(archived2025), got.Files)
 	zipped, err := os.ReadFile(filepath.Join(a.Dir, "archive", "2025.zip"))
 	require.NoError(t, err)
 	assert.Equal(t, zipped, got.Content)
