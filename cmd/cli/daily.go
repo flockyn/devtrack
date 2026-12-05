@@ -16,7 +16,7 @@ func newDailyCmd() *cobra.Command {
 	var skipLookup bool
 	cmd := &cobra.Command{
 		Use:   "daily",
-		Short: "Run the day's pipeline: collect, look up changes, push to the log repo",
+		Short: "Run the day's pipeline: collect, look up changes, push, write the report",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			_, cfg, err := loadConfig(cmd)
@@ -52,14 +52,21 @@ func newDailyCmd() *cobra.Command {
 					return err
 				}
 			}
+			rep, err := pipeline.NewReporter(cfg)
+			if err != nil {
+				return err
+			}
 			s := store.New(paths, loc)
 			d := &pipeline.Daily{
-				Day:    day,
-				Mode:   cfg.Pipeline.Mode,
-				Store:  s,
-				Lookup: lookup,
-				Push:   logrepo.New(cfg.LogRepo, s, paths.State).Sync,
-				Log:    cmd.ErrOrStderr(),
+				Day:      day,
+				Mode:     cfg.Pipeline.Mode,
+				Store:    s,
+				Lookup:   lookup,
+				Reporter: rep,
+				Log:      cmd.ErrOrStderr(),
+			}
+			if err := d.UseLogRepo(logrepo.New(cfg.LogRepo, s, paths.State)); err != nil {
+				return err
 			}
 			return d.Run(cmd.Context())
 		},

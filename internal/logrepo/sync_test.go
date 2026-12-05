@@ -80,6 +80,7 @@ func TestSyncClonesAndPushesTheDay(t *testing.T) {
 	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
 
 	assert.Equal(t, []string{a.ID, b.ID}, lineIDs(t, remoteFile(t, remote, "events/2026/12/01.jsonl")))
+	assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 }
 
 func TestSyncClonesUnderHomeForATildePath(t *testing.T) {
@@ -354,4 +355,37 @@ func TestLastPushIsWhenTheLastPushingSyncStarted(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, last.Before(before), "last push %v is before the sync %v", last, before)
 	assert.False(t, last.After(time.Now()))
+}
+
+func TestSyncPublishesTheSettingsInPlaceOfTheOldOnes(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	m.repo.Settings = map[string][]byte{"prompt.md": []byte("old\n"), "weekly-days/day.md.tmpl": []byte("## {{.Heading}}\n")}
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	m.repo.Settings = map[string][]byte{"prompt.md": []byte("new\n"), "daily/day.md.tmpl": []byte("## {{.Heading}}\n")}
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Equal(t, "daily/day.md.tmpl\nprompt.md", fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD:.devtrack"))
+	assert.Equal(t, "new", remoteFile(t, remote, ".devtrack/prompt.md"))
+}
+
+func TestCommitPushesTheWrittenEventsAndTheFilesInOneCommit(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	m.repo.Settings = map[string][]byte{"prompt.md": []byte("Merge it.\n")}
+	require.NoError(t, m.repo.Write(t.Context(), at(1, 18)))
+	assert.Empty(t, fixtures.Git(t, remote, "for-each-ref"), "writing pushes nothing")
+
+	require.NoError(t, m.repo.Commit(t.Context(), "docs: 2026-12-01", File{Path: "logs/2026/12-01.md", Content: []byte("# Log\n")}))
+
+	assert.Equal(t, "docs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"), "one commit")
+	assert.Equal(t, ".devtrack/prompt.md\nevents/2026/12/01.jsonl\nlogs/2026/12-01.md",
+		fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD"))
+	assert.Equal(t, "# Log", remoteFile(t, remote, "logs/2026/12-01.md"))
+	last, err := LastPush(m.state)
+	require.NoError(t, err)
+	assert.False(t, last.IsZero(), "the checkpoint is set")
 }

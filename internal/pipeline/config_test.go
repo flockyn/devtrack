@@ -96,3 +96,19 @@ func TestNewMergerLoadsACustomFormat(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "mine", m.Format.Name)
 }
+
+func TestNewReporterUsesTheLogRepoAndTheFilename(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	cfg := config.Default()
+	cfg.LogRepo.Path = "~/worklog"
+	cfg.Report.Filename = report.DailyFilename
+
+	r, err := pipeline.NewReporter(&cfg)
+
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(home, "worklog"), r.Dir)
+	assert.Equal(t, report.DailyFilename, r.Filename)
+	assert.Equal(t, report.FormatWeeklyDays, r.Merger.Format.Name)
+}

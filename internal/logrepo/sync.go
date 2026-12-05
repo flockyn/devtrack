@@ -20,10 +20,14 @@ import (
 
 // Repo syncs a store's events with a log repository.
 type Repo struct {
+	Settings map[string][]byte // published under .devtrack/ by path on each sync
+
 	cfg   config.LogRepo
 	store *store.Store
 	state string
 	dir   string // the expanded repo path
+
+	written *checkpoint // what the last Write wrote, or nil
 }
 
 // New returns a Repo that syncs s with the log repository cfg, keeping its
@@ -32,13 +36,38 @@ func New(cfg config.LogRepo, s *store.Store, state string) *Repo {
 	return &Repo{cfg: cfg, store: s, state: state}
 }
 
-// Sync pushes the store's unpushed and changed days through the day of
-// through.
-func (r *Repo) Sync(ctx context.Context, through time.Time) error {
-	started := time.Now()
-	dir, err := platform.ExpandHome(r.cfg.Path, platform.SystemEnv().Home)
+// Dir returns the log repo's path, with a leading ~ as the home directory.
+func Dir(cfg config.LogRepo) (string, error) {
+	dir, err := platform.ExpandHome(cfg.Path, platform.SystemEnv().Home)
 	if err != nil {
-		return fmt.Errorf("log_repo.path %w", err)
+		return "", fmt.Errorf("log_repo.path %w", err)
+	}
+	return dir, nil
+}
+
+// Sync pushes the store's unpushed and changed days through the day of
+// through, with the settings.
+func (r *Repo) Sync(ctx context.Context, through time.Time) error {
+	if err := r.Write(ctx, through); err != nil {
+		return err
+	}
+	return r.Commit(ctx, EventsMessage(through))
+}
+
+// File is a file to commit, by its slash-separated path in the log repo.
+type File struct {
+	Path    string
+	Content []byte
+}
+
+// Write writes the store's unpushed and changed days through the day of
+// through, and the settings, into the log repo without committing them.
+func (r *Repo) Write(ctx context.Context, through time.Time) error {
+	r.written = nil
+	started := time.Now()
+	dir, err := Dir(r.cfg)
+	if err != nil {
+		return err
 	}
 	r.dir = dir
 	cp, err := readCheckpoint(r.state)
@@ -60,13 +89,33 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 			return err
 		}
 	}
-	if err := r.commit(ctx, "Add events through "+through.Format(time.DateOnly)); err != nil {
+	if err := r.publishSettings(); err != nil {
+		return err
+	}
+	r.written = &checkpoint{day: through, synced: started}
+	return nil
+}
+
+// Commit writes files into the log repo and commits them with what Write
+// wrote, then pushes. It does nothing when Write wrote nothing.
+func (r *Repo) Commit(ctx context.Context, message string, files ...File) error {
+	if r.written == nil {
+		return nil
+	}
+	paths := []string{"events", settingsDir}
+	for _, f := range files {
+		if err := writeFile(r.dir, f.Path, f.Content); err != nil {
+			return err
+		}
+		paths = append(paths, f.Path)
+	}
+	if err := r.commit(ctx, message, paths...); err != nil {
 		return err
 	}
 	if err := r.push(ctx); err != nil {
 		return err
 	}
-	return r.setCheckpoint(checkpoint{day: through, synced: started})
+	return r.setCheckpoint(*r.written)
 }
 
 // fileTimeSlack widens "changed since the last sync" to cover coarse file
@@ -147,13 +196,47 @@ func (r *Repo) setCheckpoint(cp checkpoint) error {
 	return nil
 }
 
-// commit commits the changed day files with message, if any changed.
-func (r *Repo) commit(ctx context.Context, message string) error {
-	changed, err := r.git(ctx, "status", "--porcelain", "--", "events")
-	if err != nil || changed == "" {
+// settingsDir is the directory of the log repo that holds the settings.
+const settingsDir = ".devtrack"
+
+// publishSettings replaces the settings directory with the repo's Settings.
+func (r *Repo) publishSettings() error {
+	dir := filepath.Join(r.dir, settingsDir)
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("remove old settings: %w", err)
+	}
+	for name, b := range r.Settings {
+		if err := writeFile(dir, name, b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeFile writes b to the slash-separated path name under root, creating
+// its directories.
+func writeFile(root, name string, b []byte) error {
+	path := filepath.Join(root, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return fmt.Errorf("create directory for %s: %w", name, err)
+	}
+	if err := os.WriteFile(path, b, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", name, err)
+	}
+	return nil
+}
+
+// commit commits the changed files under paths with message, if any changed.
+func (r *Repo) commit(ctx context.Context, message string, paths ...string) error {
+	status, err := r.git(ctx, append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, paths...)...)
+	if err != nil || status == "" {
 		return err
 	}
-	if _, err := r.git(ctx, "add", "--", "events"); err != nil {
+	var changed []string
+	for _, entry := range strings.Split(strings.TrimSuffix(status, "\x00"), "\x00") {
+		changed = append(changed, entry[3:]) // "XY path"
+	}
+	if _, err := r.git(ctx, append([]string{"add", "-A", "--"}, changed...)...); err != nil {
 		return err
 	}
 	_, err = r.git(ctx, "commit", "-q", "-m", message)
@@ -263,4 +346,10 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 // git runs git with args in the repo.
 func (r *Repo) git(ctx context.Context, args ...string) (string, error) {
 	return gitx.Run(ctx, nil, append([]string{"-C", r.dir}, args...)...)
+}
+
+// EventsMessage is the message of a commit of events alone through the day
+// of through.
+func EventsMessage(through time.Time) string {
+	return "chore: events through " + through.Format(time.DateOnly)
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
+	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/store"
 )
 
@@ -24,25 +25,32 @@ type Daily struct {
 	Mode   string
 	Store  *store.Store
 	Lookup Lookup
-	Push   func(ctx context.Context, through time.Time) error // syncs the log repo
+	Push   func(ctx context.Context, through time.Time) error // syncs the log repo; nil skips it
 	Log    io.Writer
 
-	Events []event.Event // the day's events, set by collect
-	Found  Result        // the changes and notes, set by lookup
+	Reporter Reporter
+	Outputs  []output.Output
+
+	Events  []event.Event // the day's events, set by collect
+	Found   Result        // the changes and notes, set by lookup
+	Summary Summary       // the day's report, set by summarize
 }
 
 // stage is one named step of a daily run. The run goes on past a failed
-// optional stage.
+// optional stage, and leaves out a stage whose skip says so.
 type stage struct {
 	name     string
 	run      func(d *Daily, ctx context.Context) error
 	optional bool
+	skip     func(d *Daily) bool
 }
 
 var stages = []stage{
-	{"collect", (*Daily).collect, false},
-	{"lookup", (*Daily).lookup, true},
-	{"push", (*Daily).push, false},
+	{"collect", (*Daily).collect, false, nil},
+	{"lookup", (*Daily).lookup, true, nil},
+	{"push", (*Daily).push, false, func(d *Daily) bool { return d.Push == nil }},
+	{"summarize", (*Daily).summarize, true, (*Daily).remote},
+	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return d.remote() || len(d.Outputs) == 0 }},
 }
 
 // Run runs the stages in order, logging each with its duration, and stops
@@ -51,6 +59,9 @@ var stages = []stage{
 func (d *Daily) Run(ctx context.Context) error {
 	var partial error
 	for _, s := range stages {
+		if s.skip != nil && s.skip(d) {
+			continue
+		}
 		start := time.Now()
 		err := s.run(d, ctx)
 		took := time.Since(start).Round(time.Millisecond)
@@ -64,10 +75,15 @@ func (d *Daily) Run(ctx context.Context) error {
 		}
 		partial = fmt.Errorf("%w: %s: %w", ErrPartial, s.name, err)
 	}
-	if d.Mode == config.ModeRemote {
+	if d.remote() {
 		d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
 	}
 	return partial
+}
+
+// remote reports whether the run is in remote mode, which ends at the push.
+func (d *Daily) remote() bool {
+	return d.Mode == config.ModeRemote
 }
 
 // collect reads the day's events from the store.
@@ -107,6 +123,17 @@ func (d *Daily) lookup(ctx context.Context) error {
 // push syncs every unpushed day through the run's day to the log repo.
 func (d *Daily) push(ctx context.Context) error {
 	return d.Push(ctx, d.Day)
+}
+
+// publish hands the day's report to every output, in order.
+func (d *Daily) publish(ctx context.Context) error {
+	r := output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc}
+	for _, o := range d.Outputs {
+		if err := o.Publish(ctx, r); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // logf writes one line for the stage called name.
@@ -182,4 +209,21 @@ func ReadLastRun(state string) (LastRun, error) {
 		return LastRun{}, fmt.Errorf("read the last daily run: %w", err)
 	}
 	return last, nil
+}
+
+// summarize merges the day into its report file.
+func (d *Daily) summarize(ctx context.Context) error {
+	if len(d.Events) == 0 {
+		d.logf("summarize", "no events; no report")
+		return nil
+	}
+	sum, err := d.Reporter.Merge(ctx, BuildDay(d.Day, d.Events, d.Found.Changes))
+	if err != nil {
+		return err
+	}
+	if sum.Fallback && len(sum.Problems) > 0 {
+		d.logf("summarize", "using the plain list: %v", sum.Problems)
+	}
+	d.Summary = sum
+	return nil
 }

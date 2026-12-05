@@ -19,7 +19,9 @@ import (
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/host"
+	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/store"
+	outputs "github.com/flockyn/devtrack/test/mocks/output"
 )
 
 // newDaily returns a local run of day over a store holding one note, with
@@ -39,7 +41,8 @@ func newDaily(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, pushed *[]tim
 			*pushed = append(*pushed, through)
 			return nil
 		},
-		Log: log,
+		Reporter: newReporter(t),
+		Log:      log,
 	}
 	return d, log, pushed
 }
@@ -57,7 +60,27 @@ func TestDailyCollectsLooksUpAndPushesTheDay(t *testing.T) {
 		`collect: done in \S+\n`+
 		`lookup: note: lookup skipped on request\n`+
 		`lookup: done in \S+\n`+
-		`push: done in \S+\n$`, log.String())
+		`push: done in \S+\n`+
+		`summarize: done in \S+\n$`, log.String())
+}
+
+func TestDailySummarizesTheDay(t *testing.T) {
+	d, _, _ := newDaily(t)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, "logs/2026/2026_W10_Mar_02-Mar_06.md", d.Summary.Path)
+	assert.Equal(t, "## Monday - Mar_02\n\n- standup\n", string(d.Summary.Section))
+}
+
+func TestDailyWithoutEventsMakesNoSummary(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Day = d.Day.AddDate(0, 0, 1)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, pipeline.Summary{}, d.Summary)
+	assert.Contains(t, log.String(), "summarize: no events; no report\n")
 }
 
 func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
@@ -200,4 +223,53 @@ func TestReadLastRunBeforeAnyRun(t *testing.T) {
 	last, err := pipeline.ReadLastRun(t.TempDir())
 	require.NoError(t, err)
 	assert.Equal(t, pipeline.LastRun{}, last)
+}
+
+func TestDailyWithoutAPushOnlySummarizes(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Push = nil
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.NotEmpty(t, d.Summary.Section)
+	assert.NotContains(t, log.String(), "push:")
+}
+
+func TestDailyPublishesTheReportToTheOutputs(t *testing.T) {
+	d, log, _ := newDaily(t)
+	o := outputs.NewMockOutput(t)
+	d.Outputs = []output.Output{o}
+	o.EXPECT().Publish(mock.Anything, mock.Anything).Return(nil)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	o.AssertCalled(t, "Publish", mock.Anything, output.Report{Day: d.Day, Path: d.Summary.Path, Content: d.Summary.Doc})
+	assert.Regexp(t, `summarize: done in \S+\noutputs: done in \S+\n$`, log.String())
+}
+
+func TestDailyWithoutASummaryPublishesNoReport(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Day = d.Day.AddDate(0, 0, 1)
+	o := outputs.NewMockOutput(t)
+	d.Outputs = []output.Output{o}
+	o.EXPECT().Publish(mock.Anything, output.Report{Day: d.Day}).Return(nil)
+
+	require.NoError(t, d.Run(t.Context()))
+}
+
+func TestDailyFailsWhenAnOutputFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	o := outputs.NewMockOutput(t)
+	d.Outputs = []output.Output{o}
+	o.EXPECT().Publish(mock.Anything, mock.Anything).Return(errors.New("push rejected"))
+
+	assert.EqualError(t, d.Run(t.Context()), "outputs: push rejected")
+}
+
+func TestDailyInRemoteModeRunsNoOutputs(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Mode = config.ModeRemote
+	d.Outputs = []output.Output{outputs.NewMockOutput(t)}
+
+	require.NoError(t, d.Run(t.Context()))
 }

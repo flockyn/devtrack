@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin"
 	"github.com/flockyn/devtrack/internal/plugin/host"
@@ -17,6 +18,8 @@ import (
 	_ "github.com/flockyn/devtrack/internal/plugin/llm/anthropic" // registers the plugin
 	_ "github.com/flockyn/devtrack/internal/plugin/llm/ollama"    // registers the plugin
 	_ "github.com/flockyn/devtrack/internal/plugin/llm/openai"    // registers the plugin
+	"github.com/flockyn/devtrack/internal/plugin/output"
+	"github.com/flockyn/devtrack/internal/plugin/output/gitrepo"
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -81,4 +84,35 @@ func loadFormat(name string) (*report.Format, error) {
 		return nil, fmt.Errorf("report.format %w", err)
 	}
 	return report.LoadFormat(filepath.Base(dir), os.DirFS(filepath.Dir(dir)))
+}
+
+// NewReporter makes the reporter of the log repo and report sections of cfg.
+func NewReporter(cfg *config.Config) (Reporter, error) {
+	m, err := NewMerger(cfg)
+	if err != nil {
+		return Reporter{}, err
+	}
+	dir, err := logrepo.Dir(cfg.LogRepo)
+	if err != nil {
+		return Reporter{}, err
+	}
+	return Reporter{Merger: m, Dir: dir, Filename: cfg.Report.Filename}, nil
+}
+
+// UseLogRepo makes the run sync repo and publish the report settings with
+// each push. In local mode the push only writes, and the gitrepo output
+// commits the events and the report together.
+func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
+	settings, err := d.Reporter.Settings()
+	if err != nil {
+		return err
+	}
+	repo.Settings = settings
+	if d.Mode == config.ModeRemote {
+		d.Push = repo.Sync
+		return nil
+	}
+	d.Push = repo.Write
+	d.Outputs = append([]output.Output{gitrepo.New(repo)}, d.Outputs...)
+	return nil
 }

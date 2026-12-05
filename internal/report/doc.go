@@ -55,4 +55,13 @@
 // appended; a second rejection, an LLM error or no LLM at all gives
 // [Fallback]: the hand-written lines, then the plain list. The fallback
 // passes validation and is stable when run again.
+//
+// # Settings
+//
+// [Merger.Settings] lists what another machine needs to make the same
+// report, by path: the format's two templates under its name, the prompt as
+// prompt.md, and report.toml with the format name, the filename pattern and
+// the language, when one is set. The daily run publishes them to the log
+// repo's .devtrack/ directory. Local runs read their own config, not
+// .devtrack/.
 package report
