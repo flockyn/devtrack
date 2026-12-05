@@ -64,10 +64,41 @@ The same files can be downloaded from the [releases page](https://github.com/flo
 
 ## Package managers
 
-<!-- Filled in by #36: Homebrew, Scoop, deb and rpm. -->
+Each release has `.deb` and `.rpm` packages for amd64 and arm64. They install the binary to `/usr/bin/devtrack`, a
+path the hooks can rely on, and run nothing on install: run `devtrack init` and `devtrack install` afterwards as
+usual. While the repository is private, download them with the [GitHub CLI](https://cli.github.com):
 
-Homebrew, Scoop and `.deb`/`.rpm` packages are not available yet;
-[#36](https://github.com/flockyn/devtrack/issues/36) tracks them. Until then, use one of the methods above.
+**Debian and Ubuntu**
+
+```bash
+gh release download --repo flockyn/devtrack --pattern 'devtrack_*_amd64.deb'
+sudo apt install ./devtrack_*_amd64.deb
+```
+
+**Fedora, RHEL and openSUSE**
+
+```bash
+gh release download --repo flockyn/devtrack --pattern 'devtrack-*.x86_64.rpm'
+sudo dnf install ./devtrack-*.x86_64.rpm   # openSUSE: sudo zypper install ./devtrack-*.x86_64.rpm
+```
+
+On ARM machines use `arm64` for the `.deb` and `aarch64` for the `.rpm`.
+
+**Homebrew** (macOS and Linux), available from v1.0:
+
+```bash
+brew install --cask flockyn/tap/devtrack
+```
+
+**Scoop** (Windows), available from v1.0:
+
+```powershell
+scoop bucket add flockyn https://github.com/flockyn/scoop-bucket
+scoop install flockyn/devtrack
+```
+
+A package manager updates what it installed: `devtrack update` prints the command to run instead, such as
+`brew upgrade devtrack`, `scoop update devtrack` or `sudo apt install --only-upgrade devtrack`.
 
 ## From source
 
@@ -149,4 +180,6 @@ devtrack uninstall                    # remove the includeIf sections, the hooks
 devtrack uninstall --keep-data=false  # also delete the recorded events
 ```
 
-Then delete the binary, and the config file if you no longer need it.
+Then delete the binary, or remove the package with your package manager (`sudo apt remove devtrack`,
+`sudo dnf remove devtrack`, `brew uninstall --cask devtrack`, `scoop uninstall devtrack`), and the config file if you
+no longer need it.

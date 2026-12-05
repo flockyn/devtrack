@@ -69,7 +69,8 @@ iwr https://flockyn.github.io/devtrack/install.ps1 | iex
 
 Both scripts verify the download against the release checksums. DevTrack needs Git 2.13 or later; on Windows it uses
 the `sh` that comes with Git for Windows. The [install guide](docs/guides/install.md) covers the options, installing
-from a release with `gh`, building from source, updating and uninstalling.
+from a release with `gh`, the `.deb` and `.rpm` packages (Homebrew and Scoop from v1.0), building from source,
+updating and uninstalling.
 
 ## Quick start
 
@@ -91,7 +92,8 @@ devtrack                   # open the Today view
 
 ## Documentation
 
-- [Install](docs/guides/install.md): one-line installers, releases, building from source, updating.
+- [Install](docs/guides/install.md): one-line installers, releases, deb and rpm packages, building from source,
+  updating.
 - [Configuration](docs/guides/configuration.md): every key of the config file, with defaults;
   [`examples/config`](examples/config) is the same as a commented file.
 - [Plugins](docs/guides/plugins.md): code hosts, LLMs, outputs and report formats.

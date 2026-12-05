@@ -16,10 +16,10 @@
 // replace a running binary, so there it is first renamed to devtrack.exe.old,
 // which the next start or update removes.
 //
-// A binary under a Homebrew Cellar, a Scoop apps folder or /usr/bin belongs to
-// a package manager, so Run returns the command to run instead of replacing
-// it. Only deb and rpm packages put devtrack in /usr/bin (the install scripts
-// never do), so the path alone tells them apart without asking dpkg or rpm.
+// A binary under a Homebrew Cellar or Caskroom, a Scoop apps folder or /usr/bin
+// belongs to a package manager, so Run returns the command to run instead of
+// replacing it. Only deb and rpm packages put devtrack in /usr/bin (the install
+// scripts never do), so the path alone tells them apart without asking dpkg or rpm.
 //
 // The CLI sends GITHUB_TOKEN as a bearer token when it is set, and reads the
 // API URL from DEVTRACK_UPDATE_URL, which only tests set, to use a fake
