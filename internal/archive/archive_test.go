@@ -122,3 +122,24 @@ func TestRunKeepsTheOriginalsWhenTheZipIsCorrupt(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(a.Dir, "archive", "2025.zip"), "a later run tries again")
 	assert.Equal(t, "seed", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 }
+
+func TestRunDoesNothingForAnArchivedYear(t *testing.T) {
+	remote, a := newArchiver(t)
+	_, err := a.Run(t.Context(), 2025, january)
+	require.NoError(t, err)
+	head := fixtures.Git(t, remote, "rev-parse", "HEAD")
+
+	_, err = a.Run(t.Context(), 2025, january)
+
+	require.ErrorIs(t, err, ErrArchived)
+	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
+}
+
+func TestRunRefusesAYearWhoseLastWeekIsNotOver(t *testing.T) {
+	remote, a := newArchiver(t)
+
+	_, err := a.Run(t.Context(), 2025, time.Date(2025, 12, 28, 23, 0, 0, 0, time.UTC))
+
+	require.ErrorIs(t, err, ErrNotOver)
+	assert.Equal(t, "seed", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
+}

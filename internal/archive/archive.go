@@ -30,6 +30,12 @@ type Archiver struct {
 	zip func(dir string, files []string) ([]byte, error) // zipFiles when nil
 }
 
+// Errors Plan and Run return for a year they leave alone.
+var (
+	ErrArchived = errors.New("archive: the year is already archived")
+	ErrNotOver  = errors.New("archive: the year's last ISO week is not over")
+)
+
 // Plan is what archiving a year writes and removes.
 type Plan struct {
 	Year   int
@@ -74,13 +80,20 @@ func (a *Archiver) Run(ctx context.Context, year int, now time.Time) (Plan, erro
 }
 
 // Plan returns what archiving year at now would write and remove, reading
-// the log repo as it is.
-func (a *Archiver) Plan(_ context.Context, year int, _ time.Time) (Plan, error) {
+// the log repo as it is. It fails with ErrNotOver before the year's last ISO
+// week ends and with ErrArchived when the zip exists.
+func (a *Archiver) Plan(_ context.Context, year int, now time.Time) (Plan, error) {
 	name, err := report.RenderFilename(a.Config.Name, time.Date(year, time.July, 1, 0, 0, 0, 0, time.UTC))
 	if err != nil {
 		return Plan{}, fmt.Errorf("archive.name: %w", err)
 	}
+	if !Due(year, now, 0) {
+		return Plan{}, fmt.Errorf("%w: %d", ErrNotOver, year)
+	}
 	p := Plan{Year: year, Zip: name}
+	if _, err := os.Stat(filepath.Join(a.Dir, filepath.FromSlash(name))); err == nil {
+		return p, fmt.Errorf("%w: %s", ErrArchived, name)
+	}
 	for _, root := range a.roots(year) {
 		files, err := a.files(root)
 		if err != nil {
