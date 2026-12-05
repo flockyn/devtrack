@@ -1,0 +1,10 @@
+DevTrack · Tue 2026-12-01
+
+08:00        work      Review backlog #app
+09:30        commit    app main: Fix login
+10:00-11:00  meeting   Planning
+11:00        blocker   Waiting for VPN access
+
+Add: ! Waiting for review 14:00-15:00 #app 
+
+←/→ day · a add · p preview · r run · s status · ? help · q quit

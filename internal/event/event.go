@@ -160,3 +160,35 @@ func (e Event) Apply(c Event) (Event, bool, error) {
 		return e, true, fmt.Errorf("%w: %q", ErrNotCorrection, c.Type)
 	}
 }
+
+// When returns a note's time range, or else the event's clock time in loc.
+func (e Event) When(loc *time.Location) string {
+	if e.TimeFrom != "" {
+		return e.TimeFrom + "-" + e.TimeTo
+	}
+	return e.Time.In(loc).Format("15:04")
+}
+
+// Label returns a note's kind, or the type of a Git event.
+func (e Event) Label() string {
+	if e.Type == Note {
+		return e.Kind
+	}
+	return string(e.Type)
+}
+
+// Describe returns a note's text and #project, or a Git event's repo,
+// branch and subject.
+func (e Event) Describe() string {
+	if e.Type == Note {
+		if e.Project != "" {
+			return e.Text + " #" + e.Project
+		}
+		return e.Text
+	}
+	s := strings.TrimSpace(e.Repo + " " + e.Branch)
+	if e.Subject != "" && s != "" {
+		return s + ": " + e.Subject
+	}
+	return s + e.Subject
+}

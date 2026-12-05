@@ -107,6 +107,12 @@ devtrack daily                     # run the daily summary now
 devtrack convert docx <report.md>  # a Word copy of a report, next to it unless -o says otherwise
 ```
 
+`devtrack` on its own opens the Today view: the day's entries and Git events,
+`←`/`→` to change day, `a` to add an entry, `p` to preview the day's section
+(without the LLM), `r` to run `daily` for that day, `s` for the status, `?` for
+help and `q` to quit. `--no-tui` prints the help instead, and `NO_COLOR` turns
+off its colors.
+
 ## Recording work Git can't see
 
 ```bash

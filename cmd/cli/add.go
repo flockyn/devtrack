@@ -94,7 +94,7 @@ func runAdd(cmd *cobra.Command, args []string, o *addOptions) error {
 		return err
 	}
 	for _, e := range evs {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(e.ID), when(e, n.loc), kind(e), describe(e)); err != nil {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Added %s  %s  %s  %s\n", shortID(e.ID), e.When(n.loc), e.Label(), e.Describe()); err != nil {
 			return err
 		}
 	}
@@ -198,9 +198,10 @@ func parseLines(text []byte) ([]collector.Entry, error) {
 	return entries, nil
 }
 
-// isTerminal reports whether r is an interactive terminal.
-func isTerminal(r io.Reader) bool {
-	f, ok := r.(*os.File)
+// isTerminal reports whether stream, a reader or a writer, is an
+// interactive terminal.
+func isTerminal(stream any) bool {
+	f, ok := stream.(*os.File)
 	if !ok {
 		return false
 	}

@@ -1,0 +1,12 @@
+DevTrack · Help · Tue 2026-12-01
+
+←/→  previous and next day
+a    add an entry: @ meeting, ! blocker, > next step,
+     then HH:MM-HH:MM and #project at the end
+p    preview the day's report section
+r    run daily for the day
+s    show the status
+?    help
+q    quit; esc closes a panel or the prompt
+
+esc back

@@ -52,6 +52,9 @@
 // Word conversion inputs and their expected word/document.xml live under
 // docx/; rewrite the goldens with "go test ./internal/docx -update".
 //
+// Terminal UI screen goldens live under tui/; rewrite them with
+// "go test ./internal/tui -update".
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -73,10 +76,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote n8n
+//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx remote n8n tui
 var files embed.FS
 
-var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
+// The -update flag is defined here unless teatest's golden package did; Go
+// initializes it first, as packages init in import path order. Both share it.
+func init() {
+	if flag.Lookup("update") == nil {
+		flag.Bool("update", false, "rewrite golden files in test/fixtures")
+	}
+}
+
+// updating reports whether the tests run with -update.
+func updating() bool {
+	return flag.Lookup("update").Value.String() == "true"
+}
 
 // Report returns the report fixture at path, relative to report/, such as
 // "weekly-days/hand_edited.input.md".
@@ -91,7 +105,7 @@ func Report(t *testing.T, path string) []byte {
 // report/. With -update it writes got to the golden's source file instead.
 func AssertReport(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *update {
+	if updating() {
 		writeSource(t, "report/"+path, got)
 		return
 	}
@@ -111,7 +125,7 @@ func Events(t *testing.T, path string) []byte {
 // events/. With -update it writes got to the golden's source file instead.
 func AssertEvents(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *update {
+	if updating() {
 		writeSource(t, "events/"+path, got)
 		return
 	}
@@ -131,7 +145,7 @@ func Config(t *testing.T, path string) []byte {
 // config/. With -update it writes got to the golden's source file instead.
 func AssertConfig(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *update {
+	if updating() {
 		writeSource(t, "config/"+path, got)
 		return
 	}
@@ -151,7 +165,7 @@ func Hooks(t *testing.T, path string) []byte {
 // hooks/. With -update it writes got to the golden's source file instead.
 func AssertHooks(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *update {
+	if updating() {
 		writeSource(t, "hooks/"+path, got)
 		return
 	}
@@ -171,7 +185,7 @@ func Scheduler(t *testing.T, path string) []byte {
 // scheduler/. With -update it writes got to the golden's source file instead.
 func AssertScheduler(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *update {
+	if updating() {
 		writeSource(t, "scheduler/"+path, got)
 		return
 	}
@@ -187,11 +201,20 @@ func Docx(t *testing.T, path string) []byte {
 	return b
 }
 
+// TUI returns the terminal UI screen golden at path, relative to tui/, such
+// as "today.golden.txt".
+func TUI(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("tui/" + path)
+	require.NoError(t, err)
+	return b
+}
+
 // AssertDocx compares got with the Word conversion golden at path, relative to
 // docx/. With -update it writes got to the golden's source file instead.
 func AssertDocx(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *update {
+	if updating() {
 		writeSource(t, "docx/"+path, got)
 		return
 	}
@@ -210,6 +233,17 @@ func DocxPart(t *testing.T, b []byte, name string) []byte {
 	data, err := io.ReadAll(f)
 	require.NoError(t, err)
 	return data
+}
+
+// AssertTUI compares got with the screen golden at path, relative to tui/.
+// With -update it writes got to the golden's source file instead.
+func AssertTUI(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if updating() {
+		writeSource(t, "tui/"+path, got)
+		return
+	}
+	assert.Equal(t, string(TUI(t, path)), string(got))
 }
 
 // GitLab returns the GitLab API response at path, relative to gitlab/, such
@@ -279,7 +313,7 @@ func N8nFile(t *testing.T, path string) []byte {
 // to n8n/. With -update it writes got to the golden's source file instead.
 func AssertN8nFile(t *testing.T, path string, got []byte) {
 	t.Helper()
-	if *update {
+	if updating() {
 		writeSource(t, "n8n/"+path, got)
 		return
 	}

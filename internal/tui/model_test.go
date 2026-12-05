@@ -1,0 +1,315 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/exp/teatest"
+	"github.com/muesli/termenv"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+var jakarta = time.FixedZone("WIB", 7*60*60)
+
+// tuesday is the day the tests open on.
+var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
+
+// fake records what the model asks of it and answers from its fields.
+type fake struct {
+	days   map[string][]event.Event
+	asked  []string // the days asked for, YYYY-MM-DD
+	added  []string // the quick-add lines, as "YYYY-MM-DD line"
+	ran    []string // the days run, YYYY-MM-DD
+	runErr error
+}
+
+func (f *fake) deps() Deps {
+	return Deps{
+		Day: func(_ context.Context, day time.Time) ([]event.Event, error) {
+			d := day.Format(time.DateOnly)
+			f.asked = append(f.asked, d)
+			return f.days[d], nil
+		},
+		Preview: func(_ context.Context, day time.Time) (string, error) {
+			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n", nil
+		},
+		Run: func(_ context.Context, day time.Time) (string, error) {
+			f.ran = append(f.ran, day.Format(time.DateOnly))
+			return "collect: 1 events\n", f.runErr
+		},
+		Status: func(context.Context, time.Time) (string, error) {
+			return "Events today:       3\n", nil
+		},
+		Add: func(_ context.Context, day time.Time, line string) error {
+			if strings.HasPrefix(line, "bad") {
+				return errors.New("invalid time range")
+			}
+			d := day.Format(time.DateOnly)
+			f.added = append(f.added, d+" "+line)
+			f.days[d] = append(f.days[d], event.Event{Type: event.Note, Time: day, Kind: "work", Text: line})
+			return nil
+		},
+	}
+}
+
+// newModel returns a model on tuesday over f, its first load done.
+func newModel(t *testing.T, f *fake) Model {
+	t.Helper()
+	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	return do(t, m, m.Init())
+}
+
+// do runs cmd and feeds its message back to m, as the program would.
+func do(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	for cmd != nil {
+		var next tea.Model
+		next, cmd = m.Update(cmd())
+		m = next.(Model)
+	}
+	return m
+}
+
+// press sends each key to m and runs what it returns.
+func press(t *testing.T, m Model, keys ...tea.KeyMsg) Model {
+	t.Helper()
+	for _, k := range keys {
+		next, cmd := m.Update(k)
+		m = do(t, next.(Model), cmd)
+	}
+	return m
+}
+
+func key(s string) tea.KeyMsg {
+	switch s {
+	case "left":
+		return tea.KeyMsg{Type: tea.KeyLeft}
+	case "right":
+		return tea.KeyMsg{Type: tea.KeyRight}
+	case "enter":
+		return tea.KeyMsg{Type: tea.KeyEnter}
+	case "esc":
+		return tea.KeyMsg{Type: tea.KeyEsc}
+	}
+	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
+}
+
+func at(h, m int) time.Time { return time.Date(2026, 12, 1, h, m, 0, 0, jakarta) }
+
+func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Commit, Time: at(9, 30).UTC(), Repo: "app", Branch: "main", Subject: "Fix login"},
+		{Type: event.Note, Time: at(14, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog", Project: "app"},
+	}}}
+
+	view := newModel(t, f).View()
+
+	require.Contains(t, view, "Tue 2026-12-01")
+	assert.Regexp(t, `(?s)08:00 +work +Review backlog #app\n`+
+		`09:30 +commit +app main: Fix login\n`+
+		`10:00-11:00 +meeting +Planning\n`, view)
+}
+
+func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
+	assert.Contains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "No entries on this day.")
+}
+
+func TestArrowsChangeTheDay(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{
+		"2026-11-30": {{Type: event.Note, Time: at(9, 0).AddDate(0, 0, -1), Kind: "work", Text: "Monday work"}},
+	}}
+	m := newModel(t, f)
+
+	m = press(t, m, key("left"))
+	assert.Contains(t, m.View(), "Mon 2026-11-30")
+	assert.Contains(t, m.View(), "Monday work")
+
+	m = press(t, m, key("right"), key("right"))
+	assert.Contains(t, m.View(), "Wed 2026-12-02")
+	assert.NotContains(t, m.View(), "Monday work")
+	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01", "2026-12-02"}, f.asked)
+}
+
+// typeText sends s to m as one key per rune.
+func typeText(t *testing.T, m Model, s string) Model {
+	t.Helper()
+	for _, r := range s {
+		m = press(t, m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	return m
+}
+
+func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := press(t, newModel(t, f), key("left"), key("a"))
+	require.Contains(t, m.View(), "Add: ")
+
+	m = typeText(t, m, "@ Planning #app")
+	m = press(t, m, key("enter"))
+
+	assert.Equal(t, []string{"2026-11-30 @ Planning #app"}, f.added)
+	assert.Contains(t, m.View(), "@ Planning #app", "the day is read again")
+	assert.NotContains(t, m.View(), "Add: ")
+}
+
+func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("a")), "bad 25:00-26:00")
+
+	m = press(t, m, key("enter"))
+
+	assert.Empty(t, f.added)
+	assert.Contains(t, m.View(), "Error: invalid time range")
+	assert.Contains(t, m.View(), "Add: bad 25:00-26:00")
+}
+
+func TestQuickAddEscCancels(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("a")), "q")
+
+	m = press(t, m, key("esc"))
+
+	assert.Empty(t, f.added)
+	assert.NotContains(t, m.View(), "Add: ")
+}
+
+func TestPShowsTheDaysPreviewAndEscGoesBack(t *testing.T) {
+	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("left"), key("p"))
+
+	assert.Contains(t, m.View(), "Preview")
+	assert.Contains(t, m.View(), "## Monday - Nov_30\n\n- Review backlog\n")
+
+	m = press(t, m, key("esc"))
+	assert.NotContains(t, m.View(), "Review backlog")
+	assert.Contains(t, m.View(), "No entries on this day.")
+}
+
+func TestRRunsDailyForTheDayAndShowsItsLog(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := press(t, newModel(t, f), key("left"), key("r"))
+
+	assert.Equal(t, []string{"2026-11-30"}, f.ran)
+	assert.Contains(t, m.View(), "Daily run")
+	assert.Contains(t, m.View(), "collect: 1 events\n")
+}
+
+func TestRShowsTheLogAndTheErrorOfAFailedRun(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}, runErr: errors.New("push: remote rejected")}
+	m := press(t, newModel(t, f), key("r"))
+
+	assert.Contains(t, m.View(), "collect: 1 events\n")
+	assert.Contains(t, m.View(), "Error: push: remote rejected")
+}
+
+func TestSShowsTheStatus(t *testing.T) {
+	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("s"))
+
+	assert.Contains(t, m.View(), "Status")
+	assert.Contains(t, m.View(), "Events today:       3\n")
+}
+
+func TestQuestionMarkShowsTheKeys(t *testing.T) {
+	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("?"))
+
+	assert.Contains(t, m.View(), "Help")
+	assert.Regexp(t, `a +add an entry`, m.View())
+	assert.Regexp(t, `q +quit`, m.View())
+}
+
+func TestListShowsTheKeyHints(t *testing.T) {
+	assert.Contains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "? help")
+}
+
+func TestQQuitsAndCtrlCQuitsEvenWhileAdding(t *testing.T) {
+	m := newModel(t, &fake{days: map[string][]event.Event{}})
+	_, cmd := m.Update(key("q"))
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd())
+
+	m = press(t, m, key("a"))
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd())
+}
+
+// colorModel returns a model whose renderer writes to a true-color terminal
+// with the environment env.
+func colorModel(t *testing.T, env ...string) Model {
+	t.Helper()
+	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	r := lipgloss.NewRenderer(io.Discard, termenv.WithTTY(true), termenv.WithEnvironment(environ(env)))
+	m := New(context.Background(), (&fake{days: map[string][]event.Event{}}).deps(), tuesday).WithRenderer(r)
+	return do(t, m, m.Init())
+}
+
+// environ is a fixed environment for termenv.
+type environ []string
+
+func (e environ) Environ() []string { return e }
+
+func (e environ) Getenv(key string) string {
+	for _, kv := range e {
+		if k, v, _ := strings.Cut(kv, "="); k == key {
+			return v
+		}
+	}
+	return ""
+}
+
+func TestViewIsColoredUnlessNOCOLORIsSet(t *testing.T) {
+	assert.Contains(t, colorModel(t).View(), "\x1b[")
+	assert.NotContains(t, colorModel(t, "NO_COLOR=1").View(), "\x1b[")
+}
+
+// assertScreen runs the view on a day with entries in a test program, waits
+// for the day, sends keys and waits for want on the screen, then compares the
+// final view with the golden name.
+func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
+	t.Helper()
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog", Project: "app"},
+		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
+		{Type: event.Note, Time: at(10, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
+		{Type: event.Note, Time: at(11, 0), Kind: "blocker", Text: "Waiting for VPN access"},
+	}}}
+	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
+	shows := func(s string) func([]byte) bool {
+		return func(b []byte) bool { return strings.Contains(string(b), s) }
+	}
+	teatest.WaitFor(t, tm.Output(), shows("Waiting for VPN access"))
+	if len(keys) > 0 {
+		for _, k := range keys {
+			tm.Send(k)
+		}
+		teatest.WaitFor(t, tm.Output(), shows(want))
+	}
+	require.NoError(t, tm.Quit())
+	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(Model)
+	require.True(t, ok)
+	fixtures.AssertTUI(t, name, []byte(final.View()))
+}
+
+func TestScreens(t *testing.T) {
+	t.Run("today", func(t *testing.T) { assertScreen(t, "today.golden.txt", "") })
+	t.Run("quick add", func(t *testing.T) {
+		keys := []tea.KeyMsg{key("a")}
+		for _, r := range "! Waiting for review 14:00-15:00 #app" {
+			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		assertScreen(t, "quick_add.golden.txt", "15:00 #app", keys...)
+	})
+	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
+	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
+}

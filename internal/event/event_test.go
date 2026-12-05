@@ -233,3 +233,28 @@ func TestApply(t *testing.T) {
 	assert.True(t, keep)
 	assert.Equal(t, n, got)
 }
+
+func TestDescribe(t *testing.T) {
+	tests := []struct {
+		e    Event
+		want string
+	}{
+		{Event{Type: Note, Text: "Plan"}, "Plan"},
+		{Event{Type: Note, Text: "Plan", Project: "app"}, "Plan #app"},
+		{Event{Type: Commit, Repo: "app", Subject: "Fix"}, "app: Fix"},
+		{Event{Type: Commit, Subject: "Fix"}, "Fix"},
+		{Event{Type: Checkout, Repo: "app", Branch: "main"}, "app main"},
+		{Event{Type: Rewrite}, ""},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, tt.e.Describe())
+	}
+}
+
+func TestWhenAndLabel(t *testing.T) {
+	at := time.Date(2026, 12, 1, 2, 5, 0, 0, time.UTC)
+	assert.Equal(t, "09:05", Event{Type: Commit, Time: at}.When(jakarta))
+	assert.Equal(t, "09:00-10:00", Event{Type: Note, Time: at, TimeFrom: "09:00", TimeTo: "10:00"}.When(jakarta))
+	assert.Equal(t, "commit", Event{Type: Commit, Kind: "ignored"}.Label())
+	assert.Equal(t, "blocker", Event{Type: Note, Kind: "blocker"}.Label())
+}
