@@ -36,6 +36,9 @@
 // Scheduler unit goldens live under scheduler/<backend>/; rewrite them with
 // "go test ./internal/platform/scheduler/... -update".
 //
+// Word conversion inputs and their expected word/document.xml live under
+// docx/; rewrite the goldens with "go test ./internal/docx -update".
+//
 // The flag writes to the source files in this directory, not to the embedded
 // copy, so run the tests once more afterwards to compare against them.
 package fixtures
@@ -54,7 +57,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-//go:embed report config events hooks gitlab github anthropic openai ollama scheduler
+//go:embed report config events hooks gitlab github anthropic openai ollama scheduler docx
 var files embed.FS
 
 var update = flag.Bool("update", false, "rewrite golden files in test/fixtures")
@@ -157,6 +160,26 @@ func AssertScheduler(t *testing.T, path string, got []byte) {
 		return
 	}
 	assert.Equal(t, string(Scheduler(t, path)), string(got))
+}
+
+// Docx returns the Word conversion fixture at path, relative to docx/, such
+// as "headings.input.md".
+func Docx(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := files.ReadFile("docx/" + path)
+	require.NoError(t, err)
+	return b
+}
+
+// AssertDocx compares got with the Word conversion golden at path, relative to
+// docx/. With -update it writes got to the golden's source file instead.
+func AssertDocx(t *testing.T, path string, got []byte) {
+	t.Helper()
+	if *update {
+		writeSource(t, "docx/"+path, got)
+		return
+	}
+	assert.Equal(t, string(Docx(t, path)), string(got))
 }
 
 // GitLab returns the GitLab API response at path, relative to gitlab/, such

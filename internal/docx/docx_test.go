@@ -1,0 +1,59 @@
+package docx
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"io"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/test/fixtures"
+)
+
+func TestConvertGolden(t *testing.T) {
+	for _, name := range []string{"paragraphs"} {
+		t.Run(name, func(t *testing.T) {
+			got, err := Convert(fixtures.Docx(t, name+".input.md"))
+			require.NoError(t, err)
+			fixtures.AssertDocx(t, name+".golden.xml", part(t, got, "word/document.xml"))
+		})
+	}
+}
+
+func TestConvertWritesWellFormedParts(t *testing.T) {
+	got, err := Convert([]byte("# Title\n\nText.\n"))
+	require.NoError(t, err)
+	for _, name := range []string{
+		"[Content_Types].xml",
+		"_rels/.rels",
+		"word/document.xml",
+		"word/_rels/document.xml.rels",
+		"word/styles.xml",
+		"word/numbering.xml",
+	} {
+		dec := xml.NewDecoder(bytes.NewReader(part(t, got, name)))
+		for {
+			_, err := dec.Token()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			require.NoError(t, err, name)
+		}
+	}
+}
+
+// part returns the named file of the .docx package b.
+func part(t *testing.T, b []byte, name string) []byte {
+	t.Helper()
+	r, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	require.NoError(t, err)
+	f, err := r.Open(name)
+	require.NoError(t, err, name)
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(f)
+	require.NoError(t, err)
+	return data
+}
