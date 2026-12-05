@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
@@ -46,18 +48,14 @@ func newReportPreviewCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rep, err := pipeline.NewReporter(cfg)
-			if err != nil {
-				return err
-			}
 			now := time.Now()
 			lookup, err := pipeline.NewLookup(cfg, now)
 			if err != nil {
 				return err
 			}
 			lookup.Deadline = now // a preview does not wait for a VPN
-			d := &pipeline.Daily{Day: day, Store: store.New(paths, loc), Lookup: lookup, Reporter: rep, Log: io.Discard}
-			if err := d.Run(cmd.Context()); err != nil && !errors.Is(err, pipeline.ErrPartial) {
+			d := &pipeline.Daily{Day: day, Store: store.New(paths, loc), Lookup: lookup}
+			if err := runPreview(cmd.Context(), cfg, d); err != nil && !errors.Is(err, pipeline.ErrPartial) {
 				return err
 			}
 			for _, n := range d.Found.Notes {
@@ -72,4 +70,15 @@ func newReportPreviewCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&date, "date", "", "day to preview, YYYY-MM-DD (default: today)")
 	return cmd
+}
+
+// runPreview runs d's stages up to the report merge with the reporter of
+// cfg, writing and pushing nothing; d.Summary holds the merged section.
+func runPreview(ctx context.Context, cfg *config.Config, d *pipeline.Daily) error {
+	rep, err := pipeline.NewReporter(cfg)
+	if err != nil {
+		return err
+	}
+	d.Reporter, d.Log = rep, io.Discard
+	return d.Run(ctx)
 }

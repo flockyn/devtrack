@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"io"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -82,12 +81,8 @@ func (w *tuiWiring) preview(ctx context.Context, day time.Time) (string, error) 
 	}
 	plain := *cfg
 	plain.LLM = nil
-	rep, err := pipeline.NewReporter(&plain)
-	if err != nil {
-		return "", err
-	}
-	d := &pipeline.Daily{Day: day, Store: w.notes.store, Lookup: pipeline.Lookup{Skip: true}, Reporter: rep, Log: io.Discard}
-	if err := d.Run(ctx); err != nil {
+	d := &pipeline.Daily{Day: day, Store: w.notes.store, Lookup: pipeline.Lookup{Skip: true}}
+	if err := runPreview(ctx, &plain, d); err != nil {
 		return "", err
 	}
 	return string(d.Summary.Section), nil
