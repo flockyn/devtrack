@@ -5,8 +5,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -131,6 +133,10 @@ func (t *Telegram) call(ctx context.Context, method string, in, out any) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := t.client.Do(req)
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		err = uerr.Err // its URL holds the token
+	}
 	if err != nil {
 		return fmt.Errorf("telegram %s: %w", method, err)
 	}

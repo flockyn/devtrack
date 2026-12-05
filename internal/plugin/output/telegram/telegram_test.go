@@ -1,6 +1,8 @@
 package telegram
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -63,4 +65,25 @@ func TestPublishSplitsALongSectionOnLines(t *testing.T) {
 		got = append(got, m.Text)
 	}
 	assert.Equal(t, []string{a + b, a, strings.Repeat("c", 4096), strings.Repeat("c", 904) + "\n", wide + "\n"}, got)
+}
+
+func TestPublishFailsWithTheAPIsDescription(t *testing.T) {
+	f, tg := newFake(t)
+	f.Fail("Bad Request: chat not found")
+
+	err := tg.Publish(t.Context(), output.Report{Section: []byte("## Monday\n")})
+
+	assert.EqualError(t, err, "telegram sendMessage: Bad Request: chat not found")
+}
+
+func TestErrorsDoNotShowTheToken(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	tg, err := New(config.Section{"type": "telegram", "token": token, "chat_id": int64(42), "base_url": srv.URL})
+	require.NoError(t, err)
+
+	err = tg.Publish(t.Context(), output.Report{Section: []byte("## Monday\n")})
+
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), token)
 }
