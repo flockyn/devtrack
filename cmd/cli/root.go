@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/spf13/cobra"
 
@@ -27,17 +28,24 @@ Git repository you own.`,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if up, _ := cmd.Flags().GetBool(updateFlag); up {
+				return runUpdate(cmd, false)
+			}
 			return cmd.Help()
 		},
 	}
+	root.Flags().Bool(updateFlag, false, "same as devtrack update")
 	root.PersistentFlags().String(configFlag, "", "config file (default: the platform config directory)")
 	root.AddCommand(newInitCmd(), newConfigCmd(), newAddCmd(), newListCmd(), newRmCmd())
 	root.AddCommand(newInstallCmd(), newUninstallCmd(), newHookCmd(), newDoctorCmd(), newStatusCmd())
-	root.AddCommand(newDailyCmd(), newReportCmd(), newBotCmd(), newConvertCmd(), newAuthCmd())
+	root.AddCommand(newDailyCmd(), newReportCmd(), newBotCmd(), newConvertCmd(), newAuthCmd(), newUpdateCmd())
 	return root
 }
 
-const configFlag = "config"
+const (
+	configFlag = "config"
+	updateFlag = "update"
+)
 
 // configPath returns the --config path, or the config file in the default
 // config directory, and whether that file exists.
@@ -55,6 +63,7 @@ func configPath(cmd *cobra.Command) (path string, found bool, err error) {
 
 // Execute runs the root command and returns the process exit code.
 func Execute(version string) int {
+	removeOldBinary(runtime.GOOS)
 	err := NewRootCmd(version).ExecuteContext(context.Background())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "devtrack:", err)

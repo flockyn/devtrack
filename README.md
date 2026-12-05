@@ -192,7 +192,8 @@ devtrack update
 ```
 
 `update` stays within your installed major version; pass `--major` to move to the next one. Installs made with
-Homebrew, Scoop or a system package are updated with that package manager instead.
+Homebrew, Scoop or a system package are updated with that package manager instead. When `devtrack install` runs
+the bot as a service, `update` restarts it on the new binary.
 
 ## Development
 
