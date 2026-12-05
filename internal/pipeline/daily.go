@@ -88,8 +88,9 @@ func (d *Daily) lookup(ctx context.Context) error {
 			d.logf("lookup", "warning: %s has ssl_verify = false; its certificate is not checked", t.Name)
 		}
 	}
-	d.Lookup.Logf = func(format string, args ...any) { d.logf("lookup", format, args...) }
-	res, err := d.Lookup.Run(ctx, d.Day, d.Events)
+	l := d.Lookup
+	l.Logf = func(format string, args ...any) { d.logf("lookup", format, args...) }
+	res, err := l.Run(ctx, d.Day, d.Events)
 	if err != nil {
 		res.Notes = append(res.Notes, "lookup failed: "+err.Error())
 	}
