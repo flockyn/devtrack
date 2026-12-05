@@ -23,5 +23,6 @@
 // a past day and corrections, which go to the corrected note's day, still go
 // out; a write during a sync is caught by the next one. A day read again
 // without changes appends nothing and makes no commit. A failed push leaves
-// the checkpoint, so missed days are caught up next time.
+// the checkpoint, so missed days are caught up next time. LastPush reads the
+// recorded start time back, the zero time before the first push.
 package logrepo

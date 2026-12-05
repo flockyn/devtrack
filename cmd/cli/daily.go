@@ -18,7 +18,7 @@ func newDailyCmd() *cobra.Command {
 		Use:   "daily",
 		Short: "Run the day's pipeline: collect, look up changes, push to the log repo",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			_, cfg, err := loadConfig(cmd)
 			if err != nil {
 				return err
@@ -40,6 +40,12 @@ func newDailyCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = l.Close() }()
+			started := time.Now()
+			defer func() {
+				if rerr := pipeline.RecordRun(paths.State, started, err); err == nil {
+					err = rerr
+				}
+			}()
 			lookup := pipeline.Lookup{Skip: true}
 			if !skipLookup {
 				if lookup, err = pipeline.NewLookup(cfg, time.Now()); err != nil {

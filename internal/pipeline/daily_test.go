@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -142,4 +143,34 @@ func TestLockFailsAtOnceWhileAnotherRunHoldsIt(t *testing.T) {
 	again, err := pipeline.Lock(state)
 	require.NoError(t, err)
 	require.NoError(t, again.Close())
+}
+
+func TestRecordRunKeepsWhenAndHowTheRunEnded(t *testing.T) {
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
+		"ok":      {nil, "ok"},
+		"partial": {fmt.Errorf("%w: lookup: offline", pipeline.ErrPartial), "partial"},
+		"failed":  {errors.New("push: rejected"), "failed"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			state := filepath.Join(t.TempDir(), "state")
+			started := time.Date(2026, 12, 5, 17, 0, 0, 0, time.UTC)
+
+			require.NoError(t, pipeline.RecordRun(state, started, tt.err))
+
+			last, err := pipeline.ReadLastRun(state)
+			require.NoError(t, err)
+			assert.True(t, started.Equal(last.At), "want %v, got %v", started, last.At)
+			assert.Equal(t, tt.want, last.Outcome)
+		})
+	}
+}
+
+func TestReadLastRunBeforeAnyRun(t *testing.T) {
+	last, err := pipeline.ReadLastRun(t.TempDir())
+	require.NoError(t, err)
+	assert.Equal(t, pipeline.LastRun{}, last)
 }

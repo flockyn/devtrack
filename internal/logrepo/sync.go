@@ -41,7 +41,7 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 		return fmt.Errorf("log_repo.path %w", err)
 	}
 	r.dir = dir
-	cp, err := r.checkpoint()
+	cp, err := readCheckpoint(r.state)
 	if err != nil {
 		return err
 	}
@@ -105,9 +105,17 @@ type checkpoint struct {
 	day, synced time.Time
 }
 
-// checkpoint returns the last checkpoint, or zero times before any push.
-func (r *Repo) checkpoint() (checkpoint, error) {
-	b, err := os.ReadFile(filepath.Join(r.state, checkpointFile))
+// LastPush returns when the sync that last pushed from the state dir started,
+// or the zero time before any push.
+func LastPush(state string) (time.Time, error) {
+	cp, err := readCheckpoint(state)
+	return cp.synced, err
+}
+
+// readCheckpoint reads the checkpoint in the state dir, or zero times before
+// any push.
+func readCheckpoint(state string) (checkpoint, error) {
+	b, err := os.ReadFile(filepath.Join(state, checkpointFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return checkpoint{}, nil
 	}

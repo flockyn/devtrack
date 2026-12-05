@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/flockyn/devtrack/internal/config"
@@ -127,3 +129,50 @@ func Lock(state string) (*platform.FileLock, error) {
 // ErrPartial marks a run where a stage failed but the run went on, such as a
 // lookup that failed before the events were pushed.
 var ErrPartial = errors.New("partly failed")
+
+// lastRunFileName is the file in the state dir that records the last run.
+const lastRunFileName = "daily.last"
+
+// LastRun is when the last daily run started and how it ended: ok, partial
+// or failed. It is zero before any run.
+type LastRun struct {
+	At      time.Time
+	Outcome string
+}
+
+// RecordRun records a run that started at and ended with err in the state
+// dir.
+func RecordRun(state string, at time.Time, err error) error {
+	outcome := "ok"
+	switch {
+	case errors.Is(err, ErrPartial):
+		outcome = "partial"
+	case err != nil:
+		outcome = "failed"
+	}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return fmt.Errorf("create state dir: %w", err)
+	}
+	line := at.Format(time.RFC3339Nano) + " " + outcome + "\n"
+	if err := os.WriteFile(filepath.Join(state, lastRunFileName), []byte(line), 0o600); err != nil {
+		return fmt.Errorf("record the daily run: %w", err)
+	}
+	return nil
+}
+
+// ReadLastRun returns the run last recorded in the state dir.
+func ReadLastRun(state string) (LastRun, error) {
+	b, err := os.ReadFile(filepath.Join(state, lastRunFileName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return LastRun{}, nil
+	}
+	if err != nil {
+		return LastRun{}, fmt.Errorf("read the last daily run: %w", err)
+	}
+	at, outcome, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
+	last := LastRun{Outcome: outcome}
+	if last.At, err = time.Parse(time.RFC3339Nano, at); err != nil {
+		return LastRun{}, fmt.Errorf("read the last daily run: %w", err)
+	}
+	return last, nil
+}
