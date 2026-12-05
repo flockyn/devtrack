@@ -41,7 +41,15 @@ func TestRunReplacesTheBinaryWithTheNewestInTheMajor(t *testing.T) {
 	assert.Equal(t, "new", fixtures.ReadFile(t, exe))
 	entries, err := os.ReadDir(filepath.Dir(exe))
 	require.NoError(t, err)
-	assert.Len(t, entries, 1, "no temporary file is left")
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	want := []string{"devtrack"}
+	if runtime.GOOS == "windows" {
+		want = append(want, "devtrack.old") // the running binary, moved aside until the next start
+	}
+	assert.Equal(t, want, names, "no temporary file is left")
 	if runtime.GOOS != "windows" {
 		info, err := os.Stat(exe)
 		require.NoError(t, err)
