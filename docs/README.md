@@ -5,11 +5,21 @@ This folder is served by GitHub Pages at [flockyn.github.io/devtrack](https://fl
 ## Files
 
 - `index.html`: the landing page, built with Tailwind CSS.
+- `guides/*.md`: the user guides. GitHub shows them as Markdown; Pages renders each to `guides/<name>.html`.
+- `_config.yml`, `_layouts/default.html`: the Jekyll settings and the page around each guide.
 - `404.html`: sends unknown paths back to the landing page.
 - `logo.svg`: the logo and favicon.
 - `install.sh`: installer for Linux and macOS.
 - `install.ps1`: installer for Windows.
-- `*_test.go`: tests that run both installers against a fake release server.
+
+## Guides
+
+Pages builds this folder with its default Jekyll, which renders Markdown and turns links between guides (`plugins.md`)
+into links to the rendered pages (`plugins.html`). Two rules keep a guide working in both places:
+
+- Link files outside `docs/` with a full `https://github.com/flockyn/devtrack/...` URL: Pages serves only this folder.
+- Jekyll's Liquid would remove Go template fields such as `{{.ISOYear}}`. A guide that holds `{{` or `{%` wraps its
+  body, after the title, in `<!-- {% raw %} -->` … `<!-- {% endraw %} -->`; GitHub hides the comments.
 
 ## Installers
 
@@ -41,8 +51,9 @@ Options, as environment variables:
 ## Testing
 
 ```bash
-go test ./docs/
+go test ./test/docs/
 ```
 
-The PowerShell tests run when `pwsh` (or Windows PowerShell on Windows) is installed and are skipped otherwise. CI
+The tests run both installers against a fake release server, check that every relative link in the README and the
+guides resolves, and that the configuration guide documents exactly the keys of the config schema. The PowerShell tests run when `pwsh` (or Windows PowerShell on Windows) is installed and are skipped otherwise. CI
 also runs ShellCheck on `install.sh` and PSScriptAnalyzer on `install.ps1`.

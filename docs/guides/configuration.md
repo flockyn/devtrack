@@ -1,0 +1,293 @@
+# Configuration
+<!-- {% raw %} -->
+
+DevTrack reads one TOML file. This guide describes every key; [`examples/config`](https://github.com/flockyn/devtrack/blob/main/examples/config)
+is the same reference as a commented file you can copy.
+
+## The file
+
+| System | Path |
+|---|---|
+| Linux, macOS | `~/.config/devtrack/config` (`$XDG_CONFIG_HOME/devtrack/config` when that is set) |
+| Windows | `%APPDATA%\devtrack\config` |
+| Any, with `DEVTRACK_HOME` set | `$DEVTRACK_HOME/config/config` |
+
+`config.toml` in the same folder is read when there is no `config`. The global `--config <file>` flag reads another
+file instead.
+
+`devtrack init` writes a short commented starter, readable only by you, and opens it in `$EDITOR` (`--no-edit` skips
+that). It does not overwrite an existing file.
+
+```bash
+devtrack config validate   # check the file and the env: references in it
+devtrack config show       # print it with defaults filled in and secrets masked
+```
+
+Every problem is reported at once, as `file:line: key: message`. Unknown keys are errors, so a typo never passes
+silently.
+
+### Secrets
+
+The file may hold tokens and API keys, so DevTrack refuses to read it when other users can: on Linux and macOS run
+`chmod 600` on it; on Windows it must be readable only by you. Any secret can instead be `"env:NAME"`, read from the
+environment variable `NAME` when it is used. `devtrack config validate` reports references to unset variables.
+
+Keys marked *secret* below accept `env:NAME`; `config show` masks the others.
+
+### Other files
+
+Besides the config file DevTrack keeps data and state of its own:
+
+| System | Events (data) | Checkpoints, locks, tokens (state) |
+|---|---|---|
+| Linux, macOS | `~/.local/share/devtrack` | `~/.local/state/devtrack` |
+| Windows | `%LOCALAPPDATA%\devtrack\data` | `%LOCALAPPDATA%\devtrack\state` |
+| Any, with `DEVTRACK_HOME` | `$DEVTRACK_HOME/data` | `$DEVTRACK_HOME/state` |
+
+`XDG_DATA_HOME` and `XDG_STATE_HOME` are honoured on Linux and macOS. On Windows, `%APPDATA%` may be synced to a
+domain server with a roaming profile; set `DEVTRACK_HOME`, or use `env:` secrets, to keep secrets off it.
+
+## Reference
+
+Paths may start with `~/`. Times are `HH:MM` in `timezone`.
+
+### Top level
+
+| Key | Default | Meaning |
+|---|---|---|
+| `version` | required | Config format version. Must be `1`. |
+| `timezone` | the system's | IANA time zone, such as `"Europe/Berlin"`, for day and week boundaries and the schedule. |
+| `identities` | none | Email addresses whose Git activity is recorded, compared without case. With none, no Git event is recorded. |
+
+### `[collect]`
+
+Which repositories are tracked.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `roots` | none | Folders whose repositories are tracked. `devtrack install` adds the hooks for each; run it again after changing this. |
+| `exclude` | none | Glob patterns of repositories to leave out. `**` matches any number of folders; a pattern that matches a parent folder excludes everything below it. |
+| `aliases` | none | A table of repository path = display name. Other repositories are named after their folder. |
+
+```toml
+[collect]
+roots   = ["~/code"]
+exclude = ["~/code/sandbox/**"]
+
+[collect.aliases]
+"~/code/shop-api" = "shop"
+```
+
+### `[collect.redaction]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `false` | Mask matches of `patterns` before an event is stored: in commit subjects, branch and ref names, and the text of manual entries. Matches become `[REDACTED]`. |
+| `patterns` | none | Regular expressions ([Go syntax](https://pkg.go.dev/regexp/syntax)), such as `'(?i)customer-\d+'`. |
+
+### `[schedule]`
+
+When `devtrack daily` runs. `devtrack install` registers it with the system scheduler; run it again after changing
+this section.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `days` | `["mon", "tue", "wed", "thu", "fri"]` | Days to run, from `mon` to `sun`. |
+| `time` | `"17:00"` | Time to run. |
+| `wait_deadline` | `"19:00"` | How long a run waits for a code host with `requires_vpn` that is not reachable; then it goes on without that host. Must be later than `time`. |
+
+### `[log_repo]`
+
+The Git repository your log is written to. Create it (empty is fine) on any Git server; DevTrack clones it into
+`path` when nothing is there.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `path` | none | Local clone, an absolute path or one starting with `~/`. A clone already there must have `remote` as its `origin`. |
+| `remote` | none | The repository's URL, such as `git@example.com:you/worklog.git`. Pushing uses your own Git credentials. |
+
+### `[report]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `format` | `"weekly-days"` | `weekly-days` (one file per ISO week, a section per day), `daily` (one file per day), or the path of a template directory. |
+| `prompt` | `"default"` | `default` for the built-in prompt, or the path of a prompt file. |
+| `filename` | per format | File name pattern in the log repo. Required with a template directory. |
+
+The defaults are `logs/{{.ISOYear}}/{{.ISOYear}}_W{{.ISOWeek}}_{{.Monday}}-{{.Friday}}.md` for `weekly-days`, which
+gives `logs/2026/2026_W01_Dec_29-Jan_02.md`, and `logs/{{.ISOYear}}/{{.Date}}.md` for `daily`. A pattern is a Go template with these
+fields:
+
+| Field | Value | Example |
+|---|---|---|
+| `{{.ISOYear}}` | ISO week-year | `2026` |
+| `{{.ISOWeek}}` | ISO week, two digits | `01` |
+| `{{.Monday}}`, `{{.Friday}}` | the week's Monday and Friday | `Dec_29`, `Jan_02` |
+| `{{.Date}}` | the date | `2025-12-29` |
+| `{{.Year}}` | calendar year of the date | `2025` |
+| `{{.Weekday}}` | weekday name | `Monday` |
+
+Use `.ISOYear` next to `.ISOWeek`: the calendar year is wrong for weeks that cross a new year.
+
+A template directory holds two Go templates: `file.md.tmpl` renders a new report file, and `day.md.tmpl` renders one
+day's section, which must start with `## {{.Heading}}`. The built-in ones are in
+[`internal/report/templates`](https://github.com/flockyn/devtrack/tree/main/internal/report/templates) and make a good
+starting point; so is the [built-in prompt](https://github.com/flockyn/devtrack/blob/main/internal/report/templates/prompt.md).
+
+### `[pipeline]`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mode` | `"local"` | `local`: `devtrack daily` writes the report and sends it. `remote`: it pushes the day and calls a webhook, and n8n does the rest. See [Remote mode](remote-mode.md). |
+
+### `[pipeline.remote]`
+
+Used in remote mode only.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `webhook` | none | The n8n daily webhook, such as `https://n8n.example.com/webhook/devtrack/daily`. Required in remote mode. VPN decisions are polled from its sibling path, `.../devtrack/decision`. |
+| `secret` | none | *Secret.* Signs every request in the `X-DevTrack-Signature` header. |
+
+### `[archive]`
+
+The year-end archive. See [Year-end archive](#year-end-archive) below.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Archive the previous year from the daily run once it is due. `devtrack archive --year` works either way. |
+| `grace` | `"7d"` | Wait after the year's last ISO week ends: days (`"7d"`) or a Go duration (`"36h"`). |
+| `name` | `"archive/{{.Year}}.zip"` | Path of the zip in the log repo, a pattern like `report.filename`. |
+| `include` | `["logs", "events"]` | What goes in: `logs` (report files, by ISO year) and `events` (day files, by calendar year). |
+| `remove_originals` | `true` | Delete the archived files from the log repo once the zip is verified. Git history keeps them. |
+| `send_to_outputs` | `true` | Hand the zip to outputs that take it: `gdrive` uploads it, `telegram` sends a one-line summary. |
+| `local_retention` | `0` | Days to keep the local copies of pushed events of archived years; `0` deletes them. Unpushed days always stay. |
+
+### `[[hosts]]`
+
+Code hosts, to look up the merge and pull requests of the day's branches. Add one table per host. A host is asked
+only about branches pushed to remotes on it.
+
+#### `type = "gitlab"`
+
+GitLab, self-hosted or gitlab.com.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | | `"gitlab"` |
+| `url` | required | Base URL, such as `https://gitlab.example.com`. |
+| `token` | required | *Secret.* A personal access token with `read_api`. |
+| `requires_vpn` | `false` | The host is only reachable over a VPN: when it is not reachable, wait for it until `schedule.wait_deadline`. With a Telegram output you are asked there whether to keep waiting or skip it. |
+| `ssl_verify` | `true` | `false` skips the certificate check, for a server whose certificate cannot be verified. The token is then sent to whoever answers. |
+
+#### `type = "github"`
+
+github.com or GitHub Enterprise Server.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | | `"github"` |
+| `url` | github.com | Base URL of GitHub Enterprise Server, such as `https://github.example.com`. Leave it out for github.com. |
+| `token` | required | *Secret.* A token that can read the repositories' pull requests and checks. |
+| `requires_vpn` | `false` | As for GitLab. |
+| `ssl_verify` | `true` | As for GitLab. |
+
+### `[llm]`
+
+The model that writes the daily summary in local mode. Without an `[llm]` section the report is the plain list of the
+day's data, without an AI.
+
+#### `provider = "anthropic"`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `provider` | | `"anthropic"` |
+| `model` | `claude-sonnet-5-5` | Model name. |
+| `api_key` | required | *Secret.* Anthropic API key. |
+| `base_url` | `https://api.anthropic.com` | API URL. |
+| `language` | the prompt's | Language to write the report in, such as `"English"`. |
+
+#### `provider = "openai"`
+
+OpenAI's Chat Completions API and servers that copy it, such as OpenRouter, Groq, vLLM and LM Studio.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `provider` | | `"openai"` |
+| `model` | `gpt-4o-mini` | Model name. |
+| `api_key` | none | *Secret.* Sent as a Bearer token; left out when empty. |
+| `base_url` | `https://api.openai.com/v1` | The URL `/chat/completions` lives under. |
+| `language` | the prompt's | As for Anthropic. |
+
+#### `provider = "ollama"`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `provider` | | `"ollama"` |
+| `model` | `llama3.2` | Model name. |
+| `api_key` | none | *Secret.* Not sent; Ollama needs no key. |
+| `base_url` | `http://localhost:11434` | Ollama's URL. |
+| `language` | the prompt's | As for Anthropic. |
+
+### `[[outputs]]`
+
+Where the report goes besides the log repo, which always gets it. Add one table per output. See
+[Plugins](plugins.md) for what each one sends.
+
+#### `type = "telegram"`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | | `"telegram"` |
+| `token` | required | *Secret.* The bot's token, from @BotFather. |
+| `chat_id` | required | The chat to send to and answer, a number. |
+| `base_url` | `https://api.telegram.org` | Bot API URL. |
+
+#### `type = "gdrive"`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | | `"gdrive"` |
+| `folder` | My Drive | Folder path, a pattern like `report.filename`, such as `Activity/{{.ISOYear}}`. Folders are made when missing. |
+| `format` | `"docx"` | `docx` (a Word copy) or `md`. |
+| `client_id` | required | Your Google OAuth client's id (a desktop app client). |
+| `client_secret` | required | *Secret.* That client's secret. Run `devtrack auth gdrive` once to sign in. |
+
+#### `type = "webhook"`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | | `"webhook"` |
+| `url` | required | URL to POST the report to as JSON. |
+| `secret` | none | *Secret.* Signs the body in the `X-DevTrack-Signature` header. |
+
+#### `type = "file"`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `type` | | `"file"` |
+| `path` | required | Folder to copy the report file into, such as one a sync client keeps. |
+
+## Year-end archive
+
+Once a year is over, its report files and event files are zipped into the log repo as `archive/<year>.zip`. The
+daily run does it once the year's last ISO week (the one with 28 December) has ended and `grace` has passed; to do it
+by hand:
+
+```bash
+devtrack archive --year 2025 --dry-run   # list what would be zipped and removed
+devtrack archive --year 2025
+```
+
+The zip is reopened and every file checked against its original's SHA-256 before anything is removed. The commit is
+`chore: archive <year>`. A year whose zip exists is left alone.
+
+## Changing the report
+
+Before relying on a new format or prompt, look at the result without committing anything:
+
+```bash
+devtrack report preview                     # today's section, merged by the LLM
+devtrack report preview --date 2026-12-01   # another day
+```
+<!-- {% endraw %} -->

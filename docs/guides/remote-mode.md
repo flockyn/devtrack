@@ -1,0 +1,80 @@
+# Remote mode
+
+By default DevTrack runs the whole daily pipeline on your machine (`local` mode). In `remote` mode your machine only
+collects and pushes, and a self-hosted [n8n](https://n8n.io) instance writes the report and sends it. Use it when the
+machine you work on should not call an LLM or hold the output credentials, or when the report should go out even if
+the machine is off at report time.
+
+## What runs where
+
+| Step | Local mode | Remote mode |
+|---|---|---|
+| Record Git events and manual entries | your machine | your machine |
+| Look up merge and pull requests | your machine | your machine |
+| Push events and change records to the log repo | your machine | your machine |
+| Merge the day into the report with an LLM | your machine | n8n |
+| Commit the report, send it to Telegram and Drive | your machine | n8n |
+| Telegram bot (`/add`, `/today`, `/week`, `/status`) | `devtrack bot` | n8n |
+| VPN question | Telegram output | n8n, through Telegram |
+
+The report is the same in both modes. Each push publishes the report settings to `.devtrack/` in the log repo (the
+format's templates, the prompt, and `report.toml` with the format, file name and language), and n8n reads them from
+there. The few places where n8n's report can differ are listed in the n8n README.
+
+## Set up
+
+1. Import and configure the workflows as described in
+   [`deploy/n8n/README.md`](https://github.com/flockyn/devtrack/blob/main/deploy/n8n/README.md): a self-hosted n8n
+   with `git` and the `devtrack` binary, a clone of your log repo with push access, the variables and the credentials.
+2. Pick a shared secret and give it to both sides: `DEVTRACK_WEBHOOK_SECRET` in n8n, and the same value in your
+   config, here through an environment variable:
+
+   ```toml
+   [pipeline]
+   mode = "remote"
+
+   [pipeline.remote]
+   webhook = "https://n8n.example.com/webhook/devtrack/daily"
+   secret  = "env:DEVTRACK_WEBHOOK_SECRET"
+   ```
+
+3. Remove `[llm]` and `[[outputs]]` from your config, or leave them: in remote mode no output runs on your machine and
+   `devtrack install` does not start the bot. Keep `[[hosts]]`: the lookup still runs on your machine, where the
+   VPN is.
+4. Run `devtrack install` again, then `devtrack daily` once to check the whole chain.
+
+## How a run goes
+
+1. `devtrack daily` collects the day's events, looks up their merge and pull requests, and pushes the events,
+   the change records and `.devtrack/` to the log repo.
+2. It POSTs the day to the webhook, signed with the secret:
+
+   ```json
+   {
+     "v": 1,
+     "day": "2026-03-02",
+     "events": 5,
+     "repos": [{"name": "api", "branches": ["main", "feature/login"]}],
+     "lookup": {"changes": 2, "notes": []}
+   }
+   ```
+
+   The events themselves are not in the body; n8n reads them from the log repo.
+3. n8n pulls the log repo, merges the day into the report file, commits it as `docs: <day>`, and sends the section to
+   Telegram and a `.docx` copy to Google Drive.
+
+If no webhook came for a day, n8n's fallback schedule runs the summary itself at 20:00 on weekdays from what is in the
+log repo.
+
+## Hosts behind a VPN
+
+The lookup runs on your machine, so it still waits for a host with `requires_vpn` until `schedule.wait_deadline`. The
+question is asked by n8n on Telegram: while it waits, `devtrack daily` polls the decision endpoint next to the
+webhook (`https://n8n.example.com/webhook/devtrack/decision?date=2026-03-02`) once a minute, and stops waiting when
+you press **Skip**.
+
+## Signatures
+
+Every request carries `X-DevTrack-Signature: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with the secret;
+a decision poll, which has no body, is signed over its query string (`date=2026-03-02`). n8n rejects requests
+without a valid signature, and every request while its secret is empty.

@@ -49,7 +49,10 @@
                 <img src="logo.svg" alt="DevTrack" class="w-7 h-7">
                 <span class="font-bold tracking-tight">DevTrack</span>
             </a>
-            <div class="flex items-center gap-4">
+            <div class="flex items-center gap-5">
+                <a href="#how" class="hidden sm:inline text-sm text-gray-400 hover:text-white transition-colors">How it works</a>
+                <a href="#privacy" class="hidden sm:inline text-sm text-gray-400 hover:text-white transition-colors">Privacy</a>
+                <a href="#guides" class="hidden sm:inline text-sm text-gray-400 hover:text-white transition-colors">Guides</a>
                 <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" aria-label="GitHub repository" class="text-gray-400 hover:text-white transition-colors">
                     <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.4 9.4 0 0 1 12 6.84c.85 0 1.71.12 2.51.34 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
                 </a>
@@ -60,7 +63,7 @@
 
     <main id="top" class="max-w-5xl mx-auto px-6">
 
-        <section class="pt-20 md:pt-28 pb-20 text-center">
+        <section class="pt-20 md:pt-28 pb-24 text-center">
             <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-gray-400 text-xs font-semibold mb-7 tracking-wide">
                 Linux · macOS · Windows · MIT
             </p>
@@ -72,7 +75,75 @@
                 Git repository <span class="text-gray-200">you own</span>, keeping anything you wrote by hand.
                 Metadata only, never source code.
             </p>
-            <a href="#install" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-black font-semibold hover:bg-gray-200 transition-colors">Get started</a>
+            <div class="flex flex-wrap justify-center gap-3">
+                <a href="#install" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-black font-semibold hover:bg-gray-200 transition-colors">Get started</a>
+                <a href="#guides" class="inline-flex items-center px-5 py-3 rounded-xl border border-white/15 text-gray-200 font-semibold hover:bg-white/5 transition-colors">Read the guides</a>
+            </div>
+        </section>
+
+        <section id="features" class="scroll-mt-24 mb-28">
+            <div class="text-center mb-14">
+                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Why DevTrack</h2>
+                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">Lightweight, local-first, yours</p>
+            </div>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-2">No per-repo setup</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Hooks apply only to the folders you choose, through <code class="text-indigo-300 font-mono">includeIf</code> in your Git config. Every other repository is left alone.</p>
+                </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-2">Your hooks keep working</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Each repository's own hook runs first and keeps its exit code. DevTrack only records what happened.</p>
+                </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-2">Works offline</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Events are stored on your machine during the day and pushed once, on your schedule. The hooks never touch the network.</p>
+                </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-2">Work Git can't see</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Meetings, testing support, blockers and next steps, added with <code class="text-indigo-300 font-mono">devtrack add</code>, the Today view or Telegram.</p>
+                </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-2">Your notes survive</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">The AI's answer is checked before it is used: every hand-written line and every link must still be there, or DevTrack falls back to a plain list.</p>
+                </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-2">Provider-independent</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">GitLab or GitHub, Anthropic, any OpenAI-compatible API or a local Ollama model, and the outputs you pick. All chosen in one TOML file.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="how" class="scroll-mt-24 mb-28">
+            <div class="text-center mb-14">
+                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">How it works</h2>
+                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">From commits to a written log</p>
+            </div>
+            <ol class="grid md:grid-cols-4 gap-4">
+                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <span class="text-xs font-mono text-indigo-400">01</span>
+                    <h3 class="font-bold mt-2 mb-2">Record</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Commits, checkouts, merges, rewrites and pushes are recorded locally, for your email addresses only.</p>
+                </li>
+                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <span class="text-xs font-mono text-indigo-400">02</span>
+                    <h3 class="font-bold mt-2 mb-2">Look up</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Once a day the day's branches are looked up on your code hosts for their merge and pull requests, waiting for a VPN if needed.</p>
+                </li>
+                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <span class="text-xs font-mono text-indigo-400">03</span>
+                    <h3 class="font-bold mt-2 mb-2">Write</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">The events go to your log repository, and an AI merges the day into its section of the report, in your template.</p>
+                </li>
+                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <span class="text-xs font-mono text-indigo-400">04</span>
+                    <h3 class="font-bold mt-2 mb-2">Deliver</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">The report is committed, then sent to Telegram, Google Drive as <code class="text-indigo-300 font-mono">.docx</code>, a webhook or a folder.</p>
+                </li>
+            </ol>
+            <p class="mt-6 text-center text-sm text-gray-500">
+                Runs on your machine, or on your own n8n with <a href="guides/remote-mode.html" class="text-indigo-300 hover:text-white underline underline-offset-2">remote mode</a>.
+            </p>
         </section>
 
         <section id="install" class="scroll-mt-24 mb-28">
@@ -101,13 +172,87 @@
                         <button onclick="copy('cmd-win', this)" class="ml-auto flex-shrink-0 text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-white transition-colors">Copy</button>
                     </div>
                 </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="text-sm font-bold text-gray-200">Then</span>
+                    </div>
+                    <pre class="bg-black border border-white/5 rounded-xl p-4 text-sm font-mono text-gray-300 overflow-x-auto"><span class="text-indigo-300">devtrack init</span>      <span class="text-gray-600"># write a starter config and open it in your editor</span>
+<span class="text-indigo-300">devtrack install</span>   <span class="text-gray-600"># add the Git hooks and schedule the daily run</span>
+<span class="text-indigo-300">devtrack doctor</span>    <span class="text-gray-600"># check the whole setup</span></pre>
+                </div>
                 <p class="p-4 rounded-xl bg-white/[0.03] border border-white/10 text-sm text-gray-400 leading-relaxed">
                     Both scripts verify the download against the release checksums. Set
                     <code class="text-indigo-300 font-mono">DEVTRACK_VERSION</code> to install a specific version, or
                     <code class="text-indigo-300 font-mono">DEVTRACK_INSTALL_DIR</code> to choose the folder.
-                    Prefer a manual install? Grab an archive from the
-                    <a href="https://github.com/flockyn/devtrack/releases" target="_blank" rel="noopener" class="text-indigo-300 hover:text-white underline underline-offset-2">releases page</a>.
+                    DevTrack needs Git 2.13 or later. Other ways to install, updating and uninstalling are in the
+                    <a href="guides/install.html" class="text-indigo-300 hover:text-white underline underline-offset-2">install guide</a>.
                 </p>
+            </div>
+        </section>
+
+        <section id="privacy" class="scroll-mt-24 mb-28">
+            <div class="text-center mb-14">
+                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Privacy</h2>
+                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">Collect locally, share only metadata</p>
+            </div>
+            <div class="grid md:grid-cols-2 gap-4 max-w-4xl mx-auto">
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-3">Recorded</h3>
+                    <ul class="space-y-2 text-sm text-gray-400">
+                        <li>Type and time of each Git operation</li>
+                        <li>Repository, remote (without credentials) and branch</li>
+                        <li>Commit SHA and subject line</li>
+                        <li>Your author email</li>
+                        <li>The entries you add yourself</li>
+                    </ul>
+                </div>
+                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
+                    <h3 class="font-bold mb-3">Never recorded</h3>
+                    <ul class="space-y-2 text-sm text-gray-400">
+                        <li>Source code, diffs, file names</li>
+                        <li>Commit message bodies</li>
+                        <li>Anything outside your configured folders</li>
+                        <li>Other people's commits</li>
+                        <li>Telemetry: DevTrack talks only to the services you configure</li>
+                    </ul>
+                </div>
+            </div>
+            <p class="mt-6 text-center text-sm text-gray-500">
+                Redaction rules mask patterns before anything is stored. Details in the
+                <a href="guides/privacy.html" class="text-indigo-300 hover:text-white underline underline-offset-2">privacy guide</a>.
+            </p>
+        </section>
+
+        <section id="guides" class="scroll-mt-24 mb-28">
+            <div class="text-center mb-14">
+                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Guides</h2>
+                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">Everything else</p>
+            </div>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <a href="guides/install.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
+                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Install</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Installers, releases, building from source, the first run, updating and uninstalling.</p>
+                </a>
+                <a href="guides/configuration.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
+                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Configuration</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Every key of the config file with its default, secrets, file names and the year-end archive.</p>
+                </a>
+                <a href="guides/plugins.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
+                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Plugins</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Code hosts, LLMs, outputs and report formats: what each does and how to set it up.</p>
+                </a>
+                <a href="guides/manual-entries.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
+                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Manual entries</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Meetings, blockers and plans from the terminal, the Today view or Telegram.</p>
+                </a>
+                <a href="guides/remote-mode.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
+                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Remote mode</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">Write and send the report from your own n8n instead of your machine.</p>
+                </a>
+                <a href="guides/privacy.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
+                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Privacy</h3>
+                    <p class="text-sm text-gray-400 leading-relaxed">What is and isn't recorded, where each piece goes, and redaction.</p>
+                </a>
             </div>
         </section>
     </main>
@@ -122,6 +267,8 @@
                 <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">GitHub</a>
                 <span class="text-gray-800">·</span>
                 <a href="https://github.com/flockyn/devtrack/releases" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">Releases</a>
+                <span class="text-gray-800">·</span>
+                <a href="#guides" class="hover:text-white transition-colors font-medium">Guides</a>
             </div>
         </div>
     </footer>
