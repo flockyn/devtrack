@@ -8,6 +8,7 @@ import (
 
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/util"
 )
 
 const docOpen = xmlHeader + `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"` +
@@ -54,19 +55,31 @@ func (w *writer) block(n ast.Node) {
 	case *extast.Table:
 		w.table(n)
 	case *ast.FencedCodeBlock, *ast.CodeBlock:
-		w.code(n)
+		w.lines(n, `<w:pStyle w:val="Code"/>`)
+	case *ast.HTMLBlock:
+		w.lines(n, "")
 	default:
+		if c := n.FirstChild(); c != nil && c.Type() == ast.TypeBlock {
+			for ; c != nil; c = c.NextSibling() {
+				w.block(c)
+			}
+			return
+		}
 		w.paragraph(n, "")
 	}
 }
 
-// code writes each line of the code block n as a paragraph in the Code style.
-func (w *writer) code(n ast.Node) {
+// lines writes each source line of n as plain text in a paragraph of its own
+// with the paragraph properties pPr.
+func (w *writer) lines(n ast.Node, pPr string) {
 	lines := n.Lines()
 	for i := range lines.Len() {
 		seg := lines.At(i)
 		line := seg.Value(w.src)
-		w.body.WriteString(`<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>`)
+		w.body.WriteString("<w:p>")
+		if pPr != "" {
+			w.body.WriteString("<w:pPr>" + pPr + "</w:pPr>")
+		}
 		w.write(bytes.TrimRight(line, "\r\n"), format{})
 		w.flush()
 		w.body.WriteString("</w:p>\n")
@@ -91,29 +104,52 @@ func (w *writer) inlines(parent ast.Node) {
 
 func (w *writer) inlinesAs(parent ast.Node, f format) {
 	for n := parent.FirstChild(); n != nil; n = n.NextSibling() {
-		switch n := n.(type) {
-		case *ast.Text:
-			w.write(n.Segment.Value(w.src), f)
-			if n.SoftLineBreak() {
-				w.write([]byte(" "), f)
-			}
-		case *ast.Emphasis:
-			inner := f
-			if n.Level == 2 {
-				inner.bold = true
-			} else {
-				inner.italic = true
-			}
-			w.inlinesAs(n, inner)
-		case *ast.Link:
-			w.hyperlink(string(n.Destination), func() { w.inlinesAs(n, f.linked()) })
-		case *ast.AutoLink:
-			w.hyperlink(string(n.URL(w.src)), func() { w.write(n.Label(w.src), f.linked()) })
-		case *ast.CodeSpan:
-			inner := f
-			inner.code = true
-			w.inlinesAs(n, inner)
+		w.inline(n, f)
+	}
+}
+
+// inline writes the inline node n in format f. Nodes without a Word
+// counterpart, such as images, write the text they contain.
+func (w *writer) inline(n ast.Node, f format) {
+	switch n := n.(type) {
+	case *ast.Text:
+		w.plain(n, f)
+	case *ast.Emphasis:
+		inner := f
+		if n.Level == 2 {
+			inner.bold = true
+		} else {
+			inner.italic = true
 		}
+		w.inlinesAs(n, inner)
+	case *ast.Link:
+		w.hyperlink(string(n.Destination), func() { w.inlinesAs(n, f.linked()) })
+	case *ast.AutoLink:
+		w.hyperlink(string(n.URL(w.src)), func() { w.write(n.Label(w.src), f.linked()) })
+	case *ast.CodeSpan:
+		inner := f
+		inner.code = true
+		w.inlinesAs(n, inner)
+	case *ast.RawHTML:
+		for i := range n.Segments.Len() {
+			seg := n.Segments.At(i)
+			w.write(seg.Value(w.src), f)
+		}
+	default:
+		w.inlinesAs(n, f)
+	}
+}
+
+// plain writes t with backslash escapes and character references resolved,
+// unless it is raw, and a line break inside a paragraph as a space.
+func (w *writer) plain(t *ast.Text, f format) {
+	v := t.Segment.Value(w.src)
+	if !t.IsRaw() {
+		v = util.UnescapePunctuations(util.ResolveNumericReferences(util.ResolveEntityNames(v)))
+	}
+	w.write(v, f)
+	if t.SoftLineBreak() || t.HardLineBreak() {
+		w.write([]byte(" "), f)
 	}
 }
 
