@@ -41,3 +41,12 @@ func TestRepoPathSkipsOtherRemotes(t *testing.T) {
 		assert.False(t, ok, remote)
 	}
 }
+
+func TestHostOwnsOnlyRemotesOnItsGitHub(t *testing.T) {
+	base, _ := url.Parse("https://github.example.com")
+	h := &Host{base: base}
+
+	assert.True(t, h.Owns("git@github.example.com:team/app.git"))
+	assert.False(t, h.Owns("git@gitlab.example.com:team/app.git"))
+	assert.False(t, h.Owns(""))
+}

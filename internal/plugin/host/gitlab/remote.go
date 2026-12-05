@@ -36,3 +36,9 @@ func splitRemote(remote string) (host, path string, web bool) {
 	}
 	return userHost[strings.LastIndex(userHost, "@")+1:], path, false
 }
+
+// Owns reports whether remote points to a project on this GitLab.
+func (h *Host) Owns(remote string) bool {
+	_, ok := projectPath(h.base, remote)
+	return ok
+}

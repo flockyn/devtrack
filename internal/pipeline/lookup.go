@@ -48,7 +48,7 @@ type Result struct {
 	Notes   []string
 }
 
-// Run returns the changes of the branches in evs on every host.
+// Run returns the changes of the branches in evs, each from the host that owns it.
 func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Result, error) {
 	var res Result
 	if l.Skip {
@@ -58,6 +58,10 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 	l.setDefaults()
 	branches := pushedBranches(evs)
 	for _, t := range l.Hosts {
+		own := ownBranches(t.Host, branches)
+		if len(own) == 0 {
+			continue
+		}
 		if t.VPN {
 			note, err := l.wait(ctx, t)
 			if err != nil {
@@ -68,7 +72,7 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 				continue
 			}
 		}
-		changes, err := t.Host.Changes(ctx, day, branches)
+		changes, err := t.Host.Changes(ctx, day, own)
 		if err != nil {
 			return res, err
 		}
@@ -164,6 +168,17 @@ func pushedBranches(evs []event.Event) []host.Branch {
 	for _, e := range evs {
 		b := host.Branch{Remote: e.Remote, Name: e.Branch}
 		if b.Remote != "" && b.Name != "" && !slices.Contains(out, b) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// ownBranches returns the branches whose remote is on h.
+func ownBranches(h host.Host, branches []host.Branch) []host.Branch {
+	var out []host.Branch
+	for _, b := range branches {
+		if h.Owns(b.Remote) {
 			out = append(out, b)
 		}
 	}
