@@ -1,6 +1,17 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.4.0-rc.2...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.4.0...0.x)
+
+## [v0.4.0](https://github.com/flockyn/devtrack/compare/v0.3.0...v0.4.0) - 2026-12-05
+
+* [0.x] Fix a flaky Telegram bot test by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/102
+* [0.x] Convert Markdown to .docx by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/92
+* [0.x] Add the webhook and file outputs by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/98
+* [0.x] Add remote mode with a signed webhook and decision polling by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/100
+* [0.x] Add the Google Drive output and auth gdrive by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/103
+* [0.x] Push the day's change records to the log repo by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/107
+* [0.x] Add the n8n workflows for remote mode by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/105
+* [0.x] Keep only hand-written lines when a day is merged again by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/109
 
 ## [v0.4.0-rc.2](https://github.com/flockyn/devtrack/compare/v0.4.0-rc.1...v0.4.0-rc.2) - 2026-12-05
 
