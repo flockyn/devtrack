@@ -2,6 +2,7 @@ package e2e_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,3 +134,43 @@ func (l *testLog) Write(p []byte) (int, error) {
 	l.t.Log(string(p))
 	return len(p), nil
 }
+
+func TestTheBinaryRecordsTheDayAndDailyReportsIt(t *testing.T) {
+	u := newUser(t)
+	gitlab := fixtures.NewGitLabHost(t)
+	tg := fixtures.NewTelegram(t, "123456:test-token")
+	remote := filepath.Join(t.TempDir(), "log.git")
+	fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
+	u.configure("[log_repo]\npath = '" + filepath.Join(u.home, "log") + "'\nremote = '" + remote + "'\n" +
+		"[[hosts]]\ntype = 'gitlab'\nurl = '" + gitlab.URL + "'\ntoken = 'test-token'\n" +
+		"[llm]\nprovider = 'openai'\napi_key = 'test-key'\nbase_url = '" + fixtures.NewChatModel(t) + "'\n" +
+		"[[outputs]]\ntype = 'telegram'\ntoken = '123456:test-token'\nchat_id = 42\nbase_url = '" + tg.URL + "'\n")
+	u.run(u.root, "install")
+	repo := u.work(gitlab.Repo(t, "group/sub/app"), "fix/typo", "Fix typo in README")
+	u.run(repo, "add", "Review backlog")
+
+	u.run(repo, "daily")
+
+	files := fixtures.Git(t, remote, "show", "--name-only", "--format=%s", "HEAD")
+	assert.Contains(t, files, "docs: ")
+	var log, changes string
+	for _, f := range strings.Fields(files) {
+		switch {
+		case strings.HasPrefix(f, "logs/"):
+			log = fixtures.Git(t, remote, "show", "HEAD:"+f)
+		case strings.HasSuffix(f, ".changes.json"):
+			changes = fixtures.Git(t, remote, "show", "HEAD:"+f)
+		}
+	}
+	assert.Contains(t, changes, `"number": 11`)
+	for _, want := range []string{"Review backlog", "Fix typo in README", mergedURL, fixtures.ModelLine} {
+		assert.Contains(t, log, want)
+	}
+	sent := tg.Sent()
+	require.Len(t, sent, 1)
+	assert.Equal(t, int64(42), sent[0].ChatID)
+	assert.Contains(t, sent[0].Text, "Review backlog")
+	assert.Contains(t, sent[0].Text, "Summarised by the model")
+}
+
+const mergedURL = "https://gitlab.example.com/group/sub/app/-/merge_requests/11"
