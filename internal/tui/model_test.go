@@ -214,3 +214,27 @@ func TestSShowsTheStatus(t *testing.T) {
 	assert.Contains(t, m.View(), "Status")
 	assert.Contains(t, m.View(), "Events today:       3\n")
 }
+
+func TestQuestionMarkShowsTheKeys(t *testing.T) {
+	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("?"))
+
+	assert.Contains(t, m.View(), "Help")
+	assert.Regexp(t, `a +add an entry`, m.View())
+	assert.Regexp(t, `q +quit`, m.View())
+}
+
+func TestListShowsTheKeyHints(t *testing.T) {
+	assert.Contains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "? help")
+}
+
+func TestQQuitsAndCtrlCQuitsEvenWhileAdding(t *testing.T) {
+	m := newModel(t, &fake{days: map[string][]event.Event{}})
+	_, cmd := m.Update(key("q"))
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd())
+
+	m = press(t, m, key("a"))
+	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd())
+}

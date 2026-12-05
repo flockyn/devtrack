@@ -81,6 +81,9 @@ func (m Model) load() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyMsg:
+		if msg.Type == tea.KeyCtrlC {
+			return m, tea.Quit
+		}
 		if m.adding {
 			return m.onAddKey(msg)
 		}
@@ -134,9 +137,27 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "s":
 		status := m.deps.Status
 		return m.open("Status", func(ctx context.Context, _ time.Time) (string, error) { return status(ctx) })
+	case "?":
+		m.panel, m.body, m.note = "Help", help, ""
+	case "q":
+		return m, tea.Quit
 	}
 	return m, nil
 }
+
+// help is the Help panel's text.
+const help = `←/→  previous and next day
+a    add an entry: @ meeting, ! blocker, > next step,
+     then HH:MM-HH:MM and #project at the end
+p    preview the day's report section
+r    run daily for the day
+s    show the status
+?    help
+q    quit; esc closes a panel or the prompt
+`
+
+// hints is the key line under the list.
+const hints = "←/→ day · a add · p preview · r run · s status · ? help · q quit"
 
 // open runs fn for the day in the background and shows its text in a
 // panel called title.
@@ -152,8 +173,10 @@ func (m Model) open(title string, fn func(context.Context, time.Time) (string, e
 // onPanelKey handles a key while a panel is open.
 func (m Model) onPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "esc", "q":
+	case "esc":
 		m.panel, m.body = "", ""
+	case "q":
+		return m, tea.Quit
 	}
 	return m, nil
 }
@@ -220,5 +243,6 @@ func (m Model) View() string {
 	if m.adding {
 		b.WriteString("\n" + m.input.View() + "\n")
 	}
+	b.WriteString("\n" + m.style.dim.Render(hints) + "\n")
 	return b.String()
 }
