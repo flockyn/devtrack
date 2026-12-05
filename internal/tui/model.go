@@ -236,7 +236,7 @@ type savedMsg struct{ err error }
 func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
 	case tea.KeyEsc:
-		m.form = nil
+		m.form, m.note = nil, ""
 		return m, nil
 	case tea.KeyTab, tea.KeyDown:
 		return m, m.form.move(1)
@@ -245,6 +245,7 @@ func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case tea.KeyEnter:
 		e, day, err := m.form.entry(m.day)
 		if err != nil {
+			m.note = errNote(err)
 			return m, nil
 		}
 		ctx, save := m.ctx, m.deps.Save

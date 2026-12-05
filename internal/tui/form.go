@@ -74,8 +74,14 @@ func (f *form) update(msg tea.Msg) tea.Cmd {
 // they are not valid.
 func (f *form) entry(at time.Time) (collector.Entry, time.Time, error) {
 	value := func(i int) string { return strings.TrimSpace(f.inputs[i].Value()) }
-	e := collector.Entry{Kind: value(fieldKind), Text: value(fieldText), Project: strings.TrimPrefix(value(fieldProject), "#")}
+	e := collector.Entry{Text: value(fieldText), Project: strings.TrimPrefix(value(fieldProject), "#")}
 	var err error
+	if e.Kind, err = collector.ParseKind(value(fieldKind)); err != nil {
+		return e, at, err
+	}
+	if e.Text == "" {
+		return e, at, collector.ErrNoText
+	}
 	if r := value(fieldTime); r != "" {
 		if e.TimeFrom, e.TimeTo, err = collector.ParseTimeRange(r); err != nil {
 			return e, at, err

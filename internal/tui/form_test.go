@@ -3,6 +3,7 @@ package tui
 import (
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -34,4 +35,36 @@ func TestFormEscCancels(t *testing.T) {
 
 	assert.Empty(t, f.saved)
 	assert.NotContains(t, m.View(), "Kind")
+}
+
+// clear empties the focused input.
+var clear = tea.KeyMsg{Type: tea.KeyCtrlU}
+
+func TestFormRefusesAnInvalidEntryAndStaysOpen(t *testing.T) {
+	tests := []struct {
+		name string
+		keys func(t *testing.T, m Model) Model
+		want string
+	}{
+		{"unknown kind", func(t *testing.T, m Model) Model {
+			return typeText(t, press(t, typeText(t, m, "Review"), key("up"), clear), "call")
+		}, `unknown kind "call"`},
+		{"no text", func(_ *testing.T, m Model) Model { return m }, "entry has no text"},
+		{"time range", func(t *testing.T, m Model) Model {
+			return typeText(t, press(t, typeText(t, m, "Review"), key("tab")), "11:00-10:00")
+		}, "the end must be after the start"},
+		{"date", func(t *testing.T, m Model) Model {
+			return typeText(t, press(t, typeText(t, m, "Review"), key("tab"), key("tab"), key("tab"), clear), "tomorrow")
+		}, `invalid date "tomorrow"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := &fake{days: map[string][]event.Event{}}
+			m := press(t, tt.keys(t, press(t, newModel(t, f), key("a"))), key("enter"))
+
+			assert.Empty(t, f.saved)
+			assert.Contains(t, m.View(), tt.want)
+			assert.Contains(t, m.View(), "Kind", "the form stays open")
+		})
+	}
 }
