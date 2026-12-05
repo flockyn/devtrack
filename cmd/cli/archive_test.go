@@ -18,7 +18,7 @@ func pushed2025(t *testing.T) []string {
 	require.NoError(t, err)
 	_, err = run(t, "dev", "daily", "--date", "2025-12-01", "--skip-lookup")
 	require.NoError(t, err)
-	return []string{"logs/2025/2025_W49_Dec_01-Dec_05.md", "events/2025/12/01.jsonl"}
+	return []string{"logs/2025/2025_W49_Dec_01-Dec_05.md", "events/2025/12/01.generated.md", "events/2025/12/01.jsonl"}
 }
 
 func TestArchiveDryRunListsWhatWouldGoAndChangesNothing(t *testing.T) {
@@ -41,7 +41,7 @@ func TestArchiveArchivesTheYear(t *testing.T) {
 	out, err := run(t, "dev", "archive", "--year", "2025")
 
 	require.NoError(t, err)
-	assert.Equal(t, "archived 2025: 2 files in archive/2025.zip\nremoved 2 files from the log repo\n", out)
+	assert.Equal(t, "archived 2025: 3 files in archive/2025.zip\nremoved 3 files from the log repo\n", out)
 	assert.Equal(t, "chore: archive 2025", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 	tree := fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD")
 	assert.Contains(t, tree, "archive/2025.zip")
@@ -71,6 +71,6 @@ func TestDailyArchivesThePreviousYearOnceDue(t *testing.T) {
 	out, err := run(t, "dev", "daily", "--date", "2026-01-20", "--skip-lookup")
 
 	require.NoError(t, err)
-	assert.Contains(t, out, "archive: 2 files of 2025 in archive/2025.zip\n")
+	assert.Contains(t, out, "archive: 3 files of 2025 in archive/2025.zip\n")
 	assert.Equal(t, "chore: archive 2025", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 }
