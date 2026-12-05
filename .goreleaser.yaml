@@ -45,9 +45,11 @@ release:
 
 # deb and rpm packages put the binary in /usr/bin, a stable path for the hooks; devtrack update leaves it to apt or dnf.
 # Nothing runs on install: devtrack install sets up the hooks and the schedule.
+# A prerelease's package version is 0.5.0~rc.1, so it sorts before 0.5.0, but GitHub turns the "~" in an asset name
+# into ".", so the file name uses "." too, as checksums.txt lists it.
 nfpms:
   - package_name: devtrack
-    file_name_template: "{{ .ConventionalFileName }}"
+    file_name_template: '{{ replace .ConventionalFileName "~" "." }}'
     vendor: Flockyn
     maintainer: Flockyn
     homepage: https://github.com/flockyn/devtrack
