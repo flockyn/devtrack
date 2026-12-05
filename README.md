@@ -126,6 +126,10 @@ With a Telegram output, `devtrack install` also runs `devtrack bot` as a service
 `/week`, `/status` and `/add <text>`, which takes the same text as `devtrack add`, such as
 `/add @ Sprint planning 10:00-11:00`.
 
+With a Google Drive output, run `devtrack auth gdrive` once to sign in with your own Google OAuth client (a desktop
+app client). DevTrack asks only for the files it makes, and keeps one file per report period in the output's folder,
+updated with each run.
+
 ## Configuration
 
 DevTrack reads one TOML file: `~/.config/devtrack/config` on Linux and macOS, `%APPDATA%\devtrack\config` on Windows.
