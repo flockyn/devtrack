@@ -356,3 +356,17 @@ func TestLastPushIsWhenTheLastPushingSyncStarted(t *testing.T) {
 	assert.False(t, last.Before(before), "last push %v is before the sync %v", last, before)
 	assert.False(t, last.After(time.Now()))
 }
+
+func TestSyncPublishesTheSettingsInPlaceOfTheOldOnes(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	m.repo.Settings = map[string][]byte{"prompt.md": []byte("old\n"), "weekly-days/day.md.tmpl": []byte("## {{.Heading}}\n")}
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	m.repo.Settings = map[string][]byte{"prompt.md": []byte("new\n"), "daily/day.md.tmpl": []byte("## {{.Heading}}\n")}
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Equal(t, "daily/day.md.tmpl\nprompt.md", fixtures.Git(t, remote, "ls-tree", "-r", "--name-only", "HEAD:.devtrack"))
+	assert.Equal(t, "new", remoteFile(t, remote, ".devtrack/prompt.md"))
+}

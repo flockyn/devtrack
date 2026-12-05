@@ -20,6 +20,8 @@ import (
 
 // Repo syncs a store's events with a log repository.
 type Repo struct {
+	Settings map[string][]byte // published under .devtrack/ by path on each sync
+
 	cfg   config.LogRepo
 	store *store.Store
 	state string
@@ -59,6 +61,9 @@ func (r *Repo) Sync(ctx context.Context, through time.Time) error {
 		if err := r.writeDay(ctx, day); err != nil {
 			return err
 		}
+	}
+	if err := r.publishSettings(); err != nil {
+		return err
 	}
 	if err := r.commit(ctx, EventsMessage(through)); err != nil {
 		return err
@@ -147,13 +152,39 @@ func (r *Repo) setCheckpoint(cp checkpoint) error {
 	return nil
 }
 
-// commit commits the changed day files with message, if any changed.
+// settingsDir is the directory of the log repo that holds the settings.
+const settingsDir = ".devtrack"
+
+// publishSettings replaces the settings directory with the repo's Settings.
+func (r *Repo) publishSettings() error {
+	dir := filepath.Join(r.dir, settingsDir)
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("remove old settings: %w", err)
+	}
+	for name, b := range r.Settings {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return fmt.Errorf("create settings dir: %w", err)
+		}
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			return fmt.Errorf("write settings: %w", err)
+		}
+	}
+	return nil
+}
+
+// commit commits the changed day files and settings with message, if any
+// changed.
 func (r *Repo) commit(ctx context.Context, message string) error {
-	changed, err := r.git(ctx, "status", "--porcelain", "--", "events")
-	if err != nil || changed == "" {
+	status, err := r.git(ctx, "status", "--porcelain", "-z", "--untracked-files=all", "--", "events", settingsDir)
+	if err != nil || status == "" {
 		return err
 	}
-	if _, err := r.git(ctx, "add", "--", "events"); err != nil {
+	var changed []string
+	for _, entry := range strings.Split(strings.TrimSuffix(status, "\x00"), "\x00") {
+		changed = append(changed, entry[3:]) // "XY path"
+	}
+	if _, err := r.git(ctx, append([]string{"add", "-A", "--"}, changed...)...); err != nil {
 		return err
 	}
 	_, err = r.git(ctx, "commit", "-q", "-m", message)
