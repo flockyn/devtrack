@@ -1,6 +1,10 @@
 # Release Notes for 0.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.2...0.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.3...0.x)
+
+## [v0.5.0-rc.3](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.2...v0.5.0-rc.3) - 2026-12-05
+
+* [0.x] Finish the TUI's store calls before it returns by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/121
 
 ## [v0.5.0-rc.2](https://github.com/flockyn/devtrack/compare/v0.5.0-rc.1...v0.5.0-rc.2) - 2026-12-05
 
