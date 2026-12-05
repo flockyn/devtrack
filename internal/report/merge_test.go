@@ -1,0 +1,48 @@
+package report
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+)
+
+const (
+	plainFriday = "## Friday - Dec_05\n\n" +
+		"- Review onboarding docs\n" +
+		"- payment-service\n" +
+		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n"
+	oldFriday = "## Friday - Dec_05\n\n" +
+		"- Review onboarding docs\n" +
+		"- Called the bank about   the sandbox\n" +
+		"    - [ticket](https://help.example.com/t/7)\n" +
+		"- payment-service\n" +
+		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) opened\n"
+	goodFriday = "## Friday - Dec_05\n\n" +
+		"- Review onboarding docs\n" +
+		"- Payment tokenization release\n" +
+		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n" +
+		"- Called the bank about the sandbox\n" +
+		"    - [ticket](https://help.example.com/t/7)\n"
+)
+
+func TestValidateAcceptsAMergeThatKeepsHandWrittenLines(t *testing.T) {
+	assert.Empty(t, Validate([]byte(goodFriday), []byte(oldFriday), []byte(plainFriday)))
+	assert.Empty(t, Validate([]byte(plainFriday), nil, []byte(plainFriday)))
+}
+
+func TestValidateNeedsTheDayHeading(t *testing.T) {
+	assert.Equal(t, []string{`the answer must start with the heading "## Friday - Dec_05"`},
+		Validate([]byte("Here you go:\n\n"+plainFriday), nil, []byte(plainFriday)))
+	assert.Equal(t, []string{`the answer must start with the heading "## Friday - Dec_05"`},
+		Validate([]byte("## Thursday - Dec_04\n"), nil, []byte("## Friday - Dec_05\n")))
+}
+
+func TestValidateReportsDroppedHandWrittenLines(t *testing.T) {
+	dropped := "## Friday - Dec_05\n\n" +
+		"- Review onboarding docs\n" +
+		"- [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n" +
+		"- [ticket](https://help.example.com/t/7)\n"
+
+	assert.Equal(t, []string{`hand-written line missing: "- Called the bank about   the sandbox"`},
+		Validate([]byte(dropped), []byte(oldFriday), []byte(plainFriday)))
+}
