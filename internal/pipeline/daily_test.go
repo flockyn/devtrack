@@ -222,3 +222,13 @@ func TestReadLastRunBeforeAnyRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, pipeline.LastRun{}, last)
 }
+
+func TestDailyWithoutAPushOnlySummarizes(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Push = nil
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.NotEmpty(t, d.Summary.Section)
+	assert.NotContains(t, log.String(), "push:")
+}

@@ -24,7 +24,7 @@ type Daily struct {
 	Mode   string
 	Store  *store.Store
 	Lookup Lookup
-	Push   func(ctx context.Context, through time.Time) error // syncs the log repo
+	Push   func(ctx context.Context, through time.Time) error // syncs the log repo; nil skips it
 	Log    io.Writer
 
 	Reporter Reporter
@@ -58,6 +58,9 @@ func (d *Daily) Run(ctx context.Context) error {
 		if s.name == "summarize" && d.Mode == config.ModeRemote {
 			d.logf("remote", "calling the webhook is not supported yet; stopping after the push")
 			break
+		}
+		if s.name == "push" && d.Push == nil {
+			continue
 		}
 		start := time.Now()
 		err := s.run(d, ctx)
