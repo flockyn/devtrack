@@ -20,8 +20,17 @@ const token = "123456:test-token"
 // the test ends, and returns the fake.
 func start(t *testing.T, commands map[string]bot.Command) *fixtures.Telegram {
 	t.Helper()
+	f, _ := startIn(t, t.TempDir(), commands)
+	return f
+}
+
+// startIn is start with the bot's state dir, and returns a client of the
+// fake too.
+func startIn(t *testing.T, state string, commands map[string]bot.Command) (*fixtures.Telegram, *botapi.Client) {
+	t.Helper()
 	f := fixtures.NewTelegram(t, token)
-	b := &bot.Bot{API: botapi.New(token, f.URL), ChatID: 42, Commands: commands}
+	api := botapi.New(token, f.URL)
+	b := &bot.Bot{API: api, ChatID: 42, State: state, Commands: commands}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- b.Run(ctx) }()
@@ -29,7 +38,7 @@ func start(t *testing.T, commands map[string]bot.Command) *fixtures.Telegram {
 		cancel()
 		require.NoError(t, <-done)
 	})
-	return f
+	return f, api
 }
 
 // waitSent waits until f has sent n messages and returns them.
@@ -88,4 +97,21 @@ func TestRunRepliesWithAFailedCommandsError(t *testing.T) {
 	sent := waitSent(t, f, 2)
 	assert.Equal(t, "Failed: empty entry", sent[0].Text)
 	assert.Equal(t, "Failed: empty entry", sent[1].Text)
+}
+
+func TestRunHandsAButtonPressToTheRunThatAsked(t *testing.T) {
+	state := t.TempDir()
+	f, api := startIn(t, state, nil)
+	_, err := api.Call(t.Context(), "sendMessage", map[string]any{"chat_id": 42, "text": "gitlab is not reachable.",
+		"reply_markup": map[string]any{"inline_keyboard": [][]map[string]string{{{"text": "Skip", "callback_data": "skip"}}}}})
+	require.NoError(t, err)
+
+	f.Press(1, "skip")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	got, err := bot.WaitAnswer(ctx, state, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "skip", got)
+	assert.Equal(t, []string{"cb2"}, f.Answered())
 }
