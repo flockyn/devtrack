@@ -22,6 +22,6 @@ type Branch struct {
 
 // Host looks up merge and pull requests on a code host.
 type Host interface {
-	// Changes returns the requests for branches that saw activity on day.
+	// Changes returns the requests for branches updated on day, in its location, or later.
 	Changes(ctx context.Context, day time.Time, branches []Branch) ([]Change, error)
 }

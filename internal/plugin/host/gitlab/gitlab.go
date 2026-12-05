@@ -61,13 +61,14 @@ func New(s config.Section) (*Host, error) {
 
 // Changes returns the merge requests of the branches pushed to this GitLab.
 func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error) {
+	since := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
 	var out []host.Change
 	for _, b := range branches {
 		project, ok := projectPath(h.base, b.Remote)
 		if !ok {
 			continue
 		}
-		query := url.Values{"source_branch": {b.Name}, "updated_after": {day.Format(time.RFC3339)}, "per_page": {"100"}}
+		query := url.Values{"source_branch": {b.Name}, "updated_after": {since.Format(time.RFC3339)}, "per_page": {"100"}}
 		changes, err := h.branchChanges(ctx, project, query)
 		if err != nil {
 			return nil, err

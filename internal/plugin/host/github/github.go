@@ -65,6 +65,7 @@ func New(s config.Section) (*Host, error) {
 
 // Changes returns the pull requests of the branches pushed to this GitHub.
 func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error) {
+	since := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
 	var out []host.Change
 	for _, b := range branches {
 		repo, ok := repoPath(h.base, b.Remote)
@@ -75,7 +76,7 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 		query := url.Values{
 			"head": {owner + ":" + b.Name}, "state": {"all"}, "sort": {"updated"}, "direction": {"desc"}, "per_page": {"100"},
 		}
-		pulls, err := h.pulls(ctx, h.api+"/repos/"+repo+"/pulls?"+query.Encode(), day)
+		pulls, err := h.pulls(ctx, h.api+"/repos/"+repo+"/pulls?"+query.Encode(), since)
 		if err != nil {
 			return nil, err
 		}
