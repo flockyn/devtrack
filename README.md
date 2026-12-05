@@ -101,9 +101,10 @@ devtrack doctor    # check the whole setup
 Then work as usual. To see what was recorded and what will be written:
 
 ```bash
-devtrack status            # today's events and the next scheduled run
-devtrack report preview    # the day's section, without committing anything
-devtrack daily             # run the daily summary now
+devtrack status                    # today's events and the next scheduled run
+devtrack report preview            # the day's section, without committing anything
+devtrack daily                     # run the daily summary now
+devtrack convert docx <report.md>  # a Word copy of a report, next to it unless -o says otherwise
 ```
 
 ## Recording work Git can't see
