@@ -37,6 +37,10 @@
 // [NewTelegram] starts a fake Telegram Bot API that records sent messages
 // and serves button presses and user messages to getUpdates.
 //
+// [NewGDrive] starts a fake Google sign-in and Drive API: [GDrive.Approve]
+// plays the browser on the consent page, and the Drive keeps its files in
+// memory.
+//
 // Scheduler unit goldens live under scheduler/<backend>/; rewrite them with
 // "go test ./internal/platform/scheduler/... -update".
 //
