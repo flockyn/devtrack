@@ -427,3 +427,19 @@ func TestLookupSaysItWaitsWhileTheQuestionIsOpen(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{waitingLine}, *lines)
 }
+
+func TestLookupListsOnlyTheBranchesOfHostsThatAnswered(t *testing.T) {
+	const other = "git@github.example.com:team/web.git"
+	evs := append(dayEvents(), event.Event{Type: event.Commit, Remote: other, Branch: "main"})
+	gitlab, github := mocks.NewMockHost(t), mocks.NewMockHost(t)
+	gitlab.EXPECT().Owns(mock.Anything).RunAndReturn(func(r string) bool { return r == remote }).Maybe()
+	github.EXPECT().Owns(mock.Anything).RunAndReturn(func(r string) bool { return r == other }).Maybe()
+	github.EXPECT().Changes(mock.Anything, day, mock.Anything).Return(nil, nil)
+	l, _ := vpnLookup(100, vpnHost(gitlab), pipeline.Target{Name: "github", Host: github})
+	l.Deadline = start.Add(90 * time.Second)
+
+	got, err := l.Run(context.Background(), day, evs)
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Branch{{Remote: other, Name: "main"}}, got.Looked)
+}

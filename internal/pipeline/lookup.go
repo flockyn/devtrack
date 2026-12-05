@@ -50,6 +50,7 @@ type Lookup struct {
 type Result struct {
 	Changes []host.Change
 	Notes   []string
+	Looked  []host.Branch // the branches whose host answered
 }
 
 // Run returns the changes of the branches in evs, each from the host that owns it.
@@ -81,6 +82,7 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 			return res, err
 		}
 		res.Changes = append(res.Changes, changes...)
+		res.Looked = append(res.Looked, own...)
 	}
 	return res, nil
 }
