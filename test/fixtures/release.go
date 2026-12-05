@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -23,23 +24,34 @@ import (
 )
 
 // Release serves fake release files the way GitHub does:
-// /latest/download/<file> and /download/<tag>/<file>.
+// /latest/download/<file> and /download/<tag>/<file>, and lists the
+// releases at /releases as the GitHub releases API does.
 type Release struct {
 	URL       string
 	mu        sync.Mutex
 	files     map[string][]byte
 	checksums map[string]string
+	tags      []string
+	drafts    map[string]bool
+	assets    map[string][]string
 	requested []string
+	auth      string
 }
 
 // NewRelease starts a fake release server that stops when the test ends.
 func NewRelease(t *testing.T) *Release {
 	t.Helper()
-	r := &Release{files: map[string][]byte{}, checksums: map[string]string{}}
+	r := &Release{files: map[string][]byte{}, checksums: map[string]string{}, drafts: map[string]bool{},
+		assets: map[string][]string{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.requested = append(r.requested, req.URL.Path)
+		r.auth = req.Header.Get("Authorization")
+		if req.URL.Path == "/releases" {
+			_ = json.NewEncoder(w).Encode(r.list())
+			return
+		}
 		body, ok := r.files[req.URL.Path]
 		if !ok {
 			http.NotFound(w, req)
@@ -75,9 +87,53 @@ func (r *Release) Publish(t *testing.T, tag, goos, goarch, content string) {
 func (r *Release) add(tag, asset string, archive []byte, sum string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if _, ok := r.assets[tag]; !ok && tag != "latest" {
+		r.tags = append(r.tags, tag)
+	}
+	r.assets[tag] = append(r.assets[tag], asset)
 	r.files[path.Join(dir(tag), asset)] = archive
 	r.checksums[tag] += sum + "  " + asset + "\n"
 	r.files[path.Join(dir(tag), "checksums.txt")] = []byte(r.checksums[tag])
+}
+
+// Draft marks a published tag as a draft release.
+func (r *Release) Draft(tag string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.drafts[tag] = true
+}
+
+// Auth returns the Authorization header of the last request.
+func (r *Release) Auth() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.auth
+}
+
+type releaseJSON struct {
+	Tag        string      `json:"tag_name"`
+	Draft      bool        `json:"draft"`
+	Prerelease bool        `json:"prerelease"`
+	Assets     []assetJSON `json:"assets"`
+}
+
+type assetJSON struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// list returns the published tags, newest first, as the releases API does.
+// A tag with a suffix (v0.1.0-rc.1) is a prerelease.
+func (r *Release) list() []releaseJSON {
+	var out []releaseJSON
+	for _, tag := range slices.Backward(r.tags) {
+		rel := releaseJSON{Tag: tag, Draft: r.drafts[tag], Prerelease: strings.Contains(tag, "-")}
+		for _, name := range append(r.assets[tag], "checksums.txt") {
+			rel.Assets = append(rel.Assets, assetJSON{Name: name, URL: r.URL + path.Join(dir(tag), name)})
+		}
+		out = append(out, rel)
+	}
+	return out
 }
 
 // SetChecksums replaces a tag's checksums.txt.
