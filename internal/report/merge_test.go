@@ -1,9 +1,16 @@
 package report
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/plugin/llm"
+	mocks "github.com/flockyn/devtrack/test/mocks/llm"
 
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -74,4 +81,92 @@ func TestFallbackKeepsHandWrittenLinesAndAppendsThePlainList(t *testing.T) {
 func TestFallbackWithoutHandWrittenLinesIsThePlainList(t *testing.T) {
 	assert.Equal(t, plainFriday, string(Fallback(nil, []byte(plainFriday))))
 	assert.Equal(t, plainFriday, string(Fallback([]byte("## Friday - Dec_05\n\n- Review onboarding docs\n"), []byte(plainFriday))))
+}
+
+func newMerger(t *testing.T, model llm.LLM) Merger {
+	t.Helper()
+	f, err := LoadFormat(FormatWeeklyDays, nil)
+	require.NoError(t, err)
+	return Merger{Format: f, LLM: model, Prompt: "the rules", Language: "English"}
+}
+
+func TestMergeUsesAValidAnswer(t *testing.T) {
+	model := mocks.NewMockLLM(t)
+	doc := []byte("# Week\n\n" + oldFriday)
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.MatchedBy(func(p string) bool {
+		return strings.Contains(p, "Write the section in English.") &&
+			strings.Contains(p, "Current section:\n\n"+oldFriday) &&
+			strings.Contains(p, "Data:\n\n"+plainFriday)
+	})).Return(goodFriday+"\n\n", nil).Once()
+
+	got, err := newMerger(t, model).Merge(t.Context(), doc, fridayDay())
+
+	require.NoError(t, err)
+	assert.Equal(t, Merged{Section: []byte(goodFriday)}, got)
+}
+
+// fridayDay is the day that renders as plainFriday.
+func fridayDay() Day {
+	return Day{
+		Date: date(2025, 12, 5),
+		Work: []Entry{{Text: "Review onboarding docs"}},
+		Tasks: []Task{{Repo: "payment-service", Changes: []Change{
+			{Number: 104, URL: "https://git.example.com/acme/payment-service/-/merge_requests/104", State: "merged"},
+		}}},
+	}
+}
+
+func TestMergeRetriesOnceWithTheProblems(t *testing.T) {
+	model := mocks.NewMockLLM(t)
+	day := Day{Date: date(2025, 12, 5), Work: []Entry{{Text: "Review onboarding docs"}}}
+	answer := "## Friday - Dec_05\n\n- Reviewed the onboarding docs\n"
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.Anything).Return("Sure!\n"+answer, nil).Once()
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.MatchedBy(func(p string) bool {
+		return strings.Contains(p, "Your last answer was rejected:\n- the answer must start with the heading \"## Friday - Dec_05\"\n")
+	})).Return(answer, nil).Once()
+
+	got, err := newMerger(t, model).Merge(t.Context(), nil, day)
+
+	require.NoError(t, err)
+	assert.Equal(t, Merged{Section: []byte(answer)}, got)
+}
+
+func TestMergeFallsBackWhenTheLLMDropsAHandWrittenLineGolden(t *testing.T) {
+	model := mocks.NewMockLLM(t)
+	m := newMerger(t, model)
+	doc := fixtures.Report(t, "weekly-days/hand_edited.input.md")
+	plain, err := m.Format.RenderDay(sampleDay())
+	require.NoError(t, err)
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.Anything).Return(string(plain), nil).Twice()
+
+	got, err := m.Merge(t.Context(), doc, sampleDay())
+
+	require.NoError(t, err)
+	assert.True(t, got.Fallback)
+	assert.Equal(t, []string{`hand-written line missing: "- Item from an earlier run"`}, got.Problems)
+	fixtures.AssertReport(t, "weekly-days/merge_fallback_friday.golden.md", got.Section)
+}
+
+func TestMergeWithoutAnLLMUsesThePlainList(t *testing.T) {
+	m := newMerger(t, nil)
+	plain, err := m.Format.RenderDay(sampleDay())
+	require.NoError(t, err)
+
+	got, err := m.Merge(t.Context(), nil, sampleDay())
+
+	require.NoError(t, err)
+	assert.Equal(t, Merged{Section: plain, Fallback: true}, got)
+}
+
+func TestMergeFallsBackWhenTheLLMFails(t *testing.T) {
+	model := mocks.NewMockLLM(t)
+	model.EXPECT().Complete(mock.Anything, mock.Anything, mock.Anything).Return("", errors.New("overloaded")).Once()
+	m := newMerger(t, model)
+	plain, err := m.Format.RenderDay(sampleDay())
+	require.NoError(t, err)
+
+	got, err := m.Merge(t.Context(), nil, sampleDay())
+
+	require.NoError(t, err)
+	assert.Equal(t, Merged{Section: plain, Fallback: true, Problems: []string{"overloaded"}}, got)
 }

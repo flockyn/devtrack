@@ -1,8 +1,11 @@
 package report
 
 import (
+	"context"
+
 	"bytes"
 	"fmt"
+	"github.com/flockyn/devtrack/internal/plugin/llm"
 	"regexp"
 	"slices"
 	"strings"
@@ -146,4 +149,62 @@ func squeeze(in []string) []string {
 		out = out[:n-1]
 	}
 	return out
+}
+
+// Merger merges a day's data into its report section with an LLM.
+type Merger struct {
+	Format   *Format
+	LLM      llm.LLM // nil always uses the plain list
+	Prompt   string  // the system prompt
+	Language string  // the language to write in; empty leaves it to the prompt
+}
+
+// Merged is a merged day section and how it was made.
+type Merged struct {
+	Section  []byte
+	Fallback bool     // the plain list was used
+	Problems []string // why the last answer was rejected, or the LLM's error
+}
+
+// Merge returns the day's section merged into its current one in doc.
+func (m Merger) Merge(ctx context.Context, doc []byte, day Day) (Merged, error) {
+	plain, err := m.Format.RenderDay(day)
+	if err != nil {
+		return Merged{}, err
+	}
+	old := findSection(doc, plain)
+	if m.LLM == nil {
+		return Merged{Section: Fallback(old, plain), Fallback: true}, nil
+	}
+	prompt := m.userPrompt(old, plain)
+	var problems []string
+	for range 2 {
+		if problems != nil {
+			prompt += "\n\nYour last answer was rejected:\n- " + strings.Join(problems, "\n- ") +
+				"\n\nAnswer again with the whole section."
+		}
+		answer, err := m.LLM.Complete(ctx, m.Prompt, prompt)
+		if err != nil {
+			return Merged{Section: Fallback(old, plain), Fallback: true, Problems: []string{err.Error()}}, nil
+		}
+		section := []byte(strings.TrimSpace(answer) + "\n")
+		if problems = Validate(section, old, plain); len(problems) == 0 {
+			return Merged{Section: section}, nil
+		}
+	}
+	return Merged{Section: Fallback(old, plain), Fallback: true, Problems: problems}, nil
+}
+
+// userPrompt asks for the merge of the old section, if any, with plain.
+func (m Merger) userPrompt(old, plain []byte) string {
+	var b strings.Builder
+	if m.Language != "" {
+		b.WriteString("Write the section in " + m.Language + ".\n\n")
+	}
+	current := "(none)\n"
+	if old != nil {
+		current = string(old)
+	}
+	b.WriteString("Current section:\n\n" + current + "\nData:\n\n" + string(plain))
+	return b.String()
 }
