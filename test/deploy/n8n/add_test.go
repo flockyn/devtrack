@@ -3,6 +3,7 @@ package n8n_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -121,4 +122,42 @@ func TestAddRefusalRepliesWithoutGit(t *testing.T) {
 			assert.Empty(t, w.Connections[reply], "nothing runs after the reply")
 		})
 	}
+}
+
+func TestAddCommitsAndPushesTheFirstNote(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh to run Execute Command with")
+	}
+	fixtures.IsolateGit(t)
+	remote := t.TempDir()
+	fixtures.Git(t, remote, "init", "-q", "--bare", "-b", "main")
+	dir := t.TempDir()
+	fixtures.Git(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, dir, "README.md", []byte("# Work log\n"))
+	fixtures.Git(t, dir, "add", "README.md")
+	fixtures.Git(t, dir, "commit", "-q", "-m", "init")
+	fixtures.Git(t, dir, "remote", "add", "origin", remote)
+	fixtures.Git(t, dir, "push", "-q", "-u", "origin", "main")
+	require.NoDirExists(t, filepath.Join(dir, "events"))
+
+	w := load(t, telegramFile)
+	res := addNote(t, w, dir, message{Text: "Retro with QA 16:30-17:00", Date: 1796116542})
+	require.Empty(t, res.Error)
+	require.Len(t, res.Out, 1)
+	nodes := withConfig(dir)
+	nodes["Add note"] = res.Out
+	commit := w.follow(t, "Add note", res.Out[0], nodes)
+	require.Equal(t, "Commit note", commit)
+
+	cmd := exec.Command(sh, "-c", evalExpr(t, w.node(t, commit).Parameters["command"].(string), res.Out[0], nodes).(string))
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	assert.Equal(t, "chore: remote note for 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s", "main"))
+	note := readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl"))
+	assert.Equal(t, strings.Join(note, "\n"), fixtures.Git(t, remote, "show", "main:events/2026/12/01.remote.jsonl"))
+
+	assert.Equal(t, []string{"Reply added"}, w.next(commit, 0))
+	text := w.node(t, "Reply added").Parameters["text"].(string)
+	assert.Equal(t, res.Out[0]["reply"], evalExpr(t, text, map[string]any{}, nodes))
 }
