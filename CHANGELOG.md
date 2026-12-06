@@ -1,6 +1,10 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.5...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.6...1.x)
+
+## [v1.0.6](https://github.com/flockyn/devtrack/compare/v1.0.5...v1.0.6) - 2026-12-06
+
+* [1.x] Ask for the note after a bare /add in n8n's Telegram workflow by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/131
 
 ## [v1.0.5](https://github.com/flockyn/devtrack/compare/v1.0.4...v1.0.5) - 2026-12-06
 
