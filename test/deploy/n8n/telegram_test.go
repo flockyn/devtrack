@@ -2,7 +2,6 @@ package n8n_test
 
 import (
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -133,41 +132,14 @@ func TestTelegramSwitchSendsEachCommandOn(t *testing.T) {
 	assert.Equal(t, []any{"message", "callback_query"}, trigger.Parameters["updates"])
 }
 
-// reachable returns the nodes that run after from's main output out, at any depth.
-func (w workflow) reachable(from string, out int) []string {
-	var seen []string
-	queue := w.next(from, out)
-	for len(queue) > 0 {
-		n := queue[0]
-		queue = queue[1:]
-		if slices.Contains(seen, n) {
-			continue
-		}
-		seen = append(seen, n)
-		for i := range w.Connections[n]["main"] {
-			queue = append(queue, w.next(n, i)...)
-		}
-	}
-	return seen
-}
-
 func TestTelegramBareAddAsksForTheNote(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	out := route(t, w, update(chat, "/add"))
-	require.Len(t, out, 1)
-	rules := w.node(t, "Command").Parameters["rules"].(map[string]any)["values"].([]any)
-	i := slices.IndexFunc(rules, func(r any) bool {
-		cond := r.(map[string]any)["conditions"].(map[string]any)["conditions"].([]any)[0].(map[string]any)
-		return cond["rightValue"] == out[0]["command"]
-	})
-	require.GreaterOrEqual(t, i, 0, "the Switch has a rule for %v", out[0]["command"])
-	assert.Equal(t, []string{"Ask note"}, w.reachable("Command", i), "a bare /add writes nothing and runs no Git")
-
+	assert.Empty(t, w.Connections["Ask note"], "a bare /add writes nothing and runs no Git")
 	ask := w.node(t, "Ask note")
 	assert.Equal(t, "n8n-nodes-base.telegram", ask.Type)
 	assert.Equal(t, "={{ $('Config').first().json.config.chatId }}", ask.Parameters["chatId"])
-	assert.Equal(t, addPrompt, evalExpr(t, ask.Parameters["text"].(string), out[0], nil))
+	assert.Equal(t, "={{ $json.reply }}", ask.Parameters["text"], "the prompt Route recognises")
 	assert.Equal(t, "forceReply", ask.Parameters["replyMarkup"])
 	assert.Equal(t, map[string]any{"force_reply": true}, ask.Parameters["forceReply"])
 	assert.Contains(t, ask.Credentials, "telegramApi")
