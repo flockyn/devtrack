@@ -1,6 +1,11 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.4...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.5...1.x)
+
+## [v1.0.5](https://github.com/flockyn/devtrack/compare/v1.0.4...v1.0.5) - 2026-12-06
+
+* [1.x] Record every 1.0 release in the changelog by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/127
+* [1.x] Reply to an empty /add in n8n's Telegram workflow instead of failing at the commit by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/129
 
 ## [v1.0.4](https://github.com/flockyn/devtrack/compare/v1.0.3...v1.0.4) - 2026-12-05
 
