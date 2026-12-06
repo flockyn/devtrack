@@ -103,3 +103,22 @@ func readLines(t *testing.T, path string) []string {
 	require.NoError(t, err)
 	return strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 }
+
+func TestAddRefusalRepliesWithoutGit(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	for _, text := range []string{"", "Standup 10:00-09:00"} {
+		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+			res := addNote(t, w, t.TempDir(), message{Text: text, Date: 1796116542})
+			require.Len(t, res.Out, 1)
+			nodes := withConfig("")
+			nodes["Add note"] = res.Out
+
+			reply := w.follow(t, "Add note", res.Out[0], nodes)
+			require.Equal(t, "Reply", reply, "a refusal goes straight to the reply")
+			assert.Equal(t, res.Out[0]["reply"], evalExpr(t, w.node(t, reply).Parameters["text"].(string), res.Out[0], nodes))
+			assert.Empty(t, w.Connections[reply], "nothing runs after the reply")
+		})
+	}
+}

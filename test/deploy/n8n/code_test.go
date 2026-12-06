@@ -157,3 +157,39 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 		}
 	}
 }
+
+// exprRunner evaluates an n8n expression ("=" then text with {{ }} parts)
+// for one item, with $json and $(name). A lone {{ }} gives its value as is.
+const exprRunner = `
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const nodes = input.nodes || {};
+const $ = (name) => {
+  if (!(name in nodes)) throw new Error('node ' + name + ' has not run');
+  return { first: () => ({ json: nodes[name][0] }) };
+};
+const run = (src) => new Function('$json', '$', 'return (' + src + ');')(input.item, $);
+const text = input.expr.slice(1);
+const lone = /^\{\{([\s\S]*?)\}\}$/.exec(text);
+const value = lone ? run(lone[1]) : text.replace(/\{\{([\s\S]*?)\}\}/g, (_, src) => String(run(src)));
+process.stdout.write(JSON.stringify({ value }));
+`
+
+// evalExpr evaluates the n8n expression expr for item, with the outputs of
+// the nodes that ran before.
+func evalExpr(t *testing.T, expr string, item map[string]any, nodes map[string][]map[string]any) any {
+	t.Helper()
+	require.True(t, strings.HasPrefix(expr, "="), "not an expression: %s", expr)
+	payload, err := json.Marshal(map[string]any{"expr": expr, "item": item, "nodes": nodes})
+	require.NoError(t, err)
+	cmd := exec.Command(nodeJS(t), "-e", exprRunner)
+	cmd.Stdin = bytes.NewReader(payload)
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	require.NoError(t, err, "%s: %s", expr, stderr.String())
+	var res struct {
+		Value any `json:"value"`
+	}
+	require.NoError(t, json.Unmarshal(out, &res), string(out))
+	return res.Value
+}

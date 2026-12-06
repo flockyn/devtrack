@@ -268,6 +268,40 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bf77db67-4037-4c78-9706-034b605ad420",
+              "leftValue": "={{ !!$json.day }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "bf77db67-4037-4c78-9706-034b605ad420",
+      "name": "Added?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- events && (git diff --cached --quiet || git commit -q -m \"chore: remote note for {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q))"
       },
       "id": "dd05fff7-9af6-4aef-aa92-a75d63988675",
@@ -275,7 +309,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        1200,
+        1440,
         0
       ]
     },
@@ -292,7 +326,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1440,
+        1680,
         0
       ],
       "credentials": {
@@ -536,7 +570,25 @@
       "main": [
         [
           {
+            "node": "Added?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Added?": {
+      "main": [
+        [
+          {
             "node": "Commit note",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply",
             "type": "main",
             "index": 0
           }

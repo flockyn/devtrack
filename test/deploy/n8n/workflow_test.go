@@ -142,3 +142,26 @@ func TestWorkflowsAreImportable(t *testing.T) {
 		})
 	}
 }
+
+// follow returns the node that item reaches after from, taking the branch
+// each If node on the way picks for it.
+func (w workflow) follow(t *testing.T, from string, item map[string]any, nodes map[string][]map[string]any) string {
+	t.Helper()
+	out := 0
+	for {
+		next := w.next(from, out)
+		require.Len(t, next, 1, "%s output %d has one next node", from, out)
+		n := w.node(t, next[0])
+		if n.Type != "n8n-nodes-base.if" {
+			return n.Name
+		}
+		conds := n.Parameters["conditions"].(map[string]any)["conditions"].([]any)
+		require.Len(t, conds, 1, n.Name)
+		cond := conds[0].(map[string]any)
+		require.Equal(t, "true", cond["operator"].(map[string]any)["operation"], n.Name)
+		from, out = n.Name, 1
+		if evalExpr(t, cond["leftValue"].(string), item, nodes) == true {
+			out = 0
+		}
+	}
+}
