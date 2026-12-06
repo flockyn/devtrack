@@ -238,6 +238,30 @@
               },
               "renameOutput": true,
               "outputKey": "help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "11089ab3-12a8-4c5e-af84-f00f3d815fec",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ask"
             }
           ]
         },
@@ -530,6 +554,33 @@
           "name": "Telegram (DevTrack bot)"
         }
       }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "={{ $json.reply }}",
+        "replyMarkup": "forceReply",
+        "forceReply": {
+          "force_reply": true
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fb662760-860c-4f2f-a7e6-e37cda7bf076",
+      "name": "Ask note",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        1080
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
     }
   ],
   "connections": {
@@ -723,6 +774,13 @@
         [
           {
             "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask note",
             "type": "main",
             "index": 0
           }
