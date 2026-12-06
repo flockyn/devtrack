@@ -60,7 +60,9 @@ With a Telegram output in local mode, `devtrack install` runs `devtrack bot`, wh
 /add @ Sprint planning 10:00-11:00
 ```
 
-In remote mode n8n's bot answers `/add` instead. See [Plugins](plugins.md#telegram) and [Remote mode](remote-mode.md).
+In remote mode n8n's bot answers `/add` instead. There, `/add` picked from the command menu, with no text, makes the
+bot ask for the note: reply to its question with the text. See [Plugins](plugins.md#telegram) and
+[Remote mode](remote-mode.md).
 
 ## The Today view
 

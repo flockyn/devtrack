@@ -1,6 +1,7 @@
 package n8n_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,10 +15,24 @@ import (
 // chat is the configured chat id, as Telegram sends it.
 const chat = 1001
 
+// addPrompt is the bot's question after a bare /add.
+const addPrompt = "What should I add to today's log?"
+
 func update(chatID float64, text string) map[string]any {
 	return map[string]any{"update_id": 1, "message": map[string]any{
 		"message_id": 7, "date": 1796116542, "chat": map[string]any{"id": chatID}, "text": text,
 	}}
+}
+
+// replyTo is a message of chatID that replies to a message with text from a
+// bot or a person.
+func replyTo(chatID float64, text string, bot bool, to string) map[string]any {
+	u := update(chatID, text)
+	u["message"].(map[string]any)["reply_to_message"] = map[string]any{
+		"message_id": 6, "date": 1796116500, "chat": map[string]any{"id": chatID},
+		"from": map[string]any{"id": 42, "is_bot": bot}, "text": to,
+	}
+	return u
 }
 
 func press(chatID float64, data string) map[string]any {
@@ -46,6 +61,21 @@ func TestTelegramRoutesCommandsOfTheConfiguredChat(t *testing.T) {
 			map[string]any{"command": "add", "arg": "@ Standup 10:00-10:15", "date": float64(1796116542)}},
 		{"add to the bot by name", update(chat, "/add@devtrack_bot Review"),
 			map[string]any{"command": "add", "arg": "Review", "date": float64(1796116542)}},
+		{"bare add", update(chat, "/add"), map[string]any{"command": "ask", "reply": addPrompt}},
+		{"add with only spaces", update(chat, "/add   "), map[string]any{"command": "ask", "reply": addPrompt}},
+		{"bare add to the bot by name", update(chat, "/add@devtrack_bot"), map[string]any{"command": "ask", "reply": addPrompt}},
+		{"bare add of another chat", update(2002, "/add"), nil},
+		{"reply to the prompt", replyTo(chat, " @ Standup 10:00-10:15 ", true, addPrompt),
+			map[string]any{"command": "add", "arg": "@ Standup 10:00-10:15", "date": float64(1796116542)}},
+		{"empty reply to the prompt", replyTo(chat, "", true, addPrompt),
+			map[string]any{"command": "add", "arg": "", "date": float64(1796116542)}},
+		{"reply to the prompt of another chat", replyTo(2002, "Review", true, addPrompt), nil},
+		{"reply to the prompt's text from a person", replyTo(chat, "Review", false, addPrompt),
+			map[string]any{"command": "help", "reply": help}},
+		{"reply to another bot message", replyTo(chat, "Review", true, "Nothing to show."),
+			map[string]any{"command": "help", "reply": help}},
+		{"command replying to another message", replyTo(chat, "/status", true, "Nothing to show."),
+			map[string]any{"command": "status"}},
 		{"today", update(chat, "/today"),
 			map[string]any{"command": "today", "request": map[string]any{"rerun": true}, "reply": "Running the summary for today."}},
 		{"week", update(chat, "/week"), map[string]any{"command": "week"}},
@@ -89,7 +119,7 @@ func TestTelegramSwitchSendsEachCommandOn(t *testing.T) {
 	rules := sw.Parameters["rules"].(map[string]any)["values"].([]any)
 	want := map[string]string{
 		"add": "Add note", "today": "Sign run", "week": "Read week", "status": "Last commit",
-		"button": "Sign button", "help": "Reply",
+		"button": "Sign button", "help": "Reply", "ask": "Ask note",
 	}
 	require.Len(t, rules, len(want))
 	for i, r := range rules {
@@ -100,6 +130,38 @@ func TestTelegramSwitchSendsEachCommandOn(t *testing.T) {
 	}
 	trigger := w.node(t, "Telegram")
 	assert.Equal(t, []any{"message", "callback_query"}, trigger.Parameters["updates"])
+}
+
+func TestTelegramBareAddAsksForTheNote(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	assert.Empty(t, w.Connections["Ask note"], "a bare /add writes nothing and runs no Git")
+	ask := w.node(t, "Ask note")
+	assert.Equal(t, "n8n-nodes-base.telegram", ask.Type)
+	assert.Equal(t, "={{ $('Config').first().json.config.chatId }}", ask.Parameters["chatId"])
+	assert.Equal(t, "={{ $json.reply }}", ask.Parameters["text"], "the prompt Route recognises")
+	assert.Equal(t, "forceReply", ask.Parameters["replyMarkup"])
+	assert.Equal(t, map[string]any{"force_reply": true}, ask.Parameters["forceReply"])
+	assert.Contains(t, ask.Credentials, "telegramApi")
+}
+
+func TestTelegramReplyToThePromptAddsTheNote(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	dir := t.TempDir()
+	out := route(t, w, replyTo(chat, "Retro with QA 16:30-17:00", true, addPrompt))
+	require.Len(t, out, 1)
+	res := runCode(t, w, "Add note", codeRun{Items: out, Nodes: withConfig(dir)})
+	require.Len(t, res.Out, 1)
+	assert.True(t, added(t, w, res.Out[0]), "the note goes on to Commit note")
+	assert.Len(t, readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl")), 1)
+
+	empty := route(t, w, replyTo(chat, "", true, addPrompt))
+	require.Len(t, empty, 1)
+	res = runCode(t, w, "Add note", codeRun{Items: empty, Nodes: withConfig(dir)})
+	require.Len(t, res.Out, 1)
+	assert.Equal(t, "Failed: entry has no text", res.Out[0]["reply"])
+	assert.False(t, added(t, w, res.Out[0]), "a refusal takes the reply branch")
 }
 
 func TestTelegramButtonPostsTheSignedDecision(t *testing.T) {

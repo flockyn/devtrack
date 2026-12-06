@@ -80,7 +80,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Answers only the configured chat, as devtrack bot does, and turns an\n// update into a command: add, today, week, status, button (a press on the\n// VPN question) or help.\nconst u = $input.first().json;\nconst chatId = String(u.config.chatId || '');\nconst help = 'Commands: /add, /status, /today, /week';\n\nif (u.callback_query) {\n  const q = u.callback_query;\n  const m = /^(skip|keep):(\\d{4}-\\d{2}-\\d{2})$/.exec(String(q.data || ''));\n  if (String(q.message && q.message.chat && q.message.chat.id) !== chatId || !m) return [];\n  const [, decision, day] = m;\n  return [{ json: {\n    command: 'button', callbackId: q.id,\n    reply: decision === 'skip' ? `Skipping the lookup for ${day}.` : `Waiting for the VPN on ${day}.`,\n    request: { target: 'decision', day, decision },\n  } }];\n}\n\nconst msg = u.message;\nif (!msg || String(msg.chat && msg.chat.id) !== chatId) return [];\nconst text = String(msg.text || '').trim();\nconst space = text.search(/\\s/);\nconst name = (space < 0 ? text : text.slice(0, space)).replace(/@\\S*$/, '');\nconst arg = space < 0 ? '' : text.slice(space).trim();\nswitch (name) {\n  case '/add':\n    return [{ json: { command: 'add', arg, date: msg.date } }];\n  case '/today':\n    return [{ json: { command: 'today', request: { rerun: true }, reply: 'Running the summary for today.' } }];\n  case '/week':\n    return [{ json: { command: 'week' } }];\n  case '/status':\n    return [{ json: { command: 'status' } }];\n  default:\n    return [{ json: { command: 'help', reply: help } }];\n}\n"
+        "jsCode": "// Answers only the configured chat, as devtrack bot does, and turns an\n// update into a command: add, ask (a bare /add), today, week, status,\n// button (a press on the VPN question) or help.\nconst u = $input.first().json;\nconst chatId = String(u.config.chatId || '');\nconst help = 'Commands: /add, /status, /today, /week';\n// Asked after a bare /add, with force-reply.\nconst prompt = \"What should I add to today's log?\";\n\nif (u.callback_query) {\n  const q = u.callback_query;\n  const m = /^(skip|keep):(\\d{4}-\\d{2}-\\d{2})$/.exec(String(q.data || ''));\n  if (String(q.message && q.message.chat && q.message.chat.id) !== chatId || !m) return [];\n  const [, decision, day] = m;\n  return [{ json: {\n    command: 'button', callbackId: q.id,\n    reply: decision === 'skip' ? `Skipping the lookup for ${day}.` : `Waiting for the VPN on ${day}.`,\n    request: { target: 'decision', day, decision },\n  } }];\n}\n\nconst msg = u.message;\nif (!msg || String(msg.chat && msg.chat.id) !== chatId) return [];\nconst text = String(msg.text || '').trim();\n// A reply to the bot's prompt is the note, so no state is kept in between.\nconst to = msg.reply_to_message;\nif (to && to.from && to.from.is_bot && to.text === prompt) {\n  return [{ json: { command: 'add', arg: text, date: msg.date } }];\n}\nconst space = text.search(/\\s/);\nconst name = (space < 0 ? text : text.slice(0, space)).replace(/@\\S*$/, '');\nconst arg = space < 0 ? '' : text.slice(space).trim();\nswitch (name) {\n  case '/add':\n    if (arg === '') return [{ json: { command: 'ask', reply: prompt } }];\n    return [{ json: { command: 'add', arg, date: msg.date } }];\n  case '/today':\n    return [{ json: { command: 'today', request: { rerun: true }, reply: 'Running the summary for today.' } }];\n  case '/week':\n    return [{ json: { command: 'week' } }];\n  case '/status':\n    return [{ json: { command: 'status' } }];\n  default:\n    return [{ json: { command: 'help', reply: help } }];\n}\n"
       },
       "id": "bbe78a43-ec44-49f1-ae8f-539503b414e9",
       "name": "Route",
@@ -238,6 +238,30 @@
               },
               "renameOutput": true,
               "outputKey": "help"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "11089ab3-12a8-4c5e-af84-f00f3d815fec",
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "ask",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ask"
             }
           ]
         },
@@ -530,6 +554,33 @@
           "name": "Telegram (DevTrack bot)"
         }
       }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.config.chatId }}",
+        "text": "={{ $json.reply }}",
+        "replyMarkup": "forceReply",
+        "forceReply": {
+          "force_reply": true
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fb662760-860c-4f2f-a7e6-e37cda7bf076",
+      "name": "Ask note",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        960,
+        1080
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Telegram (DevTrack bot)"
+        }
+      }
     }
   ],
   "connections": {
@@ -723,6 +774,13 @@
         [
           {
             "node": "Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask note",
             "type": "main",
             "index": 0
           }
