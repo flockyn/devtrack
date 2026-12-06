@@ -14,6 +14,9 @@ import (
 // chat is the configured chat id, as Telegram sends it.
 const chat = 1001
 
+// addPrompt is the bot's question after a bare /add.
+const addPrompt = "What should I add to today's log?"
+
 func update(chatID float64, text string) map[string]any {
 	return map[string]any{"update_id": 1, "message": map[string]any{
 		"message_id": 7, "date": 1796116542, "chat": map[string]any{"id": chatID}, "text": text,
@@ -46,6 +49,10 @@ func TestTelegramRoutesCommandsOfTheConfiguredChat(t *testing.T) {
 			map[string]any{"command": "add", "arg": "@ Standup 10:00-10:15", "date": float64(1796116542)}},
 		{"add to the bot by name", update(chat, "/add@devtrack_bot Review"),
 			map[string]any{"command": "add", "arg": "Review", "date": float64(1796116542)}},
+		{"bare add", update(chat, "/add"), map[string]any{"command": "ask", "reply": addPrompt}},
+		{"add with only spaces", update(chat, "/add   "), map[string]any{"command": "ask", "reply": addPrompt}},
+		{"bare add to the bot by name", update(chat, "/add@devtrack_bot"), map[string]any{"command": "ask", "reply": addPrompt}},
+		{"bare add of another chat", update(2002, "/add"), nil},
 		{"today", update(chat, "/today"),
 			map[string]any{"command": "today", "request": map[string]any{"rerun": true}, "reply": "Running the summary for today."}},
 		{"week", update(chat, "/week"), map[string]any{"command": "week"}},
