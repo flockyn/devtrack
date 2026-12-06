@@ -3,6 +3,7 @@ package n8n_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -102,4 +103,67 @@ func readLines(t *testing.T, path string) []string {
 	b, err := os.ReadFile(path)
 	require.NoError(t, err)
 	return strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+}
+
+// added reports whether the Added? node sends item from Add note on to Commit note.
+func added(t *testing.T, w workflow, item map[string]any) bool {
+	t.Helper()
+	cond := w.node(t, "Added?").Parameters["conditions"].(map[string]any)["conditions"].([]any)[0].(map[string]any)
+	return evalExpr(t, cond["leftValue"].(string), item, nil) == true
+}
+
+func TestAddRefusalRepliesWithoutGit(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	assert.Equal(t, []string{"Added?"}, w.next("Add note", 0))
+	assert.Equal(t, []string{"Commit note"}, w.next("Added?", 0))
+	assert.Equal(t, []string{"Reply"}, w.next("Added?", 1))
+	assert.Empty(t, w.Connections["Reply"], "nothing runs after the reply")
+	for _, text := range []string{"", "Standup 10:00-09:00"} {
+		t.Run(text, func(t *testing.T) {
+			t.Parallel()
+			res := addNote(t, w, t.TempDir(), message{Text: text, Date: 1796116542})
+			require.Len(t, res.Out, 1)
+			assert.False(t, added(t, w, res.Out[0]), "a refusal takes the reply branch")
+			reply := w.node(t, "Reply").Parameters["text"].(string)
+			assert.Equal(t, res.Out[0]["reply"], evalExpr(t, reply, res.Out[0], nil))
+		})
+	}
+}
+
+func TestAddCommitsAndPushesTheFirstNote(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh to run Execute Command with")
+	}
+	fixtures.IsolateGit(t)
+	remote := t.TempDir()
+	fixtures.Git(t, remote, "init", "-q", "--bare", "-b", "main")
+	dir := t.TempDir()
+	fixtures.Git(t, dir, "init", "-q", "-b", "main")
+	writeFile(t, dir, "README.md", []byte("# Work log\n"))
+	fixtures.Git(t, dir, "add", "README.md")
+	fixtures.Git(t, dir, "commit", "-q", "-m", "init")
+	fixtures.Git(t, dir, "remote", "add", "origin", remote)
+	fixtures.Git(t, dir, "push", "-q", "-u", "origin", "main")
+	require.NoDirExists(t, filepath.Join(dir, "events"))
+
+	w := load(t, telegramFile)
+	res := addNote(t, w, dir, message{Text: "Retro with QA 16:30-17:00", Date: 1796116542})
+	require.Empty(t, res.Error)
+	require.Len(t, res.Out, 1)
+	nodes := withConfig(dir)
+	nodes["Add note"] = res.Out
+	require.True(t, added(t, w, res.Out[0]), "a note goes on to Commit note")
+
+	cmd := exec.Command(sh, "-c", evalExpr(t, w.node(t, "Commit note").Parameters["command"].(string), res.Out[0], nodes).(string))
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	assert.Equal(t, "chore: remote note for 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s", "main"))
+	note := readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl"))
+	assert.Equal(t, strings.Join(note, "\n"), fixtures.Git(t, remote, "show", "main:events/2026/12/01.remote.jsonl"))
+
+	assert.Equal(t, []string{"Reply added"}, w.next("Commit note", 0))
+	text := w.node(t, "Reply added").Parameters["text"].(string)
+	assert.Equal(t, res.Out[0]["reply"], evalExpr(t, text, map[string]any{}, nodes))
 }

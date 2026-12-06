@@ -105,21 +105,28 @@ func tryCode(t *testing.T, w workflow, name string, in codeRun) codeResult {
 	require.Contains(t, []string{"", "runOnceForAllItems"}, mode, name)
 	src, _ := n.Parameters["jsCode"].(string)
 	require.NotEmpty(t, src, name)
-	payload, err := json.Marshal(struct {
+	var res codeResult
+	runJS(t, runner, struct {
 		codeRun
 		Code     string   `json:"code"`
 		Builtins []string `json:"builtins"`
-	}{in, src, builtins})
+	}{in, src, builtins}, &res)
+	return res
+}
+
+// runJS runs script with Node.js, payload as JSON on stdin, and decodes the
+// JSON it writes into out.
+func runJS(t *testing.T, script string, payload, out any) {
+	t.Helper()
+	b, err := json.Marshal(payload)
 	require.NoError(t, err)
-	cmd := exec.Command(nodeJS(t), "-e", runner)
-	cmd.Stdin = bytes.NewReader(payload)
+	cmd := exec.Command(nodeJS(t), "-e", script)
+	cmd.Stdin = bytes.NewReader(b)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	stdout, err := cmd.Output()
 	require.NoError(t, err, stderr.String())
-	var res codeResult
-	require.NoError(t, json.Unmarshal(out, &res), string(out))
-	return res
+	require.NoError(t, json.Unmarshal(stdout, out), string(stdout))
 }
 
 // Markers around the report helpers pasted into several Code nodes.
@@ -156,4 +163,32 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			assert.Equal(t, copies[what][0], c, what)
 		}
 	}
+}
+
+// exprRunner evaluates an n8n expression ("=" then text with {{ }} parts)
+// for one item, with $json and $(name). A lone {{ }} gives its value as is.
+const exprRunner = `
+const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const nodes = input.nodes || {};
+const $ = (name) => {
+  if (!(name in nodes)) throw new Error('node ' + name + ' has not run');
+  return { first: () => ({ json: nodes[name][0] }) };
+};
+const run = (src) => new Function('$json', '$', 'return (' + src + ');')(input.item, $);
+const text = input.expr.slice(1);
+const lone = /^\{\{([\s\S]*?)\}\}$/.exec(text);
+const value = lone ? run(lone[1]) : text.replace(/\{\{([\s\S]*?)\}\}/g, (_, src) => String(run(src)));
+process.stdout.write(JSON.stringify({ value }));
+`
+
+// evalExpr evaluates the n8n expression expr for item, with the outputs of
+// the nodes that ran before.
+func evalExpr(t *testing.T, expr string, item map[string]any, nodes map[string][]map[string]any) any {
+	t.Helper()
+	require.True(t, strings.HasPrefix(expr, "="), "not an expression: %s", expr)
+	var res struct {
+		Value any `json:"value"`
+	}
+	runJS(t, exprRunner, map[string]any{"expr": expr, "item": item, "nodes": nodes}, &res)
+	return res.Value
 }
