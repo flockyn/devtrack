@@ -105,21 +105,28 @@ func tryCode(t *testing.T, w workflow, name string, in codeRun) codeResult {
 	require.Contains(t, []string{"", "runOnceForAllItems"}, mode, name)
 	src, _ := n.Parameters["jsCode"].(string)
 	require.NotEmpty(t, src, name)
-	payload, err := json.Marshal(struct {
+	var res codeResult
+	runJS(t, runner, struct {
 		codeRun
 		Code     string   `json:"code"`
 		Builtins []string `json:"builtins"`
-	}{in, src, builtins})
+	}{in, src, builtins}, &res)
+	return res
+}
+
+// runJS runs script with Node.js, payload as JSON on stdin, and decodes the
+// JSON it writes into out.
+func runJS(t *testing.T, script string, payload, out any) {
+	t.Helper()
+	b, err := json.Marshal(payload)
 	require.NoError(t, err)
-	cmd := exec.Command(nodeJS(t), "-e", runner)
-	cmd.Stdin = bytes.NewReader(payload)
+	cmd := exec.Command(nodeJS(t), "-e", script)
+	cmd.Stdin = bytes.NewReader(b)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
-	out, err := cmd.Output()
+	stdout, err := cmd.Output()
 	require.NoError(t, err, stderr.String())
-	var res codeResult
-	require.NoError(t, json.Unmarshal(out, &res), string(out))
-	return res
+	require.NoError(t, json.Unmarshal(stdout, out), string(stdout))
 }
 
 // Markers around the report helpers pasted into several Code nodes.
@@ -179,17 +186,9 @@ process.stdout.write(JSON.stringify({ value }));
 func evalExpr(t *testing.T, expr string, item map[string]any, nodes map[string][]map[string]any) any {
 	t.Helper()
 	require.True(t, strings.HasPrefix(expr, "="), "not an expression: %s", expr)
-	payload, err := json.Marshal(map[string]any{"expr": expr, "item": item, "nodes": nodes})
-	require.NoError(t, err)
-	cmd := exec.Command(nodeJS(t), "-e", exprRunner)
-	cmd.Stdin = bytes.NewReader(payload)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	require.NoError(t, err, "%s: %s", expr, stderr.String())
 	var res struct {
 		Value any `json:"value"`
 	}
-	require.NoError(t, json.Unmarshal(out, &res), string(out))
+	runJS(t, exprRunner, map[string]any{"expr": expr, "item": item, "nodes": nodes}, &res)
 	return res.Value
 }

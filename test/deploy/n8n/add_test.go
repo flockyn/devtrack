@@ -105,21 +105,28 @@ func readLines(t *testing.T, path string) []string {
 	return strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 }
 
+// added reports whether the Added? node sends item from Add note on to Commit note.
+func added(t *testing.T, w workflow, item map[string]any) bool {
+	t.Helper()
+	cond := w.node(t, "Added?").Parameters["conditions"].(map[string]any)["conditions"].([]any)[0].(map[string]any)
+	return evalExpr(t, cond["leftValue"].(string), item, nil) == true
+}
+
 func TestAddRefusalRepliesWithoutGit(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
+	assert.Equal(t, []string{"Added?"}, w.next("Add note", 0))
+	assert.Equal(t, []string{"Commit note"}, w.next("Added?", 0))
+	assert.Equal(t, []string{"Reply"}, w.next("Added?", 1))
+	assert.Empty(t, w.Connections["Reply"], "nothing runs after the reply")
 	for _, text := range []string{"", "Standup 10:00-09:00"} {
 		t.Run(text, func(t *testing.T) {
 			t.Parallel()
 			res := addNote(t, w, t.TempDir(), message{Text: text, Date: 1796116542})
 			require.Len(t, res.Out, 1)
-			nodes := withConfig("")
-			nodes["Add note"] = res.Out
-
-			reply := w.follow(t, "Add note", res.Out[0], nodes)
-			require.Equal(t, "Reply", reply, "a refusal goes straight to the reply")
-			assert.Equal(t, res.Out[0]["reply"], evalExpr(t, w.node(t, reply).Parameters["text"].(string), res.Out[0], nodes))
-			assert.Empty(t, w.Connections[reply], "nothing runs after the reply")
+			assert.False(t, added(t, w, res.Out[0]), "a refusal takes the reply branch")
+			reply := w.node(t, "Reply").Parameters["text"].(string)
+			assert.Equal(t, res.Out[0]["reply"], evalExpr(t, reply, res.Out[0], nil))
 		})
 	}
 }
@@ -147,17 +154,16 @@ func TestAddCommitsAndPushesTheFirstNote(t *testing.T) {
 	require.Len(t, res.Out, 1)
 	nodes := withConfig(dir)
 	nodes["Add note"] = res.Out
-	commit := w.follow(t, "Add note", res.Out[0], nodes)
-	require.Equal(t, "Commit note", commit)
+	require.True(t, added(t, w, res.Out[0]), "a note goes on to Commit note")
 
-	cmd := exec.Command(sh, "-c", evalExpr(t, w.node(t, commit).Parameters["command"].(string), res.Out[0], nodes).(string))
+	cmd := exec.Command(sh, "-c", evalExpr(t, w.node(t, "Commit note").Parameters["command"].(string), res.Out[0], nodes).(string))
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	assert.Equal(t, "chore: remote note for 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s", "main"))
 	note := readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl"))
 	assert.Equal(t, strings.Join(note, "\n"), fixtures.Git(t, remote, "show", "main:events/2026/12/01.remote.jsonl"))
 
-	assert.Equal(t, []string{"Reply added"}, w.next(commit, 0))
+	assert.Equal(t, []string{"Reply added"}, w.next("Commit note", 0))
 	text := w.node(t, "Reply added").Parameters["text"].(string)
 	assert.Equal(t, res.Out[0]["reply"], evalExpr(t, text, map[string]any{}, nodes))
 }
