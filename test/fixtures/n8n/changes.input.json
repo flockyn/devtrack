@@ -41,6 +41,36 @@
       "state": "open",
       "url": "https://github.example.com/team/web/pull/7",
       "pipeline": "failure"
+    },
+    {
+      "repo": "billing",
+      "remote": "git@gitlab.example.com:old-group/billing.git",
+      "branch": "feature/invoice",
+      "number": 474,
+      "title": "Invoices",
+      "state": "merged",
+      "url": "https://gitlab.example.com/acme/backend/billing/-/merge_requests/474",
+      "pipeline": "success"
+    },
+    {
+      "repo": "",
+      "remote": "",
+      "branch": "chore/deps",
+      "number": 5,
+      "title": "Update dependencies",
+      "state": "opened",
+      "url": "https://gitlab.example.com/team/api/-/merge_requests/5",
+      "pipeline": ""
+    },
+    {
+      "repo": "wiki",
+      "remote": "git@gitlab.example.com:team/wiki.git",
+      "branch": "docs/pages",
+      "number": 9,
+      "title": "Wiki pages",
+      "state": "merged",
+      "url": "https://gitlab.example.com/team/wiki/-/merge_requests/9",
+      "pipeline": ""
     }
   ]
 }
