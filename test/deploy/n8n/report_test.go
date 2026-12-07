@@ -293,8 +293,9 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			remote: remote, existing: "report.input.md", answers: []answer{dataOnly}},
 		{name: "last day inserted before a setext heading", format: "weekly-days", day: "2026-12-04",
 			remote: remote, existing: "report.input.md", answers: []answer{dataOnly}},
-		// Requests merged, opened with failed or running checks, one whose URL
-		// is on no repo's remote, a branch with no request and a skipped host.
+		// Requests merged, opened, failing or running; off their repo's remote, of a
+		// remote two repos share, of no or an unknown repo matched by URL, of a repo
+		// without events; a branch with no request and a skipped host.
 		{name: "requests with statuses and links", format: "weekly-days", day: "2026-12-03",
 			local: requests, changes: "changes.input.json", existing: "report.input.md", answers: []answer{keepAll}},
 		{name: "requests in a daily file", format: "daily", language: "Bahasa Indonesia", day: "2026-12-03",

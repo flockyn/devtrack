@@ -30,13 +30,16 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 			repos[i].add(e)
 		}
 	}
-	used := make([]bool, len(changes))
+	names := repoOfRemote(evs)
+	owner := make([]*repoWork, len(changes))
+	for i, c := range changes {
+		owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
+	}
 	for _, r := range repos {
 		t := report.Task{Repo: r.name}
 		var titles []string
 		for i, c := range changes {
-			if !used[i] && r.owns(c.URL) {
-				used[i] = true
+			if owner[i] == r {
 				t.Changes = append(t.Changes, change(c))
 				titles = appendNew(titles, c.Title)
 			}
@@ -50,7 +53,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 		d.Tasks = append(d.Tasks, t)
 	}
 	for i, c := range changes {
-		if !used[i] {
+		if owner[i] == nil {
 			d.Tasks = append(d.Tasks, report.Task{Title: c.Title, Changes: []report.Change{change(c)}})
 		}
 	}
@@ -70,6 +73,32 @@ func addNote(d *report.Day, e event.Event) {
 	default:
 		d.Work = append(d.Work, entry)
 	}
+}
+
+// repoOfRemote maps each remote of evs to the repo of its first event: the
+// repo a change looked up for that remote is recorded under.
+func repoOfRemote(evs []event.Event) map[string]string {
+	repos := map[string]string{}
+	for _, e := range evs {
+		if _, ok := repos[e.Remote]; !ok {
+			repos[e.Remote] = e.Repo
+		}
+	}
+	return repos
+}
+
+// ownerOf returns the repo named name, else the first repo whose remotes hold
+// the request URL rawURL, or nil.
+func ownerOf(repos []*repoWork, name, rawURL string) *repoWork {
+	if i := slices.IndexFunc(repos, func(r *repoWork) bool { return r.name == name }); i >= 0 {
+		return repos[i]
+	}
+	for _, r := range repos {
+		if r.owns(rawURL) {
+			return r
+		}
+	}
+	return nil
 }
 
 // repoWork is what the day's Git events say about one repo.
