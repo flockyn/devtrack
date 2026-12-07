@@ -9,7 +9,8 @@
 // to, SSH or HTTPS; remotes on other hosts are skipped. For each branch the
 // plugin lists the pull requests whose head is owner:branch, most recently
 // updated first, following the Link header until one was last updated before
-// the day. A pull request is open, closed, or merged when it has merged_at.
+// the day. A pull request is open, closed, or merged when it has merged_at,
+// and its project is the name of its base repository.
 // Its check status combines the commit statuses and check runs of its head
 // commit: failure if any failed, else pending if any is unfinished, else
 // success; empty when there are none.

@@ -2,7 +2,8 @@
 
 - Notes are in the wiki
 
-- Review the onboarding docs
-- app
-    - [app#7](https://github.com/acme/app/pull/7) open, checks passed
+**✅ Done**
+
+- **app** · app · open, checks passed · [#7](https://github.com/acme/app/pull/7)
     - Add login form
+- **Review the onboarding docs**

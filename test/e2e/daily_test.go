@@ -42,7 +42,8 @@ func TestDailyCommitsTheEventsAndTheReportOnce(t *testing.T) {
 	h.EXPECT().Owns(mock.Anything).Return(true)
 	h.EXPECT().Changes(mock.Anything, day, mock.Anything).
 		Return([]host.Change{{Number: 7, Title: "Fix login", State: "merged", URL: changeURL}}, nil)
-	answer := "## Tuesday - Dec_01\n\n- Reviewed the backlog\n- Fixed the login\n    - [app#7](" + changeURL + ") merged\n"
+	answer := "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **Fixed the login** · app · merged · [#7](" + changeURL + ") · 10:00\n" +
+		"    - Fixed signing in.\n- **Reviewed the backlog**\n"
 	model := llms.NewMockLLM(t)
 	model.EXPECT().Complete(mock.Anything, "Merge it.", mock.Anything).Return(answer, nil)
 	format, err := report.LoadFormat(report.FormatWeeklyDays, nil)
@@ -125,6 +126,51 @@ func TestDailyPushesTheChangeRecordsAndUpdatesThemOnTheNextRun(t *testing.T) {
 	assert.Contains(t, records(), `"state": "merged"`)
 	assert.Contains(t, records(), `"pipeline": "success"`)
 	assert.NotContains(t, records(), `"opened"`, "replaced, not appended")
+}
+
+func TestDailyNamesARequestAfterItsRepoAliasInBothModes(t *testing.T) {
+	for _, mode := range []string{config.ModeLocal, config.ModeRemote} {
+		t.Run(mode, func(t *testing.T) {
+			fixtures.IsolateGit(t)
+			dir := t.TempDir()
+			remote := filepath.Join(dir, "log.git")
+			fixtures.Git(t, dir, "init", "-q", "--bare", remote)
+			day := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
+			paths := platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}
+			s := store.New(paths, time.UTC)
+			login := host.Branch{Remote: "git@git.example.com:acme/shop.git", Name: "login"}
+			require.NoError(t, s.Append(t.Context(),
+				event.Event{Type: event.Push, Time: day.Add(-8 * time.Hour), Repo: "Shop", Remote: login.Remote, Branch: login.Name}.Sealed(),
+			))
+			h := hosts.NewMockHost(t)
+			h.EXPECT().Owns(mock.Anything).Return(true)
+			h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{
+				{Number: 7, Title: "Fix login", State: "merged", URL: changeURL, Project: "Shop App", Branch: login},
+			}, nil)
+			format, err := report.LoadFormat(report.FormatWeeklyDays, nil)
+			require.NoError(t, err)
+			repoDir := filepath.Join(dir, "log")
+			d := &pipeline.Daily{
+				Day:    day,
+				Mode:   mode,
+				Store:  s,
+				Lookup: pipeline.Lookup{Hosts: []pipeline.Target{{Name: "fake", Host: h}}, Aliases: map[string]string{"~/code/shop": "Shop"}},
+				Reporter: pipeline.Reporter{
+					Merger: report.Merger{Format: format}, Dir: repoDir, Filename: report.WeeklyDaysFilename,
+				},
+				Log: &testLog{t},
+			}
+			require.NoError(t, d.UseLogRepo(logrepo.New(config.LogRepo{Path: repoDir, Remote: remote}, s, paths.State)))
+
+			require.NoError(t, d.Run(t.Context()))
+
+			assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.changes.json"), `"project": "Shop"`)
+			if mode == config.ModeLocal {
+				assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:logs/2026/2026_W49_Nov_30-Dec_04.md"),
+					"- **Fix login** · Shop · merged · [#7]("+changeURL+") · 10:00\n")
+			}
+		})
+	}
 }
 
 // testLog writes the run's log lines to the test log.

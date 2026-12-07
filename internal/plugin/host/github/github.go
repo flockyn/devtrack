@@ -86,7 +86,7 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 				return nil, err
 			}
 			out = append(out, host.Change{
-				Number: pr.Number, Title: pr.Title, State: pr.state(), URL: pr.HTMLURL, Pipeline: checks, Branch: b,
+				Number: pr.Number, Title: pr.Title, State: pr.state(), URL: pr.HTMLURL, Pipeline: checks, Project: pr.Base.Repo.Name, Branch: b,
 			})
 		}
 	}
@@ -104,6 +104,11 @@ type pullRequest struct {
 	Head      struct {
 		SHA string `json:"sha"`
 	} `json:"head"`
+	Base struct {
+		Repo struct {
+			Name string `json:"name"`
+		} `json:"repo"`
+	} `json:"base"`
 }
 
 // state is open, closed, or merged when the pull request was merged.

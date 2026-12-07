@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"net/url"
 	"slices"
 	"strings"
@@ -36,12 +37,13 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 		owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
 	}
 	for _, r := range repos {
-		t := report.Task{Repo: r.name}
+		t := report.Task{Repo: r.name, Time: r.clock(day.Location())}
 		var titles []string
 		for i, c := range changes {
 			if owner[i] == r {
 				t.Changes = append(t.Changes, change(c))
 				titles = appendNew(titles, c.Title)
+				t.Project = cmp.Or(t.Project, c.Project)
 			}
 		}
 		if len(t.Changes) == 0 {
@@ -49,12 +51,12 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 				t.Changes = append(t.Changes, report.Change{Branch: b, State: "in progress"})
 			}
 		}
-		t.Lines = appendNew(titles, r.subjects...)
+		t.Title, t.Lines = strings.Join(titles, "; "), r.subjects
 		d.Tasks = append(d.Tasks, t)
 	}
 	for i, c := range changes {
 		if owner[i] == nil {
-			d.Tasks = append(d.Tasks, report.Task{Title: c.Title, Changes: []report.Change{change(c)}})
+			d.Tasks = append(d.Tasks, report.Task{Title: c.Title, Project: c.Project, Changes: []report.Change{change(c)}})
 		}
 	}
 	return d
@@ -107,12 +109,30 @@ type repoWork struct {
 	remotes  []string // host and path, such as "git.example.com/acme/app"
 	branches []string
 	subjects []string
+	first    time.Time // the earliest Git event
+	last     time.Time // the latest Git event
 }
 
 func (r *repoWork) add(e event.Event) {
 	r.remotes = appendNew(r.remotes, remoteKey(e.Remote))
 	r.branches = appendNew(r.branches, e.Branch)
 	r.subjects = appendNew(r.subjects, e.Subject)
+	if r.first.IsZero() || e.Time.Before(r.first) {
+		r.first = e.Time
+	}
+	if e.Time.After(r.last) {
+		r.last = e.Time
+	}
+}
+
+// clock returns the time from the repo's first to its last Git event in
+// loc, with one end only when both fall in the same minute.
+func (r *repoWork) clock(loc *time.Location) report.TimeRange {
+	from, to := r.first.In(loc).Format("15:04"), r.last.In(loc).Format("15:04")
+	if from == to {
+		to = ""
+	}
+	return report.TimeRange{From: from, To: to}
 }
 
 // owns reports whether the web URL of a request is in one of the repo's remotes.
@@ -141,17 +161,19 @@ func remoteKey(raw string) string {
 	return strings.ToLower(u.Hostname() + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), ".git"))
 }
 
-// change returns a request as a report change, with its status from the data.
+// change returns a request as a report change, with its status in plain
+// words: merged, waiting for review or closed, then checks passing or
+// failing when its pipeline passed or failed.
 func change(c host.Change) report.Change {
 	state := c.State
+	if c.State == "opened" || c.State == "open" {
+		state = "waiting for review"
+	}
 	switch c.Pipeline {
-	case "":
 	case "success":
-		state += ", checks passed"
+		state += ", checks passing"
 	case "failed", "failure":
-		state += ", checks failed"
-	default:
-		state += ", checks " + c.Pipeline
+		state += ", checks failing"
 	}
 	return report.Change{Number: c.Number, URL: c.URL, State: state}
 }

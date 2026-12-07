@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<w:body>
+<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t xml:space="preserve">Weekly report · W50</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Subtitle"/></w:pPr><w:r><w:t xml:space="preserve">Dec 07 – Dec 11</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t xml:space="preserve">Monday, Dec 07</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="SectionLabel"/></w:pPr><w:r><w:t xml:space="preserve">✅ Done</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemTitle"/></w:pPr><w:r><w:t xml:space="preserve">Referral rewards for partners</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemMeta"/></w:pPr><w:r><w:t xml:space="preserve">API Gateway · merged · </w:t></w:r><w:hyperlink r:id="rId3"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">#474</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> · 09:12–11:40</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemText"/></w:pPr><w:r><w:t xml:space="preserve">Added rewards for partners whose referral link brought in a sign-up.</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemTitle"/></w:pPr><w:r><w:t xml:space="preserve">Release drafts for three services</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemMeta"/></w:pPr><w:r><w:t xml:space="preserve">waiting for review · </w:t></w:r><w:hyperlink r:id="rId4"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">#27</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve">, </w:t></w:r><w:hyperlink r:id="rId5"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">#79</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve">, </w:t></w:r><w:hyperlink r:id="rId6"><w:r><w:rPr><w:rStyle w:val="Hyperlink"/></w:rPr><w:t xml:space="preserve">#17</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> · 15:20–16:45</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemTitle"/></w:pPr><w:r><w:t xml:space="preserve">Sprint planning</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemMeta"/></w:pPr><w:r><w:t xml:space="preserve">meeting · 10:00–11:00</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="SectionLabel"/></w:pPr><w:r><w:t xml:space="preserve">➡️ Next</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t xml:space="preserve">Follow up on the release reviews.</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t xml:space="preserve">Tuesday, Dec 08</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="SectionLabel"/></w:pPr><w:r><w:t xml:space="preserve">✅ Done</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemTitle"/></w:pPr><w:r><w:t xml:space="preserve">Checkout retry</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemMeta"/></w:pPr><w:r><w:t xml:space="preserve">Shop · in progress · 10:02–16:10</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ItemText"/></w:pPr><w:r><w:t xml:space="preserve">Retried a failed payment once before showing an error.</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="SectionLabel"/></w:pPr><w:r><w:t xml:space="preserve">🚧 Blockers</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t xml:space="preserve">Waiting for the payment sandbox key.</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t xml:space="preserve">Wednesday, Dec 09</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t xml:space="preserve">Meetings</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="1"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t xml:space="preserve">Sprint review [14:00 - 15:00]</w:t></w:r></w:p>
+<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Blockers</w:t></w:r><w:r><w:t xml:space="preserve">:</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t xml:space="preserve">VPN down</w:t></w:r></w:p>
+</w:body>
+</w:document>

@@ -33,7 +33,9 @@ echo "a heading inside a code fence is not a heading"
 
 ## Saturday - Dec_06
 
-- Hotfix for checkout [20:00 - 21:00]
+**✅ Done**
+
+- **Hotfix for checkout** · 20:00–21:00
 
 Hand-written summary
 --------------------

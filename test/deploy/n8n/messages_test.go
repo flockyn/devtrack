@@ -111,21 +111,71 @@ const cardSection = "## Monday - Dec_07\n\n- Fixed *bold* and `code` in [x](http
 const cardBullets = "• Fixed *bold* and <code>code</code> in <a href=\"https://e.example/a?b=1&amp;c=&quot;2&quot;\">x</a>\n" +
 	"    • Escaped &lt;b&gt; &amp; &amp;amp; in snake_case Dec_07\n• <b>Bold</b> item\n"
 
+// standupSection is a day in the stand-up layout, and standupCard its card
+// without the footer.
+const (
+	standupSection = "## Monday - Dec_07\n\n**✅ Done**\n\n" +
+		"- **Referral rewards for partners** · API Gateway · merged · [#474](https://git.example.com/acme/api/-/merge_requests/474) · 09:12–11:40\n" +
+		"    - Added rewards for partners whose referral link brought in a sign-up.\n" +
+		"- **Release drafts for three services** · waiting for review · [#27](https://git.example.com/acme/sms/-/merge_requests/27), " +
+		"[#79](https://git.example.com/acme/news/-/merge_requests/79), [#17](https://git.example.com/acme/bundle/-/merge_requests/17) · 15:20–16:45\n" +
+		"- **Sprint planning** · meeting · 10:00–11:00\n\n" +
+		"**➡️ Next**\n\n- Follow up on the release reviews.\n"
+	standupCard = "🗓️ <b>Monday, Dec 07</b> · 3 done\n\n✅ <b>Done</b>\n\n" +
+		"1. <b>Referral rewards for partners</b>\n" +
+		"📦 API Gateway · 🟢 merged · 🔗 <a href=\"https://git.example.com/acme/api/-/merge_requests/474\">#474</a> · 🕙 09:12–11:40\n" +
+		"💬 Added rewards for partners whose referral link brought in a sign-up.\n\n" +
+		"2. <b>Release drafts for three services</b>\n" +
+		"🟡 waiting for review · 🔗 <a href=\"https://git.example.com/acme/sms/-/merge_requests/27\">#27</a> · " +
+		"🔗 <a href=\"https://git.example.com/acme/news/-/merge_requests/79\">#79</a> · " +
+		"🔗 <a href=\"https://git.example.com/acme/bundle/-/merge_requests/17\">#17</a> · 🕙 15:20–16:45\n\n" +
+		"3. <b>Sprint planning</b>\n👥 meeting · 🕙 10:00–11:00\n\n" +
+		"➡️ <b>Next</b>\n• Follow up on the release reviews.\n"
+)
+
 func TestReportCardSendsTheSectionAsACard(t *testing.T) {
 	t.Parallel()
 	link := "https://drive.example/f1?a=1&b=<2>"
-	texts := reportCard(t, map[string]any{"section": cardSection, "fallback": false},
+	texts := reportCard(t, map[string]any{"section": standupSection, "fallback": false},
 		map[string]any{"id": "f1", "webViewLink": link})
-	assert.Equal(t, []string{"📝 <b>Monday, Dec 07</b> · W50\n2 entries\n\n" + cardBullets +
+	assert.Equal(t, []string{standupCard +
 		"\n📄 2026_W50_Dec_07-Dec_11 · 🔗 <a href=\"https://drive.example/f1?a=1&amp;b=&lt;2&gt;\">Drive</a>"}, texts)
+}
+
+func TestReportCardShowsTheBlockers(t *testing.T) {
+	t.Parallel()
+	section := "## Monday - Dec_07\n\n**✅ Done**\n\n- **Checkout retry** · Shop · in progress, checks failing · 10:02–16:10\n\n" +
+		"**🚧 Blockers**\n\n- Waiting for the payment sandbox key.\n    - Asked the bank twice.\n"
+	texts := reportCard(t, map[string]any{"section": section, "fallback": false}, map[string]any{"id": "f1"})
+	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 1 done\n\n✅ <b>Done</b>\n\n" +
+		"1. <b>Checkout retry</b>\n📦 Shop · 🔴 in progress, checks failing · 🕙 10:02–16:10\n\n" +
+		"🚧 <b>Blockers</b>\n• Waiting for the payment sandbox key.\n    • Asked the bank twice.\n" +
+		"\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive"}, texts)
+}
+
+func TestReportCardTellsAProjectNamedLikeAStatusFromTheStatus(t *testing.T) {
+	t.Parallel()
+	section := "## Monday - Dec_07\n\n**✅ Done**\n\n- **Beta sign-up** · closed-beta · merged · 10:00\n" +
+		"- **Rate limits** · merged-api · in progress, checks passing · 11:00\n"
+	texts := reportCard(t, map[string]any{"section": section, "fallback": false}, map[string]any{"id": "f1"})
+	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 2 done\n\n✅ <b>Done</b>\n\n" +
+		"1. <b>Beta sign-up</b>\n📦 closed-beta · 🟢 merged · 🕙 10:00\n\n" +
+		"2. <b>Rate limits</b>\n📦 merged-api · 🟡 in progress, checks passing · 🕙 11:00\n" +
+		"\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive"}, texts)
+}
+
+func TestReportCardRendersASectionOfTheEarlierLayout(t *testing.T) {
+	t.Parallel()
+	texts := reportCard(t, map[string]any{"section": cardSection, "fallback": false}, map[string]any{"id": "f1"})
+	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 2 done\n\n" + cardBullets + "\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive"}, texts)
 }
 
 func TestReportCardTellsAPlainListAndAFailedUpload(t *testing.T) {
 	t.Parallel()
 	texts := reportCard(t, map[string]any{"section": cardSection, "fallback": true, "problems": []any{"no <b>", "a_b & *c*"}},
 		map[string]any{"error": map[string]any{"message": "quota"}})
-	assert.Equal(t, []string{"📝 <b>Monday, Dec 07</b> · W50\n2 entries\n\n" + cardBullets +
-		"\n⚠️ Plain list: the LLM answer was not used (no &lt;b&gt;; a_b &amp; *c*)\n" +
+	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 2 done\n" +
+		"⚠️ Plain list: the LLM answer was not used (no &lt;b&gt;; a_b &amp; *c*)\n\n" + cardBullets +
 		"\n📄 2026_W50_Dec_07-Dec_11 · ⚠️ Drive upload failed"}, texts)
 }
 
@@ -134,7 +184,7 @@ func TestReportCardCountsOneEntry(t *testing.T) {
 	texts := reportCard(t, map[string]any{"section": "## Monday - Dec_07\n\n- Meeting\n    - sprint\n", "fallback": false},
 		map[string]any{"id": "f1"})
 	require.Len(t, texts, 1)
-	assert.Contains(t, texts[0], "\n1 entry\n\n• Meeting\n    • sprint\n")
+	assert.Contains(t, texts[0], " · 1 done\n\n• Meeting\n    • sprint\n")
 	assert.True(t, strings.HasSuffix(texts[0], " \u00b7 \U0001F517 Drive"), "no link without webViewLink: %s", texts[0])
 }
 
@@ -154,7 +204,7 @@ func TestReportCardSplitsALongReportBetweenBullets(t *testing.T) {
 
 	require.GreaterOrEqual(t, len(texts), 2)
 	all := strings.Join(texts, "\n")
-	assert.True(t, strings.HasPrefix(texts[0], "\U0001F4DD <b>Monday, Dec 07</b> \u00b7 W50\n60 entries\n\n\u2022 Entry 00"), texts[0])
+	assert.True(t, strings.HasPrefix(texts[0], "\U0001F5D3\ufe0f <b>Monday, Dec 07</b> \u00b7 60 done\n\n\u2022 Entry 00"), texts[0])
 	assert.True(t, strings.HasSuffix(texts[len(texts)-1], "\n\n\U0001F4C4 2026_W50_Dec_07-Dec_11 \u00b7 \U0001F517 Drive"))
 	var got strings.Builder
 	for _, line := range strings.Split(all, "\n") {

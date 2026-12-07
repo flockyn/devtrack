@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,6 +26,19 @@ func (r TimeRange) String() string {
 		return "[" + r.To + "]"
 	default:
 		return ""
+	}
+}
+
+// Clock returns "09:00–12:00", one time when only one end is set or both
+// are the same, or "".
+func (r TimeRange) Clock() string {
+	switch {
+	case r.From != "" && r.To != "" && r.From != r.To:
+		return r.From + "–" + r.To
+	case r.From != "":
+		return r.From
+	default:
+		return r.To
 	}
 }
 
@@ -53,8 +67,10 @@ type Change struct {
 
 // Task is a piece of repo work: a group of related branches and commits.
 type Task struct {
-	Title   string // falls back to Repo when empty
-	Repo    string // display name, also matched against Entry.Project
+	Title   string // falls back to Project, then Repo, when empty
+	Repo    string // repo name or alias, also matched against Entry.Project
+	Project string // the code host's project name; Repo when empty
+	Time    TimeRange
 	Lines   []string
 	Changes []Change
 }
@@ -74,11 +90,23 @@ type Day struct {
 type DayView struct {
 	Period
 	Day      Day        // the raw data, for templates that need more
+	Done     []Item     // tasks, meetings and work entries, in that order
 	Work     []string   // top-level bullets in input order
 	Meetings []string   // meetings without a project, in time order
 	Tasks    []TaskView // repo tasks, with their changes, lines and meetings
-	Blockers []string
-	Next     []string
+	Blockers []string   // each with its time range in brackets, if any
+	Next     []string   // each with its time range in brackets, if any
+
+	BlockerLines []string // the blockers, each with its time after " · ", if any
+	NextLines    []string // the next steps, each with its time after " · ", if any
+}
+
+// Item is a Done item: a title, its meta (project, status, request links
+// and time, joined by " · ") and its sub-bullets.
+type Item struct {
+	Title string
+	Meta  string
+	Lines []string
 }
 
 // TaskView is a task bullet and its sub-bullets.
@@ -99,9 +127,13 @@ func (d Day) View() DayView {
 	v := DayView{
 		Period:   PeriodOf(d.Date),
 		Day:      d,
+		Done:     doneItems(d),
 		Work:     entryStrings(d.Work),
 		Blockers: entryStrings(d.Blockers),
 		Next:     entryStrings(d.Next),
+
+		BlockerLines: plainEntries(d.Blockers),
+		NextLines:    plainEntries(d.Next),
 	}
 	tasks := make([]TaskView, 0, len(d.Tasks))
 	repos := make([]string, 0, len(d.Tasks))
@@ -126,6 +158,65 @@ func (d Day) View() DayView {
 	return v
 }
 
+// doneItems returns the day's tasks, its meetings in time order and its
+// work entries as Done items.
+func doneItems(d Day) []Item {
+	items := make([]Item, 0, len(d.Tasks)+len(d.Meetings)+len(d.Work))
+	for _, t := range d.Tasks {
+		items = append(items, taskItem(t))
+	}
+	for _, m := range sortedByTime(d.Meetings) {
+		items = append(items, Item{Title: m.Text, Meta: meta(m.Project, "meeting", m.Time.Clock())})
+	}
+	for _, w := range d.Work {
+		items = append(items, Item{Title: w.Text, Meta: meta(w.Project, w.Time.Clock())})
+	}
+	return items
+}
+
+// taskItem returns a task as a Done item: its project, its distinct
+// statuses, its request links and its time.
+func taskItem(t Task) Item {
+	project := cmp.Or(t.Project, t.Repo)
+	title := cmp.Or(t.Title, project)
+	var states, links []string
+	for _, c := range t.Changes {
+		if c.State != "" && !slices.Contains(states, c.State) {
+			states = append(states, c.State)
+		}
+		if c.URL != "" {
+			links = append(links, "["+changeLabel(c)+"]("+c.URL+")")
+		}
+	}
+	return Item{
+		Title: title,
+		Meta:  meta(project, strings.Join(states, ", "), strings.Join(links, ", "), t.Time.Clock()),
+		Lines: t.Lines,
+	}
+}
+
+// changeLabel returns "#104" for a request, or the branch name.
+func changeLabel(c Change) string {
+	if c.Number > 0 {
+		return "#" + strconv.Itoa(c.Number)
+	}
+	return c.Branch
+}
+
+// meta joins the parts that are not empty with " · ".
+func meta(parts ...string) string {
+	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), " · ")
+}
+
+// plainEntries returns each entry's text with its time after " · ", if any.
+func plainEntries(entries []Entry) []string {
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, meta(e.Text, e.Time.Clock()))
+	}
+	return out
+}
+
 func taskView(t Task) TaskView {
 	title := t.Title
 	if title == "" {
@@ -141,11 +232,7 @@ func taskView(t Task) TaskView {
 
 // changeLine returns "[repo#104](url) merged" or "[repo#branch](url) in progress".
 func changeLine(repo string, c Change) string {
-	label := c.Branch
-	if c.Number > 0 {
-		label = strconv.Itoa(c.Number)
-	}
-	line := repo + "#" + label
+	line := repo + "#" + strings.TrimPrefix(changeLabel(c), "#")
 	if c.URL != "" {
 		line = "[" + line + "](" + c.URL + ")"
 	}

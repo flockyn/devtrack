@@ -1,0 +1,12 @@
+{
+  "id": 42,
+  "description": "",
+  "name": "Sign-in App",
+  "name_with_namespace": "Group / Sub / Sign-in App",
+  "path": "app",
+  "path_with_namespace": "group/sub/app",
+  "created_at": "2025-06-02T08:00:00.000Z",
+  "default_branch": "main",
+  "web_url": "https://gitlab.example.com/group/sub/app",
+  "last_activity_at": "2026-12-03T09:20:00.000Z"
+}

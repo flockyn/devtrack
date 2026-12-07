@@ -77,7 +77,7 @@ func TestDailySummarizesTheDay(t *testing.T) {
 	require.NoError(t, d.Run(t.Context()))
 
 	assert.Equal(t, "logs/2026/2026_W10_Mar_02-Mar_06.md", d.Summary.Path)
-	assert.Equal(t, "## Monday - Mar_02\n\n- standup\n", string(d.Summary.Section))
+	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n", string(d.Summary.Section))
 }
 
 func TestDailyWithoutEventsMakesNoSummary(t *testing.T) {

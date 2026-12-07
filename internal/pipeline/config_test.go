@@ -23,6 +23,7 @@ func TestNewLookupBuildsTheConfiguredHosts(t *testing.T) {
 	cfg := config.Default()
 	cfg.Timezone = "Europe/Berlin"
 	cfg.Schedule.WaitDeadline = "19:30"
+	cfg.Collect.Aliases = map[string]string{"~/code/shop": "Shop"}
 	cfg.Hosts = []config.Section{
 		{"type": "gitlab", "url": "https://gitlab.example.com", "token": "secret", "requires_vpn": true, "ssl_verify": false},
 		{"type": "github", "token": "secret"},
@@ -34,6 +35,7 @@ func TestNewLookupBuildsTheConfiguredHosts(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, time.Date(2026, 3, 2, 19, 30, 0, 0, zone), l.Deadline)
+	assert.Equal(t, map[string]string{"~/code/shop": "Shop"}, l.Aliases)
 	require.Len(t, l.Hosts, 2)
 	assert.Equal(t, "https://gitlab.example.com", l.Hosts[0].Name)
 	assert.Equal(t, "https://gitlab.example.com", l.Hosts[0].URL)

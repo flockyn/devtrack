@@ -145,10 +145,10 @@ func TestChangesReportsPullRequestsByState(t *testing.T) {
 	require.NoError(t, err)
 	const web = "https://github.example.com/team/app/pull/"
 	assert.Equal(t, []host.Change{
-		{Number: 12, Title: "Add login form", State: "open", URL: web + "12", Pipeline: "pending", Branch: branches[0]},
-		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success", Branch: branches[1]},
-		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9", Branch: branches[3]},
-		{Number: 13, Title: "Export reports as CSV", State: "open", URL: web + "13", Pipeline: "failure", Branch: branches[4]},
+		{Number: 12, Title: "Add login form", State: "open", URL: web + "12", Pipeline: "pending", Project: "app", Branch: branches[0]},
+		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success", Project: "app", Branch: branches[1]},
+		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9", Project: "app", Branch: branches[3]},
+		{Number: 13, Title: "Export reports as CSV", State: "open", URL: web + "13", Pipeline: "failure", Project: "app", Branch: branches[4]},
 	}, got)
 }
 

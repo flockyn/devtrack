@@ -67,6 +67,14 @@ var (
 		return data(p) + "- [docs](https://example.com/unknown)\n", nil
 	}
 	failing answer = func(string) (string, error) { return "", errors.New("llm: 503 Service Unavailable") }
+	// extraHeading adds a section heading of its own.
+	extraHeading answer = func(p string) (string, error) { return data(p) + "\n### Notes\n\n- Pairing\n", nil }
+	// inventedBlockers adds a Blockers section the data does not have.
+	inventedBlockers answer = func(p string) (string, error) {
+		return data(p) + "\n**🚧 Blockers**\n\n- Waiting on QA\n", nil
+	}
+	// changedMeta drops a request's checks from its meta line.
+	changedMeta answer = func(p string) (string, error) { return strings.Replace(data(p), ", checks passing", "", 1), nil }
 )
 
 // reportCase is a day merged by local mode and by the n8n workflow.
@@ -159,7 +167,7 @@ func lookupResult(t *testing.T, c reportCase) []host.Change {
 	var out []host.Change
 	for _, r := range changeRecords(t, c.changes) {
 		out = append(out, host.Change{
-			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline,
+			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline, Project: r.Project,
 			Branch: host.Branch{Remote: r.Remote, Name: r.Branch},
 		})
 	}
@@ -302,6 +310,10 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			local: requests, changes: "changes.input.json", answers: []answer{unknownURL, keepAll}},
 		{name: "requests kept by the fallback", format: "weekly-days", day: "2026-12-03",
 			local: requests, changes: "changes.input.json", answers: []answer{failing}, fallback: true},
+		{name: "an extra heading asked again", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{extraHeading, dataOnly}},
+		{name: "an invented Blockers section and a changed meta line fall back", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{inventedBlockers, changedMeta}, fallback: true},
 		{name: "checkouts left out", format: "weekly-days", day: "2026-12-04",
 			local: []string{"checkouts.input.jsonl"}, answers: []answer{dataOnly}},
 	}
@@ -355,11 +367,40 @@ func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
 	out := res.Out[0]
 	assert.Equal(t, "logs/2026/2026_W49_Nov_30-Dec_04.md", out["path"])
 	assert.Equal(t, "events/2026/12/01.generated.md", out["generated"])
-	assert.Equal(t, string(fixtures.V1(t, "devtrack/prompt.md")), out["system"])
-	assert.Equal(t, "## Tuesday - Dec_01\n\n- shop\n    - shop#feature/login in progress\n    - shop#main in progress\n"+
-		"    - Add login form\n- Add login form\n"+
-		"    - [#12](https://gitlab.example.com/team/app/-/merge_requests/12) merged, checks passed\n"+
-		"- Fix the header\n    - [#7](https://github.example.com/team/web/pull/7) open\n", out["plain"])
+	prompt, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	assert.Equal(t, prompt, out["system"], "the current built-in prompt, not the earlier one")
+	assert.Equal(t, "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **shop** · shop · in progress · 09:30–11:45\n    - Add login form\n"+
+		"- **Add login form** · merged, checks passing · [#12](https://gitlab.example.com/team/app/-/merge_requests/12)\n"+
+		"- **Fix the header** · waiting for review · [#7](https://github.example.com/team/web/pull/7)\n", out["plain"])
+}
+
+// TestLoadDayAsksWithTheCurrentPromptForTheEarlierBuiltInOne reads a log
+// repo that the earlier devtrack published its built-in templates to.
+func TestLoadDayAsksWithTheCurrentPromptForTheEarlierBuiltInOne(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	current, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	for name, c := range map[string]struct{ published, want string }{
+		"the 1.0 prompt":             {string(fixtures.N8nFile(t, "prompt-1.0.input.md")), current},
+		"a prompt of the user's own": {"A prompt of the user's own.\n", "A prompt of the user's own.\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeFile(t, dir, "events/2026/12/01.jsonl", fixtures.V1(t, "events.jsonl"))
+			for _, name := range []string{"report.toml", "weekly-days/day.md.tmpl", "weekly-days/file.md.tmpl"} {
+				writeFile(t, dir, ".devtrack/"+name, fixtures.V1(t, "devtrack/"+name))
+			}
+			writeFile(t, dir, ".devtrack/prompt.md", []byte(c.published))
+
+			res := runCode(t, w, "Load day", loadDay(dir, "2026-12-01"))
+
+			require.Len(t, res.Out, 1)
+			assert.Equal(t, c.want, res.Out[0]["system"])
+		})
+	}
 }
 
 func TestLoadDayWithoutEventsMakesNoReport(t *testing.T) {
@@ -379,7 +420,7 @@ func TestLoadDayIgnoresCheckouts(t *testing.T) {
 	dir := logRepo(t, c, settings(t, "weekly-days"), "")
 	res := runCode(t, w, "Load day", loadDay(dir, c.day))
 	require.Len(t, res.Out, 1)
-	assert.Equal(t, "## Friday - Dec_04\n\n- app\n    - app#feat/x in progress\n    - Add the x\n", res.Out[0]["plain"])
+	assert.Equal(t, "## Friday - Dec_04\n\n**✅ Done**\n\n- **app** · app · in progress · 09:30\n    - Add the x\n", res.Out[0]["plain"])
 	assert.EqualValues(t, 1, res.Out[0]["events"])
 }
 
@@ -468,9 +509,12 @@ func TestChangeRecordsFixtureIsWhatDevtrackWrites(t *testing.T) {
 	assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
 }
 
+// headerReview is the meeting's item in the report of 2026-12-03.
+const headerReview = "- **Header review** · web · meeting · 16:00–16:30\n"
+
 // addLine adds hand-written lines to the day's section in the report file at
-// rel under dir: one under the heading, one under app's bullet and one under
-// its branch feature/login.
+// rel under dir: one under the heading, one under the meeting's item and one
+// under app's commit "Add login form".
 func addLine(t *testing.T, dir, rel, heading string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(rel))
@@ -478,9 +522,9 @@ func addLine(t *testing.T, dir, rel, heading string) {
 	require.NoError(t, err)
 	edited := string(b)
 	for _, add := range [][2]string{
-		{heading + "\n\n", "- Called the bank about the sandbox\n"},
-		{"\n- app\n", "    - Pairing with QA on the login flow\n"},
-		{"app#feature/login in progress\n", "        - Waiting on the design review\n"},
+		{heading + "\n\n", "- Called the bank about the sandbox\n\n"},
+		{"\n" + headerReview, "    - Pairing with QA on the login flow\n"},
+		{"    - Add login form\n", "        - Waiting on the design review\n"},
 	} {
 		require.Contains(t, edited, add[0])
 		edited = strings.Replace(edited, add[0], add[0]+add[1], 1)
@@ -496,7 +540,8 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 	pairing := "    - Pairing with QA on the login flow\n"
 	moved := func(p string) (string, error) {
 		a, err := keepAll(p)
-		return strings.Replace(a, pairing, "", 1) + pairing, err
+		web := "    - Fix the header colors\n"
+		return strings.Replace(strings.Replace(a, pairing, "", 1), web, web+pairing, 1), err
 	}
 	for name, second := range map[string][]answer{
 		"LLM answer":                {keepAll},
@@ -523,16 +568,16 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 			writeFile(t, remote, "events/2026/12/03.changes.json", fixtures.N8nFile(t, again.changes))
 			out, prompts := remoteMode(t, w, remote, again)
 
-			assert.NotContains(t, string(sum.Section), "app#feature/login")
-			assert.Contains(t, string(sum.Section), "Called the bank")
-			assert.Contains(t, string(sum.Section), "\n- Waiting on the design review\n")
-			assert.Regexp(t, `\n- app\n(    - .*\n)*    - Pairing with QA on the login flow\n`, string(sum.Section))
+			assert.NotContains(t, string(sum.Section), "- **app** · app · in progress\n")
+			assert.Contains(t, string(sum.Section), "\n- Called the bank about the sandbox\n")
+			assert.Contains(t, string(sum.Section), "\n    - Add login form\n        - Waiting on the design review\n")
+			assert.Contains(t, string(sum.Section), "\n"+headerReview+pairing)
 			require.Len(t, prompts, len(fake.calls), "LLM calls")
 			for i, call := range fake.calls {
 				assert.Equal(t, call[1], prompts[i], "user prompt %d", i)
 			}
 			if len(second) > 1 {
-				assert.Contains(t, prompts[1], `hand-written line not under "- app": "`+strings.TrimSuffix(pairing, "\n")+`"`)
+				assert.Contains(t, prompts[1], `hand-written line not under "`+strings.TrimSuffix(headerReview, "\n")+`": "`+strings.TrimSuffix(pairing, "\n")+`"`)
 			}
 			assert.Equal(t, string(sum.Section), out["section"])
 			got, err := os.ReadFile(filepath.Join(remote, filepath.FromSlash(sum.Path)))
@@ -545,4 +590,62 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 			assert.Equal(t, generated, out["generated"])
 		})
 	}
+}
+
+// TestDailyKeepsAHandWrittenLineUnderAnItemWhoseTimeGrew merges a day, adds
+// a line under app's item by hand, then merges it again after a later push.
+func TestDailyKeepsAHandWrittenLineUnderAnItemWhoseTimeGrew(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	first := reportCase{format: "weekly-days", day: "2026-12-04", local: []string{"checkouts.input.jsonl"}, answers: []answer{dataOnly}}
+	again := first
+	again.local, again.answers = []string{"checkouts.input.jsonl", "later.input.jsonl"}, []answer{failing}
+	item, pairing := "- **app** · app · in progress · 09:30\n", "    - Pairing with QA\n"
+	addPairing := func(dir, rel string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		b, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(b), item)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(b), item, item+pairing, 1)), 0o644))
+	}
+	generated := "events/2026/12/04.generated.md"
+
+	sum, _, settings := localMode(t, first)
+	local := logRepo(t, first, settings, sum.Path)
+	writeFile(t, local, sum.Path, sum.Doc)
+	writeFile(t, local, generated, sum.Generated)
+	addPairing(local, sum.Path)
+	sum, _, _ = localModeIn(t, again, local)
+
+	remote := logRepo(t, first, settings, sum.Path)
+	remoteMode(t, w, remote, first)
+	addPairing(remote, sum.Path)
+	l, _ := eventFiles(t, again)
+	writeFile(t, remote, "events/2026/12/04.jsonl", l)
+	out, _ := remoteMode(t, w, remote, again)
+
+	assert.Equal(t, "## Friday - Dec_04\n\n**✅ Done**\n\n- **app** · app · in progress · 09:30–11:45\n    - Add the x\n"+pairing,
+		string(sum.Section))
+	assert.Equal(t, string(sum.Section), out["section"])
+}
+
+// TestCheckAnswerAcceptsTheLabelsOfThePlainList checks an answer whose
+// headings and labels all come from the plain list, as Validate does.
+func TestCheckAnswerAcceptsTheLabelsOfThePlainList(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	plain := "## Friday - Dec_04\n\n### Work\n\n- Review onboarding docs\n\n**Blockers**:\n\n- VPN down\n"
+	nodes := withConfig(t.TempDir())
+	nodes["Load day"] = []map[string]any{{
+		"day": "2026-12-04", "path": "logs/report.md", "generated": "events/2026/12/04.generated.md",
+		"doc": "# Week\n", "plain": plain, "old": nil, "user": "Data:\n\n" + plain,
+	}}
+
+	res := runCode(t, w, "Check answer", codeRun{Items: []map[string]any{llmReply(plain, nil)}, Nodes: nodes})
+
+	require.Empty(t, report.Validate([]byte(plain), nil, []byte(plain)))
+	require.Len(t, res.Out, 1)
+	assert.Equal(t, false, res.Out[0]["retry"])
+	assert.Equal(t, false, res.Out[0]["fallback"])
+	assert.Equal(t, plain, res.Out[0]["section"])
 }

@@ -139,7 +139,7 @@ func TestUpdateFile(t *testing.T) {
 	first, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Contains(t, string(first), "# Weekly Activity Log - W01 (Dec_29 - Jan_02)\n")
-	assert.Contains(t, string(first), "## Wednesday - Dec_31\n\n- First run\n\n## Thursday - Jan_01\n")
+	assert.Contains(t, string(first), "## Wednesday - Dec_31\n\n**✅ Done**\n\n- **First run**\n\n## Thursday - Jan_01\n")
 
 	wednesday.Work[0].Text = "Second run"
 	require.NoError(t, f.UpdateFile(path, wednesday))

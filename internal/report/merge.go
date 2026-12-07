@@ -33,6 +33,78 @@ func Validate(answer, old, plain []byte) []string {
 			problems = append(problems, "unknown URL: "+u)
 		}
 	}
+	problems = append(problems, sectionLabels(answer, old, plain)...)
+	return append(problems, metaLines(answer, plain)...)
+}
+
+// The section labels of the stand-up layout.
+const (
+	labelDone     = "✅ Done"
+	labelBlockers = "🚧 Blockers"
+	labelNext     = "➡️ Next"
+)
+
+// labelPattern matches a line that is only bold text, a section label.
+var labelPattern = regexp.MustCompile(`^\*\*(.+?)\*\*:?\s*$`)
+
+// sectionLabels returns the problems of answer's headings and labels: only
+// Done, Blockers and Next, one of plain or a hand-written one of old, and
+// Blockers only when plain or old has blockers.
+func sectionLabels(answer, old, plain []byte) []string {
+	got := headings(answer)
+	var problems []string
+	kept := lineSet(plain)
+	for _, line := range handWritten(old, plain) {
+		kept[normalize(line)] = true
+	}
+	for _, h := range got[min(1, len(got)):] {
+		line := firstLine(answer[h.start:])
+		if !kept[normalize(line)] {
+			problems = append(problems, fmt.Sprintf("section heading other than Done, Blockers and Next: %q", line))
+		}
+	}
+	for _, line := range lines(answer) {
+		m := labelPattern.FindStringSubmatch(line)
+		switch {
+		case m == nil || kept[normalize(line)]:
+		case m[1] == labelBlockers && !hasBlockers(plain) && !hasBlockers(old):
+			problems = append(problems, "Blockers section without blockers in the data or the current section")
+		case m[1] != labelDone && m[1] != labelBlockers && m[1] != labelNext:
+			problems = append(problems, fmt.Sprintf("section heading other than Done, Blockers and Next: %q", line))
+		}
+	}
+	return problems
+}
+
+// hasBlockers reports whether section has a Blockers label, of this layout
+// or the earlier "**Blockers**:".
+func hasBlockers(section []byte) bool {
+	for _, line := range lines(section) {
+		if m := labelPattern.FindStringSubmatch(line); m != nil && strings.HasSuffix(m[1], "Blockers") {
+			return true
+		}
+	}
+	return false
+}
+
+// itemPattern matches a Done item, "- **title** · meta", with its meta.
+var itemPattern = regexp.MustCompile(`^[-*+] \*\*.+?\*\* · (.+)$`)
+
+// metaLines returns the problems of the meta lines of plain's Done items
+// that answer has not kept as an item's meta, word for word.
+func metaLines(answer, plain []byte) []string {
+	have := map[string]bool{}
+	for _, line := range lines(answer) {
+		if m := itemPattern.FindStringSubmatch(line); m != nil {
+			have[m[1]] = true
+		}
+	}
+	var problems []string
+	for _, line := range lines(plain) {
+		if m := itemPattern.FindStringSubmatch(line); m != nil && !have[m[1]] {
+			problems = append(problems, fmt.Sprintf("meta line changed or missing: %q", m[1]))
+		}
+	}
 	return problems
 }
 
@@ -326,9 +398,9 @@ func generatedLines(section, old, plain []byte) []byte {
 	return []byte(strings.Join(gen, "\n") + "\n")
 }
 
-// settle returns old without the lines that an earlier merge generated and
-// the data no longer has, and with each indented hand-written line whose parent
-// is gone moved to the top as a top-level bullet, with the lines below it.
+// settle returns old without the lines an earlier merge generated that the
+// data no longer has, a Done item whose meta changed renewed, and each indented
+// hand-written line whose parent is gone moved to the top, with its subtree.
 func settle(old, plain, generated []byte) []byte {
 	all := lines(old)
 	body := all[1:]
@@ -336,6 +408,7 @@ func settle(old, plain, generated []byte) []byte {
 	gen, data, urls := lineSet(generated), lineSet(plain), urlSet(plain)
 	hand := func(i int) bool { return isHandWritten(body[i], data, urls) }
 	stale := func(i int) bool { return hand(i) && gen[normalize(body[i])] }
+	renewed := renew(body, plain, stale)
 	cut := make([]int, len(body))
 	var moved, rest []string
 	for i, line := range body {
@@ -357,13 +430,48 @@ func settle(old, plain, generated []byte) []byte {
 			rest = append(rest, line)
 		}
 	}
-	if len(rest) == len(body) {
+	if len(rest) == len(body) && !renewed {
 		return old
 	}
 	if moved != nil {
 		moved = append([]string{""}, moved...)
 	}
 	return []byte(strings.Join(slices.Concat(all[:1], moved, rest), "\n") + "\n")
+}
+
+// titlePattern matches a Done item's start, "- **title**", before its meta.
+var titlePattern = regexp.MustCompile(`^[-*+] (\*\*.+?\*\*)(?: · |$)`)
+
+// itemTitle returns the bold title of a Done item line, or "".
+func itemTitle(line string) string {
+	if m := titlePattern.FindStringSubmatch(line); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// renew replaces each stale Done item of body with the item of plain that has
+// its title and that body lacks, so the lines below it keep their parent. It
+// reports whether it replaced any.
+func renew(body []string, plain []byte, stale func(int) bool) bool {
+	have := map[string]bool{}
+	for _, line := range body {
+		have[normalize(line)] = true
+	}
+	items := map[string]string{}
+	for _, line := range lines(plain) {
+		if t := itemTitle(line); t != "" && !have[normalize(line)] && items[t] == "" {
+			items[t] = line
+		}
+	}
+	renewed := false
+	for i, line := range body {
+		if t := itemTitle(line); items[t] != "" && stale(i) {
+			body[i], renewed = items[t], true
+			delete(items, t)
+		}
+	}
+	return renewed
 }
 
 // userPrompt asks for the merge of the old section, if any, with plain.

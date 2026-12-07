@@ -9,11 +9,11 @@ question.
 
 | File | Workflow | What it does |
 |---|---|---|
-| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day, the entry count, the entries and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
+| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day and its number of Done items, each Done item with its project, status, links, time and sentence, the blockers and next steps, and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
 | `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
 | `github.json` | DevTrack GitHub push | Webhook `POST /webhook/devtrack/github`, the log repo's push webhook. Checks GitHub's `X-Hub-Signature-256` with `DEVTRACK_GITHUB_SECRET` (401 without a valid one), answers a `ping` with 200, and on a push to the default branch takes the days whose `events/YYYY/MM/DD.jsonl` the push's `chore: events through <day>` commits added or changed. It runs the daily summary for each, oldest first, through the daily webhook with a signed request, six minutes apart, so each day sends its own Telegram card. The workflows' own commits (`docs: <day>`, remote notes) start nothing. A day run this way counts as the day's webhook for the fallback. |
 | `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
-| `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file as a card: the week, the entry count, each day's entries and the link of the week's `.docx` in the Drive folder; `/status` sends a dashboard card: today's events by kind, read as the report reads them (edited and removed notes applied, checkouts left out), the log repo's last commit, when today's report was committed (`docs: <today>`) and the fallback run's time; and a button press on the VPN question goes to the decision workflow. |
+| `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file as a card: the week, its number of Done items, each day's items with their status, link and time, then its blockers, and the link of the week's `.docx` in the Drive folder; `/status` sends a dashboard card: today's events by kind, read as the report reads them (edited and removed notes applied, checkouts left out), the log repo's last commit, when today's report was committed (`docs: <today>`) and the fallback run's time; and a button press on the VPN question goes to the decision workflow. |
 
 ## What n8n needs
 
@@ -127,15 +127,17 @@ fixture days. Where n8n cannot do the same:
 - **Change records of another format version** stop the run with an error.
 - **Built-in templates only.** n8n cannot run Go templates. The weekly-days and daily formats are rendered in code;
   a changed template in `.devtrack/`, another format, or a filename pattern with more than `{{.Field}}` values stops
-  the run with an error.
+  the run with an error. The built-in day template of earlier versions is rendered as the current one, and the
+  built-in prompt published with it is replaced by the current one.
 - **Headings** are found with a line parser that knows ATX and setext headings, fenced code and lists, not
   goldmark; a day heading inside an HTML block or a block quote may be taken for a real one.
 - **The LLM** is any OpenAI-compatible chat completions endpoint, called with up to three tries. The answer checks and
   the one retry with the problems are the same; the wording of an LLM error differs.
 - **Telegram** gets the section as a card, split between lines into messages of up to 4096 characters; the `/week`
   card is split between days, or between lines of a day too long alone. A single line longer than that is not
-  split. Markdown links, `**bold**` and `` `code` `` are kept; other Markdown is sent as written. The `/week` card
-  leaves out days without entries. `/today` runs the summary again instead of replying with a preview, and
+  split. Markdown links, `**bold**` and `` `code` `` are kept; other Markdown is sent as written. A day in the earlier
+  layout, without the Done, Blockers and Next labels, is sent as bullets. The `/week` card leaves out days without
+  entries. `/today` runs the summary again instead of replying with a preview, and
   `/status` sends a dashboard card where local mode sends plain text. The VPN question names the day, not the
   host, and is sent on the first poll.
 - **Concurrency.** The daily and Telegram workflows share one clone; two runs at the same moment may hit Git's index

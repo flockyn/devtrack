@@ -10,7 +10,8 @@
       "title": "Add login form",
       "state": "merged",
       "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
-      "pipeline": "success"
+      "pipeline": "success",
+      "project": "Shop App"
     },
     {
       "repo": "app",
@@ -20,7 +21,8 @@
       "title": "Add logout",
       "state": "opened",
       "url": "https://gitlab.example.com/team/app/-/merge_requests/13",
-      "pipeline": "running"
+      "pipeline": "running",
+      "project": "Shop App"
     },
     {
       "repo": "docs",

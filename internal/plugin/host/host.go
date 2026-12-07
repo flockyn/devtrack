@@ -12,6 +12,7 @@ type Change struct {
 	State    string // such as opened, merged or closed
 	URL      string
 	Pipeline string // pipeline or check status; empty when there is none
+	Project  string // the name of the project or repository it belongs to
 	Branch   Branch // the branch it was looked up for
 }
 

@@ -29,8 +29,8 @@ func TestReporterStartsAMissingReportFile(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, "logs/2026/2026_W10_Mar_02-Mar_06.md", got.Path)
-	assert.Equal(t, "## Monday - Mar_02\n\n- standup\n", string(got.Section))
-	assert.Contains(t, string(got.Doc), "# Weekly Activity Log - W10 (Mar_02 - Mar_06)\n\n## Monday - Mar_02\n\n- standup\n\n## Tuesday - Mar_03\n")
+	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n", string(got.Section))
+	assert.Contains(t, string(got.Doc), "# Weekly Activity Log - W10 (Mar_02 - Mar_06)\n\n## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n\n## Tuesday - Mar_03\n")
 }
 
 func TestReporterMergesIntoTheReportFileInTheLogRepo(t *testing.T) {
@@ -42,7 +42,7 @@ func TestReporterMergesIntoTheReportFileInTheLogRepo(t *testing.T) {
 	got, err := r.Merge(t.Context(), report.Day{Date: day, Work: []report.Entry{{Text: "standup"}}})
 
 	require.NoError(t, err)
-	assert.Equal(t, "# Mine\n\n## Monday - Mar_02\n\n- Called the bank\n\n- standup\n", string(got.Doc))
+	assert.Equal(t, "# Mine\n\n## Monday - Mar_02\n\n- Called the bank\n\n**✅ Done**\n\n- **standup**\n", string(got.Doc))
 }
 
 // branchDay is a day with a branch of app; with a URL it has request #7.
@@ -58,7 +58,7 @@ func TestReporterMergesADayAgainWithoutTheLinesOfTheEarlierRunGolden(t *testing.
 	r := newReporter(t)
 	first, err := r.Merge(t.Context(), branchDay(""))
 	require.NoError(t, err)
-	edited := strings.Replace(string(first.Doc), "## Monday - Mar_02\n\n", "## Monday - Mar_02\n\n- Called the bank about the sandbox\n", 1)
+	edited := strings.Replace(string(first.Doc), "## Monday - Mar_02\n\n", "## Monday - Mar_02\n\n- Called the bank about the sandbox\n\n", 1)
 	write(t, r.Dir, first.Path, edited)
 	write(t, r.Dir, "events/2026/03/02.generated.md", string(first.Generated))
 
@@ -76,8 +76,8 @@ func TestReporterMergesIntoAVersion1LogRepo(t *testing.T) {
 	got, err := r.Merge(t.Context(), branchDay("https://github.com/acme/app/pull/7"))
 
 	require.NoError(t, err)
-	assert.Equal(t, "## Monday - Mar_02\n\n- Called the bank about the sandbox\n\n- app\n"+
-		"    - [app#7](https://github.com/acme/app/pull/7) open, checks failed\n    - Add login form\n", string(got.Section))
+	assert.Equal(t, "## Monday - Mar_02\n\n- Called the bank about the sandbox\n\n**✅ Done**\n\n"+
+		"- **app** · app · open, checks failed · [#7](https://github.com/acme/app/pull/7)\n    - Add login form\n", string(got.Section))
 }
 
 // write writes content to the slash-separated path rel under dir.

@@ -22,12 +22,13 @@ const docClose = `</w:body>
 
 // writer turns a goldmark tree into WordprocessingML body elements.
 type writer struct {
-	src  []byte
-	body strings.Builder
-	text strings.Builder // text of the run being collected
-	cur  format          // format of that run
-	urls []string        // hyperlink targets, as relationships firstLinkRID on
-	nums []ordered       // ordered lists, as numbering instances firstOrderedNumID on
+	src    []byte
+	body   strings.Builder
+	text   strings.Builder // text of the run being collected
+	cur    format          // format of that run
+	urls   []string        // hyperlink targets, as relationships firstLinkRID on
+	nums   []ordered       // ordered lists, as numbering instances firstOrderedNumID on
+	report bool            // the document is a devtrack report, laid out as one
 }
 
 // The first relationship id free for hyperlinks, after styles and numbering,
@@ -43,12 +44,16 @@ type format struct {
 }
 
 func (w *writer) document(root ast.Node) {
+	w.report = isReport(root, w.src)
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
 		w.block(n)
 	}
 }
 
 func (w *writer) block(n ast.Node) {
+	if w.report && n.Parent() != nil && n.Parent().Kind() == ast.KindDocument && w.reportBlock(n) {
+		return
+	}
 	switch n := n.(type) {
 	case *ast.Heading:
 		w.paragraph(n, `<w:pStyle w:val="Heading`+strconv.Itoa(n.Level)+`"/>`)

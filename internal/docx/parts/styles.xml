@@ -113,6 +113,77 @@
       <w:sz w:val="20"/>
     </w:rPr>
   </w:style>
+  <w:style w:type="paragraph" w:styleId="Title">
+    <w:name w:val="Title"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Subtitle"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:spacing w:after="40"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:sz w:val="44"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="Subtitle">
+    <w:name w:val="Subtitle"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:qFormat/>
+    <w:pPr>
+      <w:spacing w:after="240"/>
+    </w:pPr>
+    <w:rPr>
+      <w:color w:val="666666"/>
+      <w:sz w:val="26"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="SectionLabel">
+    <w:name w:val="Section Label"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="Normal"/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:spacing w:before="160" w:after="60"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+      <w:sz w:val="24"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="ItemTitle">
+    <w:name w:val="Item Title"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="ItemMeta"/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:spacing w:before="120" w:after="0"/>
+    </w:pPr>
+    <w:rPr>
+      <w:b/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="ItemMeta">
+    <w:name w:val="Item Meta"/>
+    <w:basedOn w:val="Normal"/>
+    <w:next w:val="ItemText"/>
+    <w:pPr>
+      <w:keepNext/>
+      <w:spacing w:after="40"/>
+    </w:pPr>
+    <w:rPr>
+      <w:color w:val="767676"/>
+      <w:sz w:val="18"/>
+    </w:rPr>
+  </w:style>
+  <w:style w:type="paragraph" w:styleId="ItemText">
+    <w:name w:val="Item Text"/>
+    <w:basedOn w:val="Normal"/>
+    <w:pPr>
+      <w:spacing w:after="40"/>
+    </w:pPr>
+  </w:style>
   <w:style w:type="table" w:styleId="Table">
     <w:name w:val="Table"/>
     <w:tblPr>

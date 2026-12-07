@@ -32,6 +32,13 @@
 // A day template must start with the day's heading, "## {{.Heading}}": the
 // heading text is how [ReplaceSection] finds the section again.
 //
+// The built-in day templates write a stand-up update: "**✅ Done**" with one
+// item per task, meeting and work entry from [DayView.Done], each
+// "- **title** · meta" with its sub-bullets, the meta being the project, the
+// status, the request links and the time joined by " · "; then
+// "**🚧 Blockers**" and "**➡️ Next**" with their bullets, each label only when
+// it has any. A day with nothing keeps just its heading.
+//
 // # Sections
 //
 // [ReplaceSection] parses the report with goldmark and replaces only the
@@ -51,21 +58,30 @@
 // every hand-written line (a line of the current section that is not in the
 // plain list and holds none of its URLs, compared without list marker and
 // extra spaces), keep every URL of the plain list and add no URL that is in
-// neither section. A hand-written line stays under its parent, the nearest
-// less indented line above it, when the answer has that parent, and is not
-// indented without one. A hand-written line whose parent is gone becomes a
-// top-level bullet at the top of the section before the prompt sees it.
+// neither section. It must use no heading or label but Done, Blockers and
+// Next, unless the plain list has it or the current section has it by hand,
+// add Blockers only when the plain list or the current section has blockers,
+// and keep the meta line of each Done item of the plain list, word for word,
+// after an item's title. A hand-written line stays under its parent, the
+// nearest less indented line above it, when the answer has that parent, and
+// is not indented without one. A hand-written line whose parent is gone
+// becomes a top-level bullet at the top of the section before the prompt sees
+// it.
 //
 // A day is merged again on each run. [Merged.Generated] holds the lines a
 // merge wrote itself: its section without the hand-written lines it kept.
-// Given them back in [Current], the next merge of the day drops those of its current
-// section that the data no longer has before the prompt, the checks and the
-// fallback see it, so a branch that got a request is not listed twice. A
-// line the user added or edited in between is not among them and is kept. A rejected answer is asked for once more with the problems
-// appended; a second rejection, an LLM error or no LLM at all gives
-// [Fallback]: the plain list with each hand-written line under its parent,
-// after the sibling it followed or else last, and the other hand-written lines
-// first. The fallback passes validation and is stable when run again.
+// Given them back in [Current], the next merge of the day drops those of its
+// current section that the data no longer has before the prompt, the checks
+// and the fallback see it, so a branch that got a request is not listed
+// twice. A Done item whose meta changed, such as its time or status, is
+// replaced by the plain list's item with the same "- **title**", so the
+// hand-written lines under it keep their parent. A line the user added or
+// edited in between is not among them and is kept. A rejected answer is asked
+// for once more with the problems appended; a second rejection, an LLM error
+// or no LLM at all gives [Fallback]: the plain list with each hand-written
+// line under its parent, after the sibling it followed or else last, and the
+// other hand-written lines first. The fallback passes validation and is
+// stable when run again.
 //
 // # Settings
 //
