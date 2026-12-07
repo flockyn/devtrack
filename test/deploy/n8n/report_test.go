@@ -379,6 +379,17 @@ func TestLoadDayIgnoresCheckouts(t *testing.T) {
 	res := runCode(t, w, "Load day", loadDay(dir, c.day))
 	require.Len(t, res.Out, 1)
 	assert.Equal(t, "## Friday - Dec_04\n\n- app\n    - app#feat/x in progress\n    - Add the x\n", res.Out[0]["plain"])
+	assert.EqualValues(t, 1, res.Out[0]["events"])
+}
+
+func TestLoadDayWithOnlyCheckoutsMakesNoReport(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-03", local: []string{"checkouts-only.input.jsonl"}}
+	dir := logRepo(t, c, settings(t, "weekly-days"), "")
+	res := runCode(t, w, "Load day", loadDay(dir, c.day))
+	require.Len(t, res.Out, 1)
+	assert.Equal(t, true, res.Out[0]["empty"])
 }
 
 func TestLoadDayRefusesWhatItCannotRender(t *testing.T) {
