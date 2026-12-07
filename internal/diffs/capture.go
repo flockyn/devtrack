@@ -75,7 +75,9 @@ func (r *Record) lines() {
 			f.Skipped, f.Hunks = SkipGenerated, nil
 		}
 		if f.Skipped == "" {
-			f.Comments = new(int)
+			var n int
+			f.Hunks, n = stripComments(f.Path, f.Hunks)
+			f.Comments = &n
 		}
 	}
 }

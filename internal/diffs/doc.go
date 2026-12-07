@@ -32,6 +32,17 @@
 // deleted file in its first hunk, as "generated". A skipped file's lines are
 // not counted towards MaxLines.
 //
+// In a file of a known language, by its extension or name, comment-only
+// lines are left out and counted in the file's comments: "//", "/* … */"
+// and docblock lines starting with "*" in C-like languages and CSS, "#" in
+// shell, Ruby, YAML, TOML and the like, "#" and docstrings in Python, "--"
+// and "/* … */" in SQL, Lua and Haskell, and "<!-- … -->" in HTML and XML.
+// A code line keeps its code without a trailing comment; markers inside
+// string literals are not comments, and "#" starts one only at the line's
+// start or after a space. A hunk left without lines is dropped. Block
+// comments are followed within a hunk only, as no context lines are read;
+// files of an unknown language keep their lines.
+//
 // # Records
 //
 // A [Record] is one JSON line of a day's diffs file:
