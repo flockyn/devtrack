@@ -80,18 +80,19 @@ func TestCaptureStrictKeepsCodeThatLooksLikeAHost(t *testing.T) {
 
 func TestMaskSecretsMasksUnquotedSecrets(t *testing.T) {
 	tests := map[string]struct{ line, want string }{
-		"compose variable":  {"      POSTGRES_PASSWORD: " + plainPass, "      POSTGRES_PASSWORD: «redacted»"},
-		"YAML":              {"password: " + plainPass, "password: «redacted»"},
-		"properties":        {"spring.datasource.password=" + plainPass, "spring.datasource.password=«redacted»"},
-		"INI":               {"aws_secret_access_key = " + awsSecret, "aws_secret_access_key = «redacted»"},
-		"key=value DSN":     {`"host=db user=app password=` + plainPass + `"`, `"host=db user=app password=«redacted»"`},
-		"ADO.NET string":    {"Server=db;Pwd=" + plainPass + ";", "Server=db;Pwd=«redacted»;"},
-		"URL without user":  {"redis://:" + plainPass + "@cache:6379", "redis://«redacted»@cache:6379"},
-		"curl user":         {"curl -u admin:" + plainPass + " https://x", "curl -u «redacted» https://x"},
-		"basic auth header": {"-H 'Authorization: Basic " + "YWRtaW46" + "aHVudGVy'", "-H 'Authorization: Basic «redacted»'"},
-		"bearer token":      {"Authorization: Bearer " + "abc123" + "def456", "Authorization: Bearer «redacted»"},
-		"dashed key":        {"api-key: " + plainPass, "api-key: «redacted»"},
-		"private key name":  {"PRIVATE.KEY=" + plainPass, "PRIVATE.KEY=«redacted»"},
+		"compose variable":   {"      POSTGRES_PASSWORD: " + plainPass, "      POSTGRES_PASSWORD: «redacted»"},
+		"YAML":               {"password: " + plainPass, "password: «redacted»"},
+		"properties":         {"spring.datasource.password=" + plainPass, "spring.datasource.password=«redacted»"},
+		"INI":                {"aws_secret_access_key = " + awsSecret, "aws_secret_access_key = «redacted»"},
+		"key=value DSN":      {`"host=db user=app password=` + plainPass + `"`, `"host=db user=app password=«redacted»"`},
+		"ADO.NET string":     {"Server=db;Pwd=" + plainPass + ";", "Server=db;Pwd=«redacted»;"},
+		"URL without user":   {"redis://:" + plainPass + "@cache:6379", "redis://«redacted»@cache:6379"},
+		"curl user":          {"curl -u admin:" + plainPass + " https://x", "curl -u «redacted» https://x"},
+		"basic auth header":  {"-H 'Authorization: Basic " + "YWRtaW46" + "aHVudGVy'", "-H 'Authorization: Basic «redacted»'"},
+		"bearer token":       {"Authorization: Bearer " + "abc123" + "def456", "Authorization: Bearer «redacted»"},
+		"dashed key":         {"api-key: " + plainPass, "api-key: «redacted»"},
+		"private key name":   {"PRIVATE.KEY=" + plainPass, "PRIVATE.KEY=«redacted»"},
+		"quoted private key": {`"private_key": "` + plainPass + `"`, `"private_key": "«redacted»"`},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {

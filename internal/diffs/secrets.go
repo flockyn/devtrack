@@ -41,7 +41,7 @@ var secrets = []secret{
 	{re: regexp.MustCompile(`((?:^|\s)(?:-u|--user)[=\s]\s*["']?)[^\s"':]*:[^\s"']+()`)},
 	{re: regexp.MustCompile(`(?i)(\b(?:Basic|Bearer)\s+)[A-Za-z0-9._~+/-]{6,}=*()`)},
 	// A quoted value assigned to a name of a password, secret, token or key.
-	{re: regexp.MustCompile(`(?i)(\b[\w.-]*(?:password|passwd|pwd|secret|token|api_?key|access_?key|auth_?key|credential)[\w.-]*["']?\s*(?::=|=>|=|:)\s*["'])[^"'\s]{3,}(["'])`)},
+	{re: regexp.MustCompile(`(?i)(\b[\w.-]*` + secretName + `[\w.-]*["']?\s*(?::=|=>|=|:)\s*["'])[^"'\s]{3,}(["'])`)},
 	// An unquoted value of such a name, as YAML, INI, properties files and
 	// connection strings give it; a value going on into code is left alone.
 	{re: regexp.MustCompile(`(?i)(\b[\w.-]*` + secretName + `[\w.-]*["']?[ \t]*[:=][ \t]*)` + unquotedValue + `([\s;,&"'` + "`" + `)\]}]|$)`), keep: onMatch(noValue)},
