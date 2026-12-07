@@ -157,6 +157,14 @@ func TestGitHubRunsEachDayThroughTheDailyWebhook(t *testing.T) {
 	assert.Equal(t, []string{"Each day"}, w.next("Let the day finish", 0))
 }
 
+func TestGitHubGoesOnToTheNextDayWhenARunFails(t *testing.T) {
+	t.Parallel()
+	run := load(t, githubFile).node(t, "Run the daily summary")
+	assert.True(t, run.RetryOnFail, "retries a failed POST")
+	assert.Equal(t, float64(3), run.MaxTries)
+	assert.Equal(t, "continueRegularOutput", run.OnError, "the loop takes the next day")
+}
+
 func TestGitHubPostsASignedRunOfThePushedDay(t *testing.T) {
 	t.Parallel()
 	w := load(t, githubFile)
