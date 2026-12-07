@@ -468,7 +468,13 @@
         },
         "changeFileContent": true,
         "inputDataFieldName": "data",
-        "updateFields": {}
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "webViewLink"
+          ]
+        }
       },
       "id": "18d516d0-4fc5-44c7-a6f9-185aeb869b12",
       "name": "Update in Drive",
@@ -502,7 +508,9 @@
           "mode": "id"
         },
         "inputDataFieldName": "data",
-        "options": {}
+        "options": {
+          "simplifyOutput": false
+        }
       },
       "id": "9e6dfc08-7a38-4c0e-af86-047c107f543a",
       "name": "Upload to Drive",
@@ -522,8 +530,22 @@
     },
     {
       "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the day's Telegram card from the report section: a header, the\n// entries as bullets, why the plain list was used and the Drive link, split\n// between lines into messages Telegram takes.\nconst LIMIT = 4096;\nconst answer = $('Check answer').first().json;\nconst day = String($('Once a day').first().json.day);\nconst drive = $input.first().json;\n\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\n// inline turns Markdown links, **bold** and `code` into HTML and escapes the rest.\nfunction inline(s) {\n  let out = '';\n  let last = 0;\n  for (const m of s.matchAll(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|\\*\\*(.+?)\\*\\*|`([^`]+)`/g)) {\n    out += esc(s.slice(last, m.index));\n    if (m[1] !== undefined) out += `<a href=\"${esc(m[2])}\">${esc(m[1])}</a>`;\n    else if (m[3] !== undefined) out += `<b>${esc(m[3])}</b>`;\n    else out += `<code>${esc(m[4])}</code>`;\n    last = m.index + m[0].length;\n  }\n  return out + esc(s.slice(last));\n}\n\nconst date = new Date(`${day}T00:00:00Z`);\nconst label = date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' });\nconst thursday = new Date(date.getTime() + (3 - ((date.getUTCDay() + 6) % 7)) * 86400000);\nconst week = 1 + Math.floor((thursday.getTime() - Date.UTC(thursday.getUTCFullYear(), 0, 1)) / 604800000);\n\nconst bullets = [];\nconst indents = [];\nlet entries = 0;\nfor (const line of String(answer.section).split('\\n')) {\n  if (!line.trim() || /^ {0,3}#/.test(line)) continue;\n  const m = /^(\\s*)[-*+] (.*)$/.exec(line);\n  if (!m) {\n    bullets.push(inline(line.trim()));\n    continue;\n  }\n  const width = m[1].replace(/\\t/g, '    ').length;\n  while (indents.length && indents[indents.length - 1] >= width) indents.pop();\n  if (indents.length === 0) entries++;\n  bullets.push(`${'    '.repeat(indents.length)}• ${inline(m[2])}`);\n  indents.push(width);\n}\n\nconst file = esc(String(answer.path).split('/').pop().replace(/\\.md$/, ''));\nconst drivePart = !drive.id ? '⚠️ Drive upload failed'\n  : drive.webViewLink ? `🔗 <a href=\"${esc(drive.webViewLink)}\">Drive</a>` : '🔗 Drive';\nconst lines = [\n  `📝 <b>${esc(label)}</b> · W${week}`,\n  `${entries} ${entries === 1 ? 'entry' : 'entries'}`,\n  '',\n  ...bullets,\n  '',\n];\nif (answer.fallback) {\n  lines.push(`⚠️ Plain list: the LLM answer was not used (${esc((answer.problems || []).join('; '))})`, '');\n}\nlines.push(`📄 ${file} · ${drivePart}`);\nconst parts = [];\nlet part = [];\nfor (const line of lines) {\n  if (part.length && [...part, line].join('\\n').length > LIMIT) {\n    parts.push(part.join('\\n').replace(/^\\n+|\\n+$/g, ''));\n    part = [];\n  }\n  part.push(line);\n}\nparts.push(part.join('\\n').replace(/^\\n+|\\n+$/g, ''));\nreturn parts.filter((text) => text).map((text) => ({ json: { text } }));\n"
+      },
+      "id": "bc3efcb4-16f1-44b7-a025-9e16f9277f96",
+      "name": "Report card",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4320,
+        0
+      ]
+    },
+    {
+      "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ ($('Check answer').first().json.section + ($('Check answer').first().json.fallback ? '\\n(Plain list: the LLM answer was not used: ' + $('Check answer').first().json.problems.join('; ') + ')' : '') + ($json.id ? '\\nDrive: ' + ($json.webViewLink || $json.name || $json.id) : '\\nThe Drive upload failed.')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "text": "={{ $json.text }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -534,7 +556,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        4320,
+        4560,
         0
       ],
       "credentials": {
@@ -547,7 +569,7 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ ('No Git activity today (' + $json.day + ').').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "text": "={{ '📭 <b>No activity</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\nNo Git activity today.' }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -571,7 +593,7 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ ('DevTrack: the summary failed: ' + ($json.error && $json.error.message || $json.error || 'unknown error')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "text": "={{ '❌ <b>Summary failed</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\n' + String($json.error && $json.error.message || $json.error || 'unknown error').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -852,7 +874,7 @@
       "main": [
         [
           {
-            "node": "Send report",
+            "node": "Report card",
             "type": "main",
             "index": 0
           }
@@ -860,6 +882,17 @@
       ]
     },
     "Upload to Drive": {
+      "main": [
+        [
+          {
+            "node": "Report card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report card": {
       "main": [
         [
           {

@@ -9,7 +9,7 @@ question.
 
 | File | Workflow | What it does |
 |---|---|---|
-| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram. A day without events sends "No Git activity today"; a failure sends its error. |
+| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day, the entry count, the entries and the Drive link. A day without events sends "No activity"; a failure sends its error. |
 | `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
 | `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
 | `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file, `/status` sends the last log repo commit and today's event count, and a button press on the VPN question goes to the decision workflow. |
@@ -108,8 +108,9 @@ fixture days. Where n8n cannot do the same:
   goldmark; a day heading inside an HTML block or a block quote may be taken for a real one.
 - **The LLM** is any OpenAI-compatible chat completions endpoint, called with up to three tries. The answer checks and
   the one retry with the problems are the same; the wording of an LLM error differs.
-- **Telegram** gets the section as one message (Telegram refuses one over 4096 characters), followed by a Drive line
-  and, when the plain list was used, why. `/today` runs the summary again instead of replying with a preview, and
+- **Telegram** gets the section as a card, split between lines into messages of up to 4096 characters; a single
+  line longer than that is not split. Markdown links, `**bold**` and `` `code` `` are kept; other Markdown is sent
+  as written. `/today` runs the summary again instead of replying with a preview, and
   `/status` shows only the last log repo commit and today's event count. The VPN question names the day, not the
   host, and is sent on the first poll.
 - **Concurrency.** The daily and Telegram workflows share one clone; two runs at the same moment may hit Git's index
