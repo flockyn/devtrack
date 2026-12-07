@@ -25,7 +25,7 @@ func TestNewLookupBuildsTheConfiguredHosts(t *testing.T) {
 	cfg.Schedule.WaitDeadline = "19:30"
 	cfg.Collect.Aliases = map[string]string{"~/code/shop": "Shop"}
 	cfg.Hosts = []config.Section{
-		{"type": "gitlab", "url": "https://gitlab.example.com", "token": "secret", "requires_vpn": true, "ssl_verify": false},
+		{"type": "gitlab", "url": "https://gitlab.example.com", "token": "secret", "requires_vpn": true, "ssl_verify": false, "mine": true},
 		{"type": "github", "token": "secret"},
 	}
 	zone, err := time.LoadLocation("Europe/Berlin")
@@ -41,10 +41,12 @@ func TestNewLookupBuildsTheConfiguredHosts(t *testing.T) {
 	assert.Equal(t, "https://gitlab.example.com", l.Hosts[0].URL)
 	assert.True(t, l.Hosts[0].VPN)
 	assert.True(t, l.Hosts[0].Unverified)
+	assert.True(t, l.Hosts[0].Mine)
 	assert.IsType(t, &gitlab.Host{}, l.Hosts[0].Host)
 	assert.Equal(t, "github", l.Hosts[1].Name)
 	assert.False(t, l.Hosts[1].VPN)
 	assert.False(t, l.Hosts[1].Unverified)
+	assert.False(t, l.Hosts[1].Mine)
 	assert.IsType(t, &github.Host{}, l.Hosts[1].Host)
 }
 

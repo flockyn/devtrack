@@ -57,7 +57,8 @@ func NewLookup(cfg *config.Config, now time.Time) (Lookup, error) {
 		}
 		u := s.String("url")
 		l.Hosts = append(l.Hosts, Target{
-			Name: cmp.Or(u, s.String("type")), URL: u, VPN: s.Bool("requires_vpn"), Unverified: host.Unverified(s), Host: h,
+			Name: cmp.Or(u, s.String("type")), URL: u, VPN: s.Bool("requires_vpn"), Unverified: host.Unverified(s), Mine: s.Bool("mine"),
+			Host: h,
 		})
 	}
 	return l, nil
@@ -145,7 +146,7 @@ func (d *Daily) changeRecords() *logrepo.Changes {
 	for _, ch := range d.Found.Changes {
 		c.Records = append(c.Records, logrepo.Change{
 			Repo: repos[ch.Branch.Remote], Remote: ch.Branch.Remote, Branch: ch.Branch.Name, Number: ch.Number,
-			Title: ch.Title, State: ch.State, URL: ch.URL, Pipeline: ch.Pipeline, Project: ch.Project,
+			Title: ch.Title, State: ch.State, URL: ch.URL, Pipeline: ch.Pipeline, Project: ch.Project, Role: ch.Role, Approved: ch.Approved,
 		})
 	}
 	return c

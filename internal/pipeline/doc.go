@@ -50,7 +50,11 @@
 // distinct remote and branch pairs in the events, on the configured code
 // hosts. [NewLookup] builds it from the [[hosts]] sections and the schedule.
 // Each host is asked only about the branches whose remote it owns; a host
-// that owns none of them is not asked at all, nor waited for. A request of a
+// that owns none of them is not asked at all, nor waited for, unless it has
+// mine = true: such a host is also asked for the user's own requests of the
+// day, after its branches, under the same wait. A request found both ways is
+// kept once, as the branch lookup found it, and the branches of the user's own
+// requests join Result.Looked. A request of a
 // repo with an alias in the config gets that alias as its project name.
 //
 // A host with requires_vpn is checked first with a TCP dial to its URL.

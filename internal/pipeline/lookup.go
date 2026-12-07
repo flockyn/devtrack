@@ -26,6 +26,7 @@ type Target struct {
 	URL        string // checked for reachability when VPN is set
 	VPN        bool   // reachable only through a VPN
 	Unverified bool   // its certificate is not checked
+	Mine       bool   // also look up the user's own requests
 	Host       host.Host
 }
 
@@ -68,7 +69,7 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 	branches := pushedBranches(evs)
 	for _, t := range l.Hosts {
 		own := ownBranches(t.Host, branches)
-		if len(own) == 0 {
+		if len(own) == 0 && !t.Mine {
 			continue
 		}
 		if t.VPN {
@@ -81,15 +82,50 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 				continue
 			}
 		}
+		found, err := t.lookUp(ctx, day, own)
+		if err != nil {
+			return res, err
+		}
+		res.Changes = append(res.Changes, found.Changes...)
+		res.Looked = append(res.Looked, found.Looked...)
+	}
+	l.nameByAlias(res.Changes, evs)
+	return res, nil
+}
+
+// lookUp returns the changes of the branches own on t and, when t has Mine
+// set, the user's own requests not found that way, with the branches looked up.
+func (t Target) lookUp(ctx context.Context, day time.Time, own []host.Branch) (Result, error) {
+	var res Result
+	if len(own) > 0 {
 		changes, err := t.Host.Changes(ctx, day, own)
 		if err != nil {
 			return res, err
 		}
-		res.Changes = append(res.Changes, changes...)
-		res.Looked = append(res.Looked, own...)
+		res.Changes, res.Looked = changes, slices.Clone(own)
 	}
-	l.nameByAlias(res.Changes, evs)
+	if !t.Mine {
+		return res, nil
+	}
+	mine, err := t.Host.Mine(ctx, day)
+	if err != nil {
+		return res, err
+	}
+	for _, c := range mine {
+		res.Looked = appendBranch(res.Looked, c.Branch)
+		if !slices.ContainsFunc(res.Changes, func(f host.Change) bool { return f.URL == c.URL }) {
+			res.Changes = append(res.Changes, c)
+		}
+	}
 	return res, nil
+}
+
+// appendBranch appends b to list unless it holds it.
+func appendBranch(list []host.Branch, b host.Branch) []host.Branch {
+	if slices.Contains(list, b) {
+		return list
+	}
+	return append(list, b)
 }
 
 // nameByAlias names each change of a repo with an alias after that alias.
