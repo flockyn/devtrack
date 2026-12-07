@@ -2,19 +2,21 @@
 //
 // # Hooks
 //
-// [Capturer.Capture] records five hooks:
+// [Capturer.Capture] records four hooks:
 //
 //   - post-commit: a commit with HEAD's SHA, subject, author and commit time
-//   - post-checkout: a checkout of the new HEAD, for branch switches only (the
-//     third argument is 1 and the previous HEAD is not null, as after a clone)
 //   - post-merge: a merge with HEAD's SHA and subject
 //   - post-rewrite: a rewrite with HEAD's SHA and subject, and "amend" or
 //     "rebase" as text
 //   - pre-push: a push per ref on standard input, deletions left out, with the
 //     local SHA and branch, the remote ref and the pushed-to URL
 //
-// While a rebase is in progress it records no commit or checkout, as the
-// rebase's rewrite describes them. A rebase is in progress when HEAD is
+// It records nothing for post-checkout: a branch switch is not work, and the
+// other hooks record the branches worked on. Older versions recorded a
+// checkout event, which readers still accept.
+//
+// While a rebase is in progress it records no commit, as the rebase's rewrite
+// describes it. A rebase is in progress when HEAD is
 // detached and Git keeps a rebase-merge or rebase-apply folder, or HEAD's last
 // reflog entry is a rebase's first checkout, which the apply backend makes
 // before writing its folder. Only a detached HEAD costs the extra git call.

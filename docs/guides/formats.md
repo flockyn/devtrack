@@ -43,7 +43,7 @@ zone, and the log repo holds the same files.
 |---|---|
 | `v` | format version, `1` |
 | `id` | 16 hex characters: the start of the SHA-256 over the type, repo, SHA, ref, target, note kind and text and the time in UTC, joined by NUL bytes, plus the branch for a checkout. The same hook run or note gives the same id, and readers keep the first copy. |
-| `type` | `commit`, `checkout`, `merge`, `rewrite`, `push`, `note`, `note_updated` or `note_removed` |
+| `type` | `commit`, `merge`, `rewrite`, `push`, `note`, `note_updated` or `note_removed`; `checkout`, a branch switch, is written only by older versions, still read and left out of reports |
 | `time` | RFC 3339 with the zone offset where it was recorded |
 | `device` | the machine that recorded it; reserved, not written yet |
 | `repo` | the repository's alias, or its folder name |
@@ -191,7 +191,7 @@ types. `devtrack hook` is internal; see below.
 `devtrack install` writes a shim for every hook Git knows into its own hooks folder, and points Git at that folder
 with `includeIf "gitdir:<root>/"` sections between `# devtrack:begin` and `# devtrack:end` in your global Git config.
 Each shim runs the hook Git would have run without DevTrack, with the same arguments and standard input, and keeps its
-exit code. The shims of `post-commit`, `post-checkout`, `post-merge`, `post-rewrite` and `pre-push` then call
+exit code. The shims of `post-commit`, `post-merge`, `post-rewrite` and `pre-push` then call
 `devtrack hook <name> <args…>` with the same arguments (and standard input for `post-rewrite` and `pre-push`) and
 discard its output; `pre-push` calls it only when the hook before it passed. `devtrack hook` never fails the Git
 command: errors go to `hook.log` in the state folder.
