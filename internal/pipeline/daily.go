@@ -111,13 +111,14 @@ func (d *Daily) remote() bool {
 	return d.Mode == config.ModeRemote
 }
 
-// collect reads the day's events from the store.
+// collect reads the day's events from the store, leaving out the checkouts
+// older versions recorded.
 func (d *Daily) collect(ctx context.Context) error {
 	evs, err := d.Store.Day(ctx, d.Day)
 	if err != nil {
 		return err
 	}
-	d.Events = evs
+	d.Events = slices.DeleteFunc(evs, func(e event.Event) bool { return e.Type == event.Checkout })
 	d.logf("collect", "%d events", len(evs))
 	return nil
 }

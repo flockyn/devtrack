@@ -90,6 +90,19 @@ func TestDailyWithoutEventsMakesNoSummary(t *testing.T) {
 	assert.Contains(t, log.String(), "summarize: no events; no report\n")
 }
 
+func TestDailyWithOnlyCheckoutsMakesNoSummary(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.Day = d.Day.AddDate(0, 0, 1)
+	next := day.AddDate(0, 0, 1)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Checkout, Time: next.Add(9 * time.Hour), Repo: "app", Branch: "main"}.Sealed()))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Empty(t, d.Events)
+	assert.Equal(t, pipeline.Summary{}, d.Summary)
+	assert.Contains(t, log.String(), "summarize: no events; no report\n")
+}
+
 func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
 	d, log, _ := newDaily(t)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
@@ -232,6 +245,33 @@ func TestDailyInRemoteModeCallsTheWebhookAfterThePush(t *testing.T) {
 		Lookup: remotemode.LookupStatus{Notes: []string{"lookup skipped on request"}},
 	}}, sent)
 	assert.Regexp(t, `push: done in \S+\nwebhook: done in \S+\n$`, log.String())
+}
+
+func TestDailyInRemoteModeLeavesCheckoutsOutOfTheWebhook(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.Mode = config.ModeRemote
+	for _, e := range []event.Event{
+		{Type: event.Checkout, Time: day.Add(10 * time.Hour), Repo: "api", Branch: "feature"},
+		{Type: event.Commit, Time: day.Add(11 * time.Hour), Repo: "api", Branch: "feature"},
+		{Type: event.Checkout, Time: day.Add(12 * time.Hour), Repo: "api", Branch: "main"},
+		{Type: event.Checkout, Time: day.Add(13 * time.Hour), Repo: "docs", Branch: "main"},
+	} {
+		require.NoError(t, d.Store.Append(t.Context(), e.Sealed()))
+	}
+	var sent []remotemode.Payload
+	d.Notify = func(_ context.Context, p remotemode.Payload) error {
+		sent = append(sent, p)
+		return nil
+	}
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []remotemode.Payload{{
+		Day:    "2026-03-02",
+		Events: 2,
+		Repos:  []remotemode.Repo{{Name: "api", Branches: []string{"feature"}}},
+		Lookup: remotemode.LookupStatus{Notes: []string{"lookup skipped on request"}},
+	}}, sent)
 }
 
 func TestDailyInRemoteModeFailsWhenTheWebhookFails(t *testing.T) {
