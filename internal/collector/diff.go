@@ -23,7 +23,8 @@ func (c Capturer) Diff(ctx context.Context, dir string, evs []event.Event) (*dif
 		return nil, nil
 	}
 	mode, why := c.Scope.DiffMode(c.Diffs, dir, e.Remote)
-	r, err := diffs.Capturer{Mode: mode, MaxLines: c.Diffs.MaxLines}.Capture(ctx, dir, e.SHA)
+	dc := diffs.Capturer{Mode: mode, MaxLines: c.Diffs.MaxLines, Exclude: c.Diffs.Exclude}
+	r, err := dc.Capture(ctx, dir, e.SHA)
 	if r == nil || err != nil {
 		return nil, err
 	}

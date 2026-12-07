@@ -15,6 +15,21 @@
 // the time runs out after the line counts were read. Without the line counts
 // it records nothing and returns the error.
 //
+// # Filters
+//
+// A file keeps only its path and counts, marked skipped with the reason,
+// when its path matches a built-in pattern or one of Exclude, ignoring case:
+// "secret file" (.env*, *.pem, *.key, *.p12, *secret*, *credential*,
+// *.tfvars), "config" (config/**, deploy/**, k8s/**), "lock file" (*.lock,
+// go.sum, package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, *.lockb),
+// "vendored" (vendor/**, node_modules/**) or "excluded". A pattern without
+// "/" matches the file name; any other matches the path from any of its
+// folders, "**" matching any number of folders. A binary file, as git's
+// line counts tell, is skipped as "binary", and a file with "generated" or
+// "do not edit" in its first five lines in the working tree, or for a
+// deleted file in its first hunk, as "generated". A skipped file's lines are
+// not counted towards MaxLines.
+//
 // # Records
 //
 // A [Record] is one JSON line of a day's diffs file:

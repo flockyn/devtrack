@@ -13,7 +13,8 @@ import (
 // Capturer records commits' changes in its mode.
 type Capturer struct {
 	Mode     string // off, stats or lines
-	MaxLines int    // changed lines kept per commit; more falls back to stats
+	MaxLines int      // changed lines kept per commit; more falls back to stats
+	Exclude  []string // path globs whose lines are never kept, besides the defaults
 }
 
 // Capture returns the record of the commit sha in the repository at dir,
@@ -29,7 +30,7 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 	if c.Mode == ModeLines {
 		args = append(args, "--patch", "--unified=0")
 	}
-	p := &parser{max: c.MaxLines}
+	p := &parser{max: c.MaxLines, dir: dir, exclude: c.Exclude}
 	err := gitx.Lines(ctx, p.line, append(args, sha, "--")...)
 	switch {
 	case p.merge:
@@ -65,11 +66,16 @@ func (r *Record) stats() {
 	}
 }
 
-// lines marks every file of a lines record whose lines were kept.
+// lines marks every file of a lines record whose lines were kept, after
+// skipping the deleted files that were generated.
 func (r *Record) lines() {
 	for i := range r.Files {
-		if r.Files[i].Skipped == "" {
-			r.Files[i].Comments = new(int)
+		f := &r.Files[i]
+		if f.Skipped == "" && generatedHunks(f.Hunks) {
+			f.Skipped, f.Hunks = SkipGenerated, nil
+		}
+		if f.Skipped == "" {
+			f.Comments = new(int)
 		}
 	}
 }
@@ -77,7 +83,9 @@ func (r *Record) lines() {
 // parser reads git show's output: the parents and body, then a numstat
 // line per file, then each file's patch.
 type parser struct {
-	max int
+	max     int
+	dir     string
+	exclude []string
 
 	header  strings.Builder
 	body    string
@@ -141,7 +149,16 @@ func (p *parser) numstat(s string) {
 	}
 	add, _ := strconv.Atoi(m[1])
 	del, _ := strconv.Atoi(m[2])
-	p.files = append(p.files, File{Path: unquote(m[3]), Add: add, Del: del})
+	f := File{Path: unquote(m[3]), Add: add, Del: del}
+	f.Skipped = pathReason(f.Path, p.exclude)
+	switch {
+	case f.Skipped != "":
+	case m[1] == "-":
+		f.Skipped = SkipBinary
+	case generatedFile(p.dir, f.Path):
+		f.Skipped = SkipGenerated
+	}
+	p.files = append(p.files, f)
 }
 
 // hunk starts a hunk of the current file.
@@ -151,8 +168,9 @@ func (p *parser) hunk(s string) {
 		return
 	}
 	p.del, p.add = count(m[1]), count(m[2])
-	f := &p.files[p.file]
-	f.Hunks = append(f.Hunks, s)
+	if f := &p.files[p.file]; f.Skipped == "" {
+		f.Hunks = append(f.Hunks, s)
+	}
 }
 
 // count reads a hunk header's line count, which is 1 when left out.
@@ -175,6 +193,9 @@ func (p *parser) changedLine(s string) bool {
 		return true
 	}
 	f := &p.files[p.file]
+	if f.Skipped != "" {
+		return true
+	}
 	f.Hunks = append(f.Hunks, s)
 	p.changed++
 	p.over = p.changed > p.max
