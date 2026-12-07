@@ -41,7 +41,7 @@ func NewLookup(cfg *config.Config, now time.Time) (Lookup, error) {
 	if err != nil {
 		return Lookup{}, err
 	}
-	var l Lookup
+	l := Lookup{Aliases: cfg.Collect.Aliases}
 	if cfg.Schedule.WaitDeadline != "" {
 		at, err := time.Parse("15:04", cfg.Schedule.WaitDeadline)
 		if err != nil {
