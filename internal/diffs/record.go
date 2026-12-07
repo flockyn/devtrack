@@ -1,5 +1,50 @@
 package diffs
 
+import (
+	"bytes"
+	"encoding/json"
+	"slices"
+	"strings"
+
+	"github.com/flockyn/devtrack/internal/event"
+)
+
+// Encode returns r as one JSON line, leaving <, > and & as they are.
+func Encode(r Record) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(r) // a Record always encodes
+	return b.Bytes()
+}
+
+// Decode returns the records of a diffs file in order, skipping lines that
+// are not records of version 1 with a repo and a SHA. A later record of the
+// same repo and SHA replaces the earlier one in its place. It refuses a
+// record of a newer version.
+func Decode(b []byte) ([]Record, error) {
+	var out []Record
+	for line := range strings.Lines(string(b)) {
+		var r Record
+		if json.Unmarshal([]byte(line), &r) != nil {
+			continue
+		}
+		if r.V > Version {
+			return nil, event.NewerVersion("diff record", r.V, Version)
+		}
+		if r.V != Version || r.Repo == "" || r.SHA == "" {
+			continue
+		}
+		i := slices.IndexFunc(out, func(o Record) bool { return o.Repo == r.Repo && o.SHA == r.SHA })
+		if i >= 0 {
+			out[i] = r
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
 // Modes: how much of a commit's changes is recorded.
 const (
 	ModeOff   = "off"

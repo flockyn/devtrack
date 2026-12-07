@@ -176,8 +176,10 @@ func (s *Store) Remove(ctx context.Context, t time.Time) error {
 		return err
 	}
 	defer unlock()
-	if err := os.Remove(s.Path(t)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("remove day file: %w", err)
+	for _, path := range []string{s.Path(t), s.DiffsPath(t)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove day file: %w", err)
+		}
 	}
 	return nil
 }

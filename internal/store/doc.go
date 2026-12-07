@@ -15,5 +15,10 @@
 // reads every day file that way and keeps the events whose id has a prefix.
 // Days lists the days in a range that have a day file, and Raw returns a
 // day's valid events in file order without repeated ids or folding. Remove
-// deletes a day's file under the same lock.
+// deletes a day's file, and its diffs file, under the same lock.
+//
+// A day's records of commit changes (see package diffs) live next to its
+// day file in DD.diffs.jsonl, appended under the same lock; Diffs reads them
+// back as diffs.Decode does. The diffs file is not a day file: Days and the
+// event readers leave it out.
 package store
