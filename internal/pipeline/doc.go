@@ -3,14 +3,15 @@
 // # Daily
 //
 // [Daily] is one run and the context its stages share. Collect reads the
-// day's events from the store, lookup finds their merge and pull requests,
+// day's events from the store, leaving out the checkout events older
+// versions recorded, lookup finds their merge and pull requests,
 // push writes every unpushed day through the run's day to the log repo,
 // summarize merges the day into its report file with the [Reporter], and
 // outputs hands the report to each output. Each stage logs one line with its
 // duration. The changes and notes found are kept on the run and logged. A
 // run without a push leaves it out, as does one without outputs;
 // [Daily.Run] without either is the report preview. A day without events
-// makes no report.
+// makes no report, nor does a day with only checkouts.
 //
 // [Daily.UseLogRepo] connects a run to the log repo and publishes the
 // report settings (the format's templates, the prompt and report.toml) to

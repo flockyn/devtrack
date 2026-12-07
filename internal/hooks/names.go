@@ -33,7 +33,7 @@ var Names = []string{
 }
 
 // Recorded lists the hooks whose shims also call "devtrack hook".
-var Recorded = []string{"post-commit", "post-checkout", "post-merge", "post-rewrite", "pre-push"}
+var Recorded = []string{"post-commit", "post-merge", "post-rewrite", "pre-push"}
 
 // stdinHooks are the recorded hooks Git feeds on standard input.
 var stdinHooks = []string{"post-rewrite", "pre-push"}

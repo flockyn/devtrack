@@ -21,6 +21,18 @@ func TestShimGolden(t *testing.T) {
 	}
 }
 
+func TestShimCallsDevtrackHookOnlyForRecordedOperations(t *testing.T) {
+	for _, name := range []string{"post-commit", "post-merge", "post-rewrite", "pre-push"} {
+		got, err := Shim(name, "/usr/local/bin/devtrack", "")
+		require.NoError(t, err)
+		assert.Contains(t, string(got), `"$devtrack" hook "$hook"`, name)
+	}
+	got, err := Shim("post-checkout", "/usr/local/bin/devtrack", "")
+	require.NoError(t, err)
+	assert.NotContains(t, string(got), `"$devtrack" hook`, "post-checkout only passes through")
+	assert.Contains(t, string(got), `exec "$dir/$hook" "$@"`)
+}
+
 func TestShimPassesThroughToPreviousHooksPath(t *testing.T) {
 	got, err := Shim("pre-commit", "/usr/local/bin/devtrack", filepath.FromSlash("C:/Users/you/git hooks"))
 	require.NoError(t, err)

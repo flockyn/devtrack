@@ -1,0 +1,4 @@
+{"v":1,"id":"c0b1000000000001","type":"checkout","time":"2026-12-04T09:00:00+07:00","repo":"app","remote":"git@gitlab.example.com:team/app.git","branch":"feat/x","sha":"1111111111111111111111111111111111111111","author":"dev@example.com"}
+{"v":1,"id":"c0b1000000000002","type":"commit","time":"2026-12-04T09:30:00+07:00","repo":"app","remote":"git@gitlab.example.com:team/app.git","branch":"feat/x","sha":"2222222222222222222222222222222222222222","subject":"Add the x","author":"dev@example.com"}
+{"v":1,"id":"c0b1000000000003","type":"checkout","time":"2026-12-04T10:00:00+07:00","repo":"app","remote":"git@gitlab.example.com:team/app.git","branch":"main","sha":"1111111111111111111111111111111111111111","author":"dev@example.com"}
+{"v":1,"id":"c0b1000000000004","type":"checkout","time":"2026-12-04T11:00:00+07:00","repo":"docs","remote":"git@gitlab.example.com:team/docs.git","branch":"main","sha":"3333333333333333333333333333333333333333","author":"dev@example.com"}

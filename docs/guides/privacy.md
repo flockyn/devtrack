@@ -5,7 +5,7 @@ where each piece goes, and what it never touches.
 
 ## What is recorded
 
-The Git hooks record five operations: commits, branch checkouts, merges, rewrites (amend and rebase) and pushes. For
+The Git hooks record four operations: commits, merges, rewrites (amend and rebase) and pushes. For
 each one DevTrack stores:
 
 | Field | Example |

@@ -76,7 +76,8 @@ your machine.
 
 ## Outputs
 
-Outputs get the report after it is written. A day without events makes no report, and outputs send nothing for it.
+Outputs get the report after it is written. A day without events makes no report, and outputs send nothing for it. The checkout events older versions
+recorded don't count.
 
 ### gitrepo
 

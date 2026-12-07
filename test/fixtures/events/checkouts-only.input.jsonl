@@ -1,0 +1,2 @@
+{"v":1,"id":"c0b1000000000005","type":"checkout","time":"2026-12-03T09:00:00+07:00","repo":"app","remote":"git@gitlab.example.com:team/app.git","branch":"main","sha":"1111111111111111111111111111111111111111","author":"dev@example.com"}
+{"v":1,"id":"c0b1000000000006","type":"checkout","time":"2026-12-03T10:00:00+07:00","repo":"docs","remote":"git@gitlab.example.com:team/docs.git","branch":"main","sha":"3333333333333333333333333333333333333333","author":"dev@example.com"}

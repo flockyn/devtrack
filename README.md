@@ -37,7 +37,7 @@ you wrote by hand, and sends the result where you want it.
 
 ```mermaid
 flowchart LR
-    G["git commit / checkout<br/>merge / push"] -->|hooks, only in your folders| S[(Local event store)]
+    G["git commit / merge<br/>rewrite / push"] -->|hooks, only in your folders| S[(Local event store)]
     A["devtrack add"] --> S
     S -->|every working day| L["Look up MRs / PRs"]
     L --> P["Push events<br/>to your log repo"]
