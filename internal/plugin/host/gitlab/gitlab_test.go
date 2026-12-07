@@ -129,6 +129,20 @@ func TestChangesReportsMergeRequestsByState(t *testing.T) {
 	}, got)
 }
 
+func TestChangesKeepsTheRequestsWithoutANameWhenTheProjectCannotBeRead(t *testing.T) {
+	h := serve(t, map[string]string{
+		project + "?source_branch=fix/typo": "merge_requests_merged.json",
+		project + "/11":                     "merge_request_merged.json",
+	})
+	branches := []host.Branch{{Remote: h.base.String() + "/group/sub/app.git", Name: "fix/typo"}}
+
+	got, err := h.Changes(context.Background(), day, branches)
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 11, Title: "Fix typo in README", State: "merged",
+		URL: "https://gitlab.example.com/group/sub/app/-/merge_requests/11", Pipeline: "success", Branch: branches[0]}}, got)
+}
+
 func TestChangesFollowsPages(t *testing.T) {
 	h := serve(t, map[string]string{
 		project + "?source_branch=feature/login":        "merge_requests_open.json",
