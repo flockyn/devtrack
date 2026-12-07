@@ -169,7 +169,8 @@ func endsTorn(f *os.File) (bool, error) {
 	return last[0] != '\n', nil
 }
 
-// Remove deletes the file of the day that contains t, if there is one.
+// Remove deletes the day file and diffs file of the day that contains t, if
+// there are any.
 func (s *Store) Remove(ctx context.Context, t time.Time) error {
 	unlock, err := s.lock(ctx)
 	if err != nil {
@@ -178,7 +179,7 @@ func (s *Store) Remove(ctx context.Context, t time.Time) error {
 	defer unlock()
 	for _, path := range []string{s.Path(t), s.DiffsPath(t)} {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("remove day file: %w", err)
+			return fmt.Errorf("remove day files: %w", err)
 		}
 	}
 	return nil

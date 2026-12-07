@@ -175,7 +175,7 @@ there, and the push sends it to the log repo, where the report's LLM reads it. O
 | `mode` | `"off"` | `off` records nothing. `stats` records the commit message body and each changed file's path with its added and removed line counts. `lines` records `stats` plus the changed lines, without context lines, after the filters. |
 | `max_lines` | `400` | Changed lines kept per commit. A commit with more is recorded as `stats`. |
 | `exclude` | `[]` | Path globs, relative to the repo, whose files keep only their path and counts, besides the built-in ones. A pattern without `/` matches a file name in any folder; `**` matches any number of folders. |
-| `strict` | `false` | `true` drops a hunk the secret filter finds anything in, and marks its file `skipped: "secret"`, instead of masking the match. |
+| `strict` | `false` | `true` drops all lines of a file the secret filter finds anything in, and marks it `skipped: "secret"`, instead of masking the match. |
 | `override` | `[]` | `[[diffs.override]]` tables, each with `mode` and either `path`, a folder glob of repos such as `"~/code/oss/**"`, or `host`, the code host of the repo's origin such as `"gitlab.example.com"`. The most specific match sets the repo's mode: a `path` before a `host`, and the longer `path` of two. |
 
 ### `[[hosts]]`

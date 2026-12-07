@@ -268,10 +268,10 @@ DevTrack on your machine reads its own config, not `.devtrack/`.
 ### Year-end archive
 
 `archive/<year>.zip` holds the year's files at their paths in the log repo: `logs/<year>/…` by ISO year and
-`events/<year>/…` by calendar year, remote notes, change records and generated lines included, as `archive.include`
-lists them. Each entry matches the SHA-256 of its original before the originals are removed. Once the zip is in the
-log repo, devtrack writes nothing more for that year: the sync leaves its days out, and notes and daily runs for its
-days are refused.
+`events/<year>/…` by calendar year, remote notes, change records, commit changes and generated lines included, as
+`archive.include` lists them. Each entry matches the SHA-256 of its original before the originals are removed. Once
+the zip is in the log repo, devtrack writes nothing more for that year: the sync leaves its days out, and notes and
+daily runs for its days are refused.
 
 ## Remote mode webhook
 

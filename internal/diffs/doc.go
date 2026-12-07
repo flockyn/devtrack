@@ -19,8 +19,10 @@
 //
 // A file keeps only its path and counts, marked skipped with the reason,
 // when its path matches a built-in pattern or one of Exclude, ignoring case:
-// "secret file" (.env*, *.pem, *.key, *.p12, *secret*, *credential*,
-// *.tfvars), "config" (config/**, deploy/**, k8s/**), "lock file" (*.lock,
+// "secret file" (.env*, *.env, *.pem, *.key, *.p12, *.pfx, *.jks,
+// *secret* and *credential* as a file or folder name, *.tfvars,
+// *.tfvars.json, id_rsa*, id_ed25519*, id_ecdsa*, id_dsa*, .npmrc, .netrc,
+// .pypirc), "config" (config/**, deploy/**, k8s/**), "lock file" (*.lock,
 // go.sum, package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, *.lockb),
 // "vendored" (vendor/**, node_modules/**), "excluded", or "docs" for
 // documentation (*.md, *.rst, *.adoc, *.txt, README*, CHANGELOG*, docs/**),
@@ -49,17 +51,21 @@
 // until a block's end. A hunk left without lines is dropped; files of an
 // unknown language keep their lines.
 //
-// Each kept line, hunk header and the body then go through the secret
+// Each kept line, hunk header, path and the body then go through the secret
 // filter, which replaces each match with [Redacted]: tokens and keys of
 // common providers (AWS, GitHub, GitLab, Slack, Stripe, Google, OpenAI and
 // Anthropic, npm, Telegram, SendGrid), JWTs, private key blocks (their lines
-// between BEGIN and END whole), the user and password of a connection string,
-// a quoted value assigned to a name of a password, secret, token, key or
-// credential, the value of such an upper-case environment variable, email
-// addresses, phone numbers written with a country code or in the US
-// layout, IP addresses and host names under common top-level domains. Email
-// addresses and host names of RFC 2606's example domains, documentation,
-// loopback and unspecified IP addresses are left alone. With Strict, a file
+// between BEGIN and END whole), the user and password of a URL, even with no
+// user, a curl -u user and password, Basic and Bearer credentials, a value
+// assigned to a name of a password, secret, token, key or credential, quoted
+// or not, with ":" or "=" as YAML, env, properties, INI and connection
+// strings write it, but for code such as a call or a comparison, email
+// addresses, phone numbers written with a country code or in the US layout,
+// IP addresses but for public ones read as a version, and host names where a
+// host is expected: after a scheme or a user, or as the value of a host,
+// server, domain or endpoint key or a Host header. Email addresses and host
+// names of RFC 2606's example domains, documentation, loopback and
+// unspecified IP addresses are left alone. With Strict, a file
 // with any match keeps no lines and is skipped as "secret". Last, Redact
 // masks the user's redaction patterns in the body, paths and lines.
 //
