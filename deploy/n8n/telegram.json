@@ -449,7 +449,7 @@
     },
     {
       "parameters": {
-        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git log -1 --format='%cI %s'"
+        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && if git rev-parse -q --verify HEAD >/dev/null; then git log -1 --format='%h%x09%cI%x09%s' && git log -n 20 --format='%cI%x09%s' --grep='^docs: '; fi"
       },
       "id": "bf131e2c-068b-4003-aa2b-a18723ef3edb",
       "name": "Last commit",
@@ -463,16 +463,16 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Answers /status: the log repo's last commit and today's event count, from\n// the events devtrack pushed and the notes added here.\nconst fs = require('fs');\nconst path = require('path');\nconst { logRepo, timezone } = $('Config').first().json.config;\nconst last = String($input.first().json.stdout || '').trim() || 'none';\nconst [y, m, d] = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(new Date()).split('-');\nconst ids = new Set();\nfor (const name of [`${d}.jsonl`, `${d}.remote.jsonl`]) {\n  const file = path.join(logRepo, 'events', y, m, name);\n  if (!fs.existsSync(file)) continue;\n  for (const line of fs.readFileSync(file, 'utf8').split('\\n')) {\n    try {\n      const e = JSON.parse(line);\n      if (e && e.id) ids.add(e.id);\n    } catch (err) {\n      // Not an event line.\n    }\n  }\n}\nreturn [{ json: { reply: `Last log repo commit: ${last}\\nEvents today: ${ids.size}` } }];\n"
+        "jsCode": "// Answers /status as a card: today's events by kind, the log repo's last\n// commit, the commit of today's report and when the fallback runs.\nconst fs = require('fs');\nconst path = require('path');\nconst { logRepo, timezone } = $('Config').first().json.config;\n// The fallback workflow's schedule, kept in step by the tests.\nconst FALLBACK = 'weekdays 20:00';\n\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst now = new Date();\nconst today = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(now);\nconst [y, m, d] = today.split('-');\nconst label = now.toLocaleDateString('en-US', { timeZone: timezone, weekday: 'long', month: 'short', day: '2-digit' });\nconst clock = (iso) => new Intl.DateTimeFormat('en-GB', {\n  timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',\n}).format(new Date(iso));\n\n// Today's events from the workstation and from /add, once each, without checkouts.\nconst events = new Map();\nfor (const name of [`${d}.jsonl`, `${d}.remote.jsonl`]) {\n  const file = path.join(logRepo, 'events', y, m, name);\n  if (!fs.existsSync(file)) continue;\n  for (const line of fs.readFileSync(file, 'utf8').split('\\n')) {\n    try {\n      const e = JSON.parse(line);\n      if (e && e.id && e.type !== 'checkout' && !events.has(e.id)) events.set(e.id, e);\n    } catch (err) {\n      // Not an event line.\n    }\n  }\n}\nconst note = (kind) => (e) => e.type === 'note' && e.kind === kind;\nconst kinds = [\n  ['Git', (e) => ['commit', 'merge', 'rewrite', 'push'].includes(e.type)],\n  ['meeting', note('meeting')],\n  ['blocker', note('blocker')],\n  ['next step', note('next')],\n  ['note', (e) => e.type === 'note' && !['meeting', 'blocker', 'next'].includes(e.kind)],\n];\nconst counts = kinds\n  .map(([kind, is]) => [kind, [...events.values()].filter(is).length])\n  .filter(([, n]) => n > 0)\n  .map(([kind, n]) => `${n} ${kind}`);\n\n// Last commit's output: the last commit, then the latest docs: commits.\nconst [last, ...docs] = String($input.first().json.stdout || '').split('\\n').filter((line) => line.trim() !== '');\nconst lines = [`📊 <b>Status</b> · ${esc(label)}`, '', `📝 Events today: ${events.size}`];\nif (counts.length > 0) lines.push(`    ${counts.join(' · ')}`);\nif (last) {\n  const [hash, time, ...subject] = last.split('\\t');\n  lines.push(`🔄 Log repo: synced ${clock(time)}`, `    <code>${esc(hash)}</code> ${esc(subject.join('\\t'))}`);\n} else {\n  lines.push('🔄 Log repo: no commits');\n}\nconst report = docs.map((line) => line.split('\\t')).find(([, subject]) => subject === `docs: ${today}`);\nlines.push(report ? `📨 Today's report: made at ${clock(report[0])}` : \"📨 Today's report: not yet\");\nlines.push(`⏰ Fallback run: ${FALLBACK}`);\nreturn [{ json: { text: lines.join('\\n') } }];\n"
       },
-      "id": "22152f5e-c4eb-41b1-af6a-fb8c3c53362a",
       "name": "Status",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1200,
-        360
-      ]
+        1680,
+        480
+      ],
+      "id": "22152f5e-c4eb-41b1-af6a-fb8c3c53362a"
     },
     {
       "parameters": {
@@ -621,8 +621,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1200,
-        360
+        1680,
+        240
       ],
       "id": "0b768342-aedc-5280-9034-67b51746cbd1"
     },
@@ -653,8 +653,8 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        1440,
-        300
+        1920,
+        240
       ],
       "credentials": {
         "googleDriveOAuth2Api": {
@@ -675,7 +675,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1680,
+        2160,
         360
       ],
       "id": "f2087820-ccfe-551b-87a9-9a63e58c077a"
@@ -693,8 +693,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1920,
-        360
+        2400,
+        450
       ],
       "credentials": {
         "telegramApi": {
@@ -849,7 +849,7 @@
       "main": [
         [
           {
-            "node": "Reply",
+            "node": "Send card",
             "type": "main",
             "index": 0
           }
