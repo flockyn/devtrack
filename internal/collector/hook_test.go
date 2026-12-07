@@ -210,46 +210,24 @@ func TestCaptureRecordsRemoteWithoutCredentials(t *testing.T) {
 
 const nullSHA = "0000000000000000000000000000000000000000"
 
-func TestCapturePostCheckoutRecordsBranchSwitches(t *testing.T) {
+func TestCapturePostCheckoutRecordsNothing(t *testing.T) {
 	root, repo := newRepo(t)
 	prev := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	fixtures.Git(t, repo, "switch", "-q", "-c", "feature/login")
 	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Work")
 	next := fixtures.Git(t, repo, "rev-parse", "HEAD")
 	c := newCapturer(root)
-
-	evs := capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{prev, next, "1"}})
-	require.Len(t, evs, 1)
-	e := evs[0]
-	assert.Equal(t, event.Checkout, e.Type)
-	assert.Equal(t, next, e.SHA)
-	assert.Equal(t, "feature/login", e.Branch)
-	assert.Equal(t, identity, e.Author)
-	assert.Equal(t, "app", e.Repo)
-	assert.Equal(t, "2026-12-01T10:00:00+07:00", e.Time.Format(time.RFC3339))
-	assert.Empty(t, e.Subject)
-
-	fixtures.Git(t, repo, "switch", "-q", "--detach")
-	evs = capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{next, next, "1"}})
-	require.Len(t, evs, 1)
-	assert.Empty(t, evs[0].Branch, "detached HEAD")
-}
-
-func TestCapturePostCheckoutSkipsOthers(t *testing.T) {
-	root, repo := newRepo(t)
-	sha := fixtures.Git(t, repo, "rev-parse", "HEAD")
-	c := newCapturer(root)
 	tests := map[string][]string{
-		"file checkout": {sha, sha, "0"},
-		"clone":         {nullSHA, sha, "1"},
+		"branch switch": {prev, next, "1"},
+		"file checkout": {next, next, "0"},
+		"clone":         {nullSHA, next, "1"},
 		"no arguments":  nil,
 	}
 	for name, args := range tests {
-		assert.Empty(t, capture(t, c, repo, Hook{Name: "post-checkout", Args: args}), name)
+		h := Hook{Name: "post-checkout", Args: args}
+		assert.False(t, h.Recorded(), name)
+		assert.Empty(t, capture(t, c, repo, h), name)
 	}
-
-	t.Setenv("GIT_AUTHOR_EMAIL", "someone@example.com")
-	assert.Empty(t, capture(t, c, repo, Hook{Name: "post-checkout", Args: []string{sha, sha, "1"}}), "other identity")
 }
 
 func TestCaptureRecordsOnlyTheRewriteOfARebase(t *testing.T) {
@@ -271,7 +249,7 @@ func TestCaptureRecordsOnlyTheRewriteOfARebase(t *testing.T) {
 			fixtures.Git(t, repo, "switch", "-q", "main")
 			commitFile(t, repo, "main")
 			fixtures.Git(t, repo, "switch", "-q", "feat")
-			assert.Equal(t, []string{"checkout feat", "commit feat", "commit feat", "checkout main", "commit main", "checkout feat"}, kinds(recorded()))
+			assert.Equal(t, []string{"commit feat", "commit feat", "commit main"}, kinds(recorded()))
 
 			fixtures.Git(t, repo, tt.args...)
 			evs := recorded()
@@ -282,7 +260,7 @@ func TestCaptureRecordsOnlyTheRewriteOfARebase(t *testing.T) {
 
 			fixtures.Git(t, repo, "switch", "-q", "--detach")
 			fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Detached")
-			assert.Equal(t, []string{"checkout", "commit"}, kinds(recorded()))
+			assert.Equal(t, []string{"commit"}, kinds(recorded()))
 		})
 	}
 }

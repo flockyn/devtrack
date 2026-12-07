@@ -45,8 +45,6 @@ func (c Capturer) Capture(ctx context.Context, dir string, h Hook) ([]event.Even
 	switch h.Name {
 	case "post-commit":
 		evs, err = c.commit(ctx, dir)
-	case "post-checkout":
-		evs, err = c.action(ctx, dir, event.Event{Type: event.Checkout})
 	case "post-merge":
 		evs, err = c.action(ctx, dir, event.Event{Type: event.Merge})
 	case "post-rewrite":
@@ -130,8 +128,6 @@ func (h Hook) Recorded() bool {
 		return len(h.Args) > 0
 	case "pre-push":
 		return len(h.Args) == 2 && h.Stdin != nil
-	case "post-checkout":
-		return len(h.Args) == 3 && h.Args[2] == "1" && strings.Trim(h.Args[0], "0") != ""
 	}
 	return false
 }
@@ -153,8 +149,7 @@ func (c Capturer) commit(ctx context.Context, dir string) ([]event.Event, error)
 }
 
 // action returns e completed with HEAD and done now by the user, when the
-// user is tracked. A checkout leaves out the commit's subject and is skipped
-// while a rebase is in progress.
+// user is tracked.
 func (c Capturer) action(ctx context.Context, dir string, e event.Event) ([]event.Event, error) {
 	user, err := c.user(ctx, dir)
 	if err != nil || user == "" {
@@ -164,15 +159,7 @@ func (c Capturer) action(ctx context.Context, dir string, e event.Event) ([]even
 	if err != nil {
 		return nil, err
 	}
-	if e.Type == event.Checkout {
-		if skip, err := rebasing(ctx, dir, head); skip || err != nil {
-			return nil, err
-		}
-	}
-	e.Time, e.Author, e.Branch, e.SHA = c.now(), user, head.branch, head.sha
-	if e.Type != event.Checkout {
-		e.Subject = head.subject
-	}
+	e.Time, e.Author, e.Branch, e.SHA, e.Subject = c.now(), user, head.branch, head.sha, head.subject
 	return []event.Event{e}, nil
 }
 
