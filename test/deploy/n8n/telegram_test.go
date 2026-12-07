@@ -459,6 +459,29 @@ func TestTelegramStatusSaysTodaysReportIsNotYetMade(t *testing.T) {
 		"⏰ Fallback run: weekdays 20:00"}, statusCard(t, dir))
 }
 
+func TestTelegramStatusNamesTheFallbackSchedule(t *testing.T) {
+	t.Parallel()
+	triggers := load(t, fallbackFile).ofType("n8n-nodes-base.scheduleTrigger")
+	require.Len(t, triggers, 1)
+	rule, _ := triggers[0].Parameters["rule"].(map[string]any)
+	intervals, _ := rule["interval"].([]any)
+	require.Len(t, intervals, 1)
+	cron, _ := intervals[0].(map[string]any)["expression"].(string)
+	fields := strings.Fields(cron)
+	require.Len(t, fields, 5, cron)
+	days := map[string]string{"1-5": "weekdays", "*": "daily"}[fields[4]]
+	require.NotEmpty(t, days, "a day of week the status names: %s", cron)
+	require.Equal(t, []string{"*", "*"}, fields[2:4], cron)
+	var minute, hour int
+	_, err := fmt.Sscanf(fields[0]+" "+fields[1], "%d %d", &minute, &hour)
+	require.NoError(t, err, cron)
+
+	texts := statusCard(t, statusRepo(t))
+	require.Len(t, texts, 1)
+	lines := strings.Split(texts[0], "\n")
+	assert.Equal(t, fmt.Sprintf("⏰ Fallback run: %s %02d:%02d", days, hour, minute), lines[len(lines)-1])
+}
+
 func TestTelegramStatusOfALogRepoWithoutCommits(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, []string{statusHeader +
