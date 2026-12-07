@@ -361,7 +361,10 @@ func (r *Repo) writeDay(ctx context.Context, day time.Time) error {
 	if err != nil {
 		return err
 	}
-	return r.store.Under(r.dir).Append(ctx, missing...)
+	if err := r.store.Under(r.dir).Append(ctx, missing...); err != nil {
+		return err
+	}
+	return r.writeDiffs(ctx, day)
 }
 
 // Holds reports whether the log repo's day file has every event of the
