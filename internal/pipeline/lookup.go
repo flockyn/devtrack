@@ -102,7 +102,7 @@ func (t Target) lookUp(ctx context.Context, day time.Time, own []host.Branch) (R
 		if err != nil {
 			return res, err
 		}
-		res.Changes, res.Looked = changes, slices.Clone(own)
+		res.Changes, res.Looked = changes, own
 	}
 	if !t.Mine {
 		return res, nil
@@ -112,20 +112,12 @@ func (t Target) lookUp(ctx context.Context, day time.Time, own []host.Branch) (R
 		return res, err
 	}
 	for _, c := range mine {
-		res.Looked = appendBranch(res.Looked, c.Branch)
+		res.Looked = appendNew(res.Looked, c.Branch)
 		if !slices.ContainsFunc(res.Changes, func(f host.Change) bool { return f.URL == c.URL }) {
 			res.Changes = append(res.Changes, c)
 		}
 	}
 	return res, nil
-}
-
-// appendBranch appends b to list unless it holds it.
-func appendBranch(list []host.Branch, b host.Branch) []host.Branch {
-	if slices.Contains(list, b) {
-		return list
-	}
-	return append(list, b)
 }
 
 // nameByAlias names each change of a repo with an alias after that alias.

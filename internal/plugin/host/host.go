@@ -32,6 +32,22 @@ type Branch struct {
 	Name   string
 }
 
+// Day is a calendar day in a location, from its midnight up to the next.
+type Day struct {
+	Start, End time.Time
+}
+
+// DayOf returns the day that t falls on, in t's location.
+func DayOf(t time.Time) Day {
+	start := time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+	return Day{Start: start, End: start.AddDate(0, 0, 1)}
+}
+
+// Holds reports whether t is set and within the day.
+func (d Day) Holds(t *time.Time) bool {
+	return t != nil && !t.Before(d.Start) && t.Before(d.End)
+}
+
 // Host looks up merge and pull requests on a code host.
 type Host interface {
 	// Owns reports whether remote points to a repository on this host.

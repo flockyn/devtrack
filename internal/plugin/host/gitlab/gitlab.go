@@ -62,7 +62,7 @@ func New(s config.Section) (*Host, error) {
 
 // Changes returns the merge requests of the branches pushed to this GitLab.
 func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error) {
-	since := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	since := host.DayOf(day).Start
 	var out []host.Change
 	names := map[string]string{} // project path -> name
 	for _, b := range branches {
@@ -90,8 +90,7 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 // reviewed or approved on day: those they wrote, merged or review, updated
 // since the day, kept when one of these happened within it.
 func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
-	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
-	l := mine{h: h, w: window{start, start.AddDate(0, 0, 1)}}
+	l := mine{h: h, w: host.DayOf(day)}
 	var me user
 	if _, err := h.get(ctx, "/user", &me); err != nil {
 		return nil, err
@@ -100,7 +99,7 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	var out []host.Change
 	names := map[int]string{} // project id -> name
 	for _, by := range []string{"author_id", "merge_user_id", "reviewer_id"} {
-		query := url.Values{"scope": {"all"}, by: {strconv.Itoa(me.ID)}, "updated_after": {start.Format(time.RFC3339)}, "per_page": {"100"}}
+		query := url.Values{"scope": {"all"}, by: {strconv.Itoa(me.ID)}, "updated_after": {l.w.Start.Format(time.RFC3339)}, "per_page": {"100"}}
 		mrs, err := list[mergeRequest](ctx, h, listing{"/merge_requests", query})
 		if err != nil {
 			return nil, err
@@ -126,19 +125,11 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	return out, nil
 }
 
-// window is a day from its start, up to its end.
-type window struct{ start, end time.Time }
-
-// holds reports whether t is set and within the window.
-func (w window) holds(t *time.Time) bool {
-	return t != nil && !t.Before(w.start) && t.Before(w.end)
-}
-
 // mine looks up what the user me did on one GitLab within a day.
 type mine struct {
 	h  *Host
 	me int // user id
-	w  window
+	w  host.Day
 }
 
 // change returns mr as a change with the most significant role the user had
@@ -147,11 +138,11 @@ type mine struct {
 func (l mine) change(ctx context.Context, mr mergeRequest, reviewing bool) (host.Change, error) {
 	var c host.Change
 	switch {
-	case mr.Author.ID == l.me && l.w.holds(&mr.CreatedAt):
+	case mr.Author.ID == l.me && l.w.Holds(&mr.CreatedAt):
 		c.Role = host.RoleAuthor
-	case l.w.holds(mr.MergedAt) && (mr.MergeUser.ID == l.me || mr.MergedBy.ID == l.me):
+	case l.w.Holds(mr.MergedAt) && (mr.MergeUser.ID == l.me || mr.MergedBy.ID == l.me):
 		c.Role = host.RoleMerger
-	case l.w.holds(mr.ClosedAt) && mr.ClosedBy.ID == l.me:
+	case l.w.Holds(mr.ClosedAt) && mr.ClosedBy.ID == l.me:
 		c.Role = host.RoleCloser
 	case reviewing:
 		reviewed, approved, err := l.review(ctx, mr)
@@ -182,7 +173,7 @@ func (l mine) review(ctx context.Context, mr mergeRequest) (reviewed, approved b
 	path := "/projects/" + strconv.Itoa(mr.ProjectID) + "/merge_requests/" + strconv.Itoa(mr.IID) + "/notes"
 	notes, err := list[note](ctx, l.h, listing{path, url.Values{"per_page": {"100"}}})
 	for _, n := range notes {
-		if n.Author.ID != l.me || !l.w.holds(&n.CreatedAt) {
+		if n.Author.ID != l.me || !l.w.Holds(&n.CreatedAt) {
 			continue
 		}
 		approved = approved || (n.System && n.Body == approvedNote)

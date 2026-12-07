@@ -187,9 +187,10 @@ func change(c host.Change) report.Change {
 }
 
 // appendNew appends the values not yet in list and not empty.
-func appendNew(list []string, values ...string) []string {
+func appendNew[T comparable](list []T, values ...T) []T {
+	var empty T
 	for _, v := range values {
-		if v != "" && !slices.Contains(list, v) {
+		if v != empty && !slices.Contains(list, v) {
 			list = append(list, v)
 		}
 	}

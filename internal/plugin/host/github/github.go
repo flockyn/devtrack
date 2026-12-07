@@ -66,7 +66,7 @@ func New(s config.Section) (*Host, error) {
 
 // Changes returns the pull requests of the branches pushed to this GitHub.
 func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error) {
-	since := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	since := host.DayOf(day).Start
 	var out []host.Change
 	for _, b := range branches {
 		repo, ok := repoPath(h.base, b.Remote)
@@ -98,15 +98,14 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 // reviewed or approved on day: those the search API finds for them on the
 // day, kept when one of these happened within it.
 func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
-	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
-	end := start.AddDate(0, 0, 1)
+	w := host.DayOf(day)
 	var me user
 	if _, err := h.get(ctx, h.api+"/user", &me); err != nil {
 		return nil, err
 	}
-	l := mine{h: h, me: me.Login, w: window{start, end}}
-	within := start.Format(time.RFC3339) + ".." + end.Add(-time.Second).Format(time.RFC3339)
-	reviews := "is:pr reviewed-by:@me updated:>=" + start.Format(time.RFC3339)
+	l := mine{h: h, me: me.Login, w: w}
+	within := w.Start.Format(time.RFC3339) + ".." + w.End.Add(-time.Second).Format(time.RFC3339)
+	reviews := "is:pr reviewed-by:@me updated:>=" + w.Start.Format(time.RFC3339)
 	var out []host.Change
 	for _, q := range []string{
 		"is:pr author:@me created:" + within, "is:pr author:@me closed:" + within, "is:pr involves:@me merged:" + within, reviews,
@@ -131,14 +130,6 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	return out, nil
 }
 
-// window is a day from its start, up to its end.
-type window struct{ start, end time.Time }
-
-// holds reports whether t is set and within the window.
-func (w window) holds(t *time.Time) bool {
-	return t != nil && !t.Before(w.start) && t.Before(w.end)
-}
-
 // user is a GitHub user, as far as the plugin reads one.
 type user struct {
 	Login string `json:"login"`
@@ -148,7 +139,7 @@ type user struct {
 type mine struct {
 	h  *Host
 	me string // login
-	w  window
+	w  host.Day
 }
 
 // is reports whether u is the user.
@@ -191,36 +182,44 @@ func (l mine) change(ctx context.Context, it searchItem, reviewing bool) (host.C
 		return host.Change{}, err
 	}
 	var c host.Change
-	var err error
 	switch {
-	case l.is(&pr.User) && l.w.holds(&pr.CreatedAt):
+	case l.is(&pr.User) && l.w.Holds(&pr.CreatedAt):
 		c.Role = host.RoleAuthor
-	case l.w.holds(pr.MergedAt) && l.is(pr.MergedBy):
+	case l.w.Holds(pr.MergedAt) && l.is(pr.MergedBy):
 		c.Role = host.RoleMerger
-	case pr.MergedAt == nil && l.w.holds(pr.ClosedAt):
-		var issue struct {
-			ClosedBy *user `json:"closed_by"`
+	case pr.MergedAt == nil && l.w.Holds(pr.ClosedAt):
+		closed, err := l.closedBy(ctx, pulls)
+		if err != nil || !closed {
+			return c, err
 		}
-		_, err = l.h.get(ctx, l.h.api+"/repos/"+repo+"/issues/"+strconv.Itoa(it.Number), &issue)
-		if l.is(issue.ClosedBy) {
-			c.Role = host.RoleCloser
-		}
+		c.Role = host.RoleCloser
 	case reviewing:
-		var reviewed bool
-		reviewed, c.Approved, err = l.review(ctx, pulls)
-		if reviewed {
-			c.Role = host.RoleReviewer
+		reviewed, approved, err := l.review(ctx, pulls)
+		if err != nil || !reviewed {
+			return c, err
 		}
+		c.Role, c.Approved = host.RoleReviewer, approved
+	default:
+		return c, nil
 	}
-	if err != nil || c.Role == "" {
-		return host.Change{}, err
-	}
+	var err error
 	if c.Pipeline, err = l.h.checks(ctx, repo, pr.Head.SHA); err != nil {
 		return host.Change{}, err
 	}
 	c.Number, c.Title, c.State, c.URL, c.Project = pr.Number, pr.Title, pr.state(), pr.HTMLURL, pr.Base.Repo.Name
 	c.Branch = host.Branch{Remote: pr.Base.Repo.HTMLURL + ".git", Name: pr.Head.Ref}
 	return c, nil
+}
+
+// closedBy reports whether the user closed the pull request at the API URL
+// pull, as its issue tells.
+func (l mine) closedBy(ctx context.Context, pull string) (bool, error) {
+	var issue struct {
+		ClosedBy *user `json:"closed_by"`
+	}
+	i := strings.LastIndex(pull, "/pulls/")
+	_, err := l.h.get(ctx, pull[:i]+"/issues/"+pull[i+len("/pulls/"):], &issue)
+	return l.is(issue.ClosedBy), err
 }
 
 // review reports whether the user submitted a review of the pull request at
@@ -236,7 +235,7 @@ func (l mine) review(ctx context.Context, pull string) (reviewed, approved bool,
 			return false, false, err
 		}
 		for _, r := range reviews {
-			if l.is(&r.User) && l.w.holds(r.SubmittedAt) {
+			if l.is(&r.User) && l.w.Holds(r.SubmittedAt) {
 				reviewed, approved = true, approved || r.State == "APPROVED"
 			}
 		}
