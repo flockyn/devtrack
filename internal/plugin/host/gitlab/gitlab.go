@@ -134,14 +134,18 @@ type mine struct {
 
 // change returns mr as a change with the most significant role the user had
 // on it within the day, read again for its head pipeline; with no role when
-// they had none. The notes of a request they review tell a review or an approval.
+// they had none. The notes of a request they review or merged tell an approval.
 func (l mine) change(ctx context.Context, mr mergeRequest, reviewing bool) (host.Change, error) {
 	var c host.Change
 	switch {
 	case mr.Author.ID == l.me && l.w.Holds(&mr.CreatedAt):
 		c.Role = host.RoleAuthor
 	case l.w.Holds(mr.MergedAt) && (mr.MergeUser.ID == l.me || mr.MergedBy.ID == l.me):
-		c.Role = host.RoleMerger
+		_, approved, err := l.review(ctx, mr)
+		if err != nil {
+			return c, err
+		}
+		c.Role, c.Approved = host.RoleMerger, approved
 	case l.w.Holds(mr.ClosedAt) && mr.ClosedBy.ID == l.me:
 		c.Role = host.RoleCloser
 	case reviewing:

@@ -343,7 +343,7 @@ func TestMineReportsTheRequestsTheUserWorkedOnThatDay(t *testing.T) {
 		{Number: 21, Title: "Release 2.4", State: "opened", URL: web + "21", Pipeline: "running", Project: "Sign-in App",
 			Branch: host.Branch{Remote: remote, Name: "release/2.4"}, Role: host.RoleAuthor},
 		{Number: 22, Title: "Referral rewards", State: "merged", URL: web + "22", Pipeline: "success", Project: "Sign-in App",
-			Branch: host.Branch{Remote: remote, Name: "feature/referral"}, Role: host.RoleMerger},
+			Branch: host.Branch{Remote: remote, Name: "feature/referral"}, Role: host.RoleMerger, Approved: true},
 		{Number: 23, Title: "Response cache", State: "closed", URL: web + "23", Project: "Sign-in App",
 			Branch: host.Branch{Remote: remote, Name: "spike/cache"}, Role: host.RoleCloser},
 		{Number: 24, Title: "Partner sign-up", State: "opened", URL: web + "24", Pipeline: "failed", Project: "Sign-in App",
