@@ -73,6 +73,16 @@
       "pipeline": "success"
     },
     {
+      "repo": "old-infra",
+      "remote": "git@vpn.example.com:ops/old-infra.git",
+      "branch": "main",
+      "number": 2,
+      "title": "Disk alerts",
+      "state": "merged",
+      "url": "https://vpn.example.com/ops/infra/-/merge_requests/2",
+      "pipeline": ""
+    },
+    {
       "repo": "wiki",
       "remote": "git@gitlab.example.com:team/wiki.git",
       "branch": "docs/pages",

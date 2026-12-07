@@ -126,6 +126,24 @@ func TestBuildDayKeepsAChangeOfARepoWithoutEventsApart(t *testing.T) {
 	}, got.Tasks)
 }
 
+func TestBuildDayMatchesAChangeWhoseRemoteNoRepoHasByItsURL(t *testing.T) {
+	evs := []event.Event{
+		{Type: event.Push, Time: day, Repo: "api", Remote: "git@git.example.com:acme/api.git", Branch: "feature/invoice"},
+	}
+	changes := []host.Change{{
+		Number: 6, Title: "Invoices", State: "opened", URL: "https://git.example.com/acme/api/-/merge_requests/6",
+		Branch: host.Branch{Remote: "git@git.example.com:acme/old-api.git", Name: "feature/invoice"},
+	}}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "api", Lines: []string{"Invoices"}, Changes: []report.Change{
+			{Number: 6, URL: "https://git.example.com/acme/api/-/merge_requests/6", State: "opened"},
+		}},
+	}, got.Tasks)
+}
+
 func TestBuildDayPutsAChangeUnderTheRepoOfTheFirstEventWithItsRemote(t *testing.T) {
 	remote := "https://git.example.com/acme/api.git"
 	evs := []event.Event{
