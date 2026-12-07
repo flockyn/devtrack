@@ -125,3 +125,25 @@ func TestBuildDayKeepsAChangeOfARepoWithoutEventsApart(t *testing.T) {
 		}},
 	}, got.Tasks)
 }
+
+func TestBuildDayPutsAChangeUnderTheRepoOfTheFirstEventWithItsRemote(t *testing.T) {
+	remote := "https://git.example.com/acme/api.git"
+	evs := []event.Event{
+		{Type: event.Push, Time: day, Repo: "api", Remote: "https://git.example.com/old/api.git", Branch: "main"},
+		{Type: event.Push, Time: day, Repo: "api-hotfix", Remote: remote, Branch: "fix/x"},
+		{Type: event.Push, Time: day, Repo: "api", Remote: remote, Branch: "fix/y"},
+	}
+	changes := []host.Change{{
+		Number: 1, Title: "Hotfix", State: "opened", URL: "https://git.example.com/acme/api/-/merge_requests/1",
+		Branch: host.Branch{Remote: remote, Name: "fix/x"},
+	}}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "api", Changes: []report.Change{{Branch: "main", State: "in progress"}, {Branch: "fix/y", State: "in progress"}}},
+		{Repo: "api-hotfix", Lines: []string{"Hotfix"}, Changes: []report.Change{
+			{Number: 1, URL: "https://git.example.com/acme/api/-/merge_requests/1", State: "opened"},
+		}},
+	}, got.Tasks)
+}

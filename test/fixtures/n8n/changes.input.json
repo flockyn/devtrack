@@ -63,6 +63,16 @@
       "pipeline": ""
     },
     {
+      "repo": "api-hotfix",
+      "remote": "git@gitlab.example.com:team/api.git",
+      "branch": "fix/x",
+      "number": 21,
+      "title": "Fix the rate limit",
+      "state": "opened",
+      "url": "https://gitlab.example.com/team/api/-/merge_requests/21",
+      "pipeline": "success"
+    },
+    {
       "repo": "wiki",
       "remote": "git@gitlab.example.com:team/wiki.git",
       "branch": "docs/pages",

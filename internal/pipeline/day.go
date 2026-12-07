@@ -30,9 +30,10 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 			repos[i].add(e)
 		}
 	}
+	names := repoOfRemote(evs)
 	owner := make([]*repoWork, len(changes))
 	for i, c := range changes {
-		owner[i] = ownerOf(repos, c)
+		owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
 	}
 	for _, r := range repos {
 		t := report.Task{Repo: r.name}
@@ -74,16 +75,26 @@ func addNote(d *report.Day, e event.Event) {
 	}
 }
 
-// ownerOf returns the repo whose events have the remote c was looked up for,
-// else the first repo whose remotes hold its URL, or nil.
-func ownerOf(repos []*repoWork, c host.Change) *repoWork {
-	for _, r := range repos {
-		if c.Branch.Remote != "" && slices.Contains(r.lookups, c.Branch.Remote) {
-			return r
+// repoOfRemote maps each remote of evs to the repo of its first event: the
+// repo a change looked up for that remote is recorded under.
+func repoOfRemote(evs []event.Event) map[string]string {
+	repos := map[string]string{}
+	for _, e := range evs {
+		if _, ok := repos[e.Remote]; !ok {
+			repos[e.Remote] = e.Repo
 		}
 	}
+	return repos
+}
+
+// ownerOf returns the repo named name, else the first repo whose remotes hold
+// the request URL rawURL, or nil.
+func ownerOf(repos []*repoWork, name, rawURL string) *repoWork {
+	if i := slices.IndexFunc(repos, func(r *repoWork) bool { return r.name == name }); i >= 0 {
+		return repos[i]
+	}
 	for _, r := range repos {
-		if r.owns(c.URL) {
+		if r.owns(rawURL) {
 			return r
 		}
 	}
@@ -94,14 +105,12 @@ func ownerOf(repos []*repoWork, c host.Change) *repoWork {
 type repoWork struct {
 	name     string
 	remotes  []string // host and path, such as "git.example.com/acme/app"
-	lookups  []string // the remotes as the events have them, which lookups use
 	branches []string
 	subjects []string
 }
 
 func (r *repoWork) add(e event.Event) {
 	r.remotes = appendNew(r.remotes, remoteKey(e.Remote))
-	r.lookups = appendNew(r.lookups, e.Remote)
 	r.branches = appendNew(r.branches, e.Branch)
 	r.subjects = appendNew(r.subjects, e.Subject)
 }
