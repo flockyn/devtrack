@@ -1,6 +1,11 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.7...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.8...1.x)
+
+## [v1.0.8](https://github.com/flockyn/devtrack/compare/v1.0.7...v1.0.8) - 2026-12-07
+
+* [1.x] fix: Load day takes the day from Once a day, not Pull log repo's output by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/135
+* [1.x] feat: send the day's Telegram report as a formatted card by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/137
 
 ## [v1.0.7](https://github.com/flockyn/devtrack/compare/v1.0.6...v1.0.7) - 2026-12-07
 
