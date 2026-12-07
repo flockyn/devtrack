@@ -133,13 +133,15 @@ func runJS(t *testing.T, script string, payload, out any) {
 	require.NoError(t, json.Unmarshal(stdout, out), string(stdout))
 }
 
-// Markers around the report helpers and the card formatting pasted into
-// several Code nodes.
+// Markers around the report helpers, the card formatting and the event
+// folding pasted into several Code nodes.
 const (
 	sharedStart = "// ---- Shared with devtrack's report package"
 	sharedEnd   = "// ---- end of shared code."
 	cardStart   = "// ---- Card formatting shared by the Telegram report cards"
 	cardEnd     = "// ---- end of card formatting."
+	eventsStart = "// ---- Events, as devtrack's store reads a day"
+	eventsEnd   = "// ---- end of event folding."
 )
 
 // pasted returns the code between the markers start and end in src, or "".
@@ -170,6 +172,9 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			if c := pasted(t, src, cardStart, cardEnd, where); c != "" {
 				copies["card formatting"] = append(copies["card formatting"], c)
 			}
+			if c := pasted(t, src, eventsStart, eventsEnd, where); c != "" {
+				copies["event folding"] = append(copies["event folding"], c)
+			}
 			switch n.Name {
 			case "Check signature":
 				copies["signature check"] = append(copies["signature check"], src)
@@ -178,7 +183,7 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			}
 		}
 	}
-	for what, want := range map[string]int{"report helpers": 3, "card formatting": 2, "signature check": 2, "request signing": 3} {
+	for what, want := range map[string]int{"report helpers": 3, "card formatting": 2, "event folding": 2, "signature check": 2, "request signing": 3} {
 		require.Len(t, copies[what], want, what)
 		for _, c := range copies[what][1:] {
 			assert.Equal(t, copies[what][0], c, what)
