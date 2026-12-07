@@ -38,7 +38,7 @@
 // mode: the override with the longest folder pattern matching the
 // repository, else the first override of its origin's host, compared
 // without case and port, else diffs.mode. The capture costs one more git
-// call.
+// call. The [Redactor] masks the record's body, paths and lines.
 //
 // A repository is in scope when it is under a root and matches no exclude
 // pattern. Exclude patterns are globs in which "**" matches any number of

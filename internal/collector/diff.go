@@ -33,7 +33,24 @@ func (c Capturer) Diff(ctx context.Context, dir string, evs []event.Event) (*dif
 		why += "; " + r.Why
 	}
 	r.Why = why
+	c.redactDiff(r)
 	return r, nil
+}
+
+// redactDiff masks the redaction patterns in r's body, paths and lines.
+func (c Capturer) redactDiff(r *diffs.Record) {
+	r.Body = c.Redact.Redact(r.Body)
+	for i := range r.Files {
+		f := &r.Files[i]
+		f.Path = c.Redact.Redact(f.Path)
+		for j, h := range f.Hunks {
+			if strings.HasPrefix(h, "+") || strings.HasPrefix(h, "-") {
+				f.Hunks[j] = h[:1] + c.Redact.Redact(h[1:])
+			} else {
+				f.Hunks[j] = c.Redact.Redact(h)
+			}
+		}
+	}
 }
 
 // DiffMode returns the diff mode of the repository at dir whose origin is

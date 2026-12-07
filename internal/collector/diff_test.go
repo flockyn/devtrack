@@ -95,6 +95,27 @@ func TestDiffRecordsAnAmendButNoRebaseOrMerge(t *testing.T) {
 	}
 }
 
+func TestDiffRedactsBodyPathsAndLines(t *testing.T) {
+	root, repo := newRepo(t)
+	require.NoError(t, os.WriteFile(filepath.Join(repo, "customer-42.go"), []byte("package x\n\nvar id = \"customer-42\"\n"), 0o644))
+	fixtures.Git(t, repo, "add", "-A")
+	fixtures.Git(t, repo, "commit", "-q", "-m", "Add customer", "-m", "For customer-42.")
+	c := diffCapturer(root, "lines")
+	var err error
+	c.Redact, err = NewRedactor([]string{`customer-\d+`})
+	require.NoError(t, err)
+	evs := capture(t, c, repo, Hook{Name: "post-commit"})
+
+	r, err := c.Diff(context.Background(), repo, evs)
+
+	require.NoError(t, err)
+	require.NotNil(t, r)
+	assert.Equal(t, "For [REDACTED].", r.Body)
+	require.Len(t, r.Files, 1)
+	assert.Equal(t, "[REDACTED].go", r.Files[0].Path)
+	assert.Equal(t, []string{"@@ -0,0 +1,3 @@", "+package x", "+", "+var id = \"[REDACTED]\""}, r.Files[0].Hunks)
+}
+
 func TestDiffOffRecordsNothing(t *testing.T) {
 	root, repo := newRepo(t)
 	commitFile(t, repo, "login.go")
