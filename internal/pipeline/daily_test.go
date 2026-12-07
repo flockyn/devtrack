@@ -92,13 +92,14 @@ func TestDailyWithoutEventsMakesNoSummary(t *testing.T) {
 
 func TestDailyWithOnlyCheckoutsMakesNoSummary(t *testing.T) {
 	d, log, _ := newDaily(t)
-	d.Day = d.Day.AddDate(0, 0, 1)
 	next := day.AddDate(0, 0, 1)
+	d.Day = next.Add(18 * time.Hour)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Checkout, Time: next.Add(9 * time.Hour), Repo: "app", Branch: "main"}.Sealed()))
 
 	require.NoError(t, d.Run(t.Context()))
 
 	assert.Empty(t, d.Events)
+	assert.Contains(t, log.String(), "collect: 0 events\n")
 	assert.Equal(t, pipeline.Summary{}, d.Summary)
 	assert.Contains(t, log.String(), "summarize: no events; no report\n")
 }

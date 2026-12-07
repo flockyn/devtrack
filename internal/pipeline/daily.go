@@ -119,7 +119,7 @@ func (d *Daily) collect(ctx context.Context) error {
 		return err
 	}
 	d.Events = slices.DeleteFunc(evs, func(e event.Event) bool { return e.Type == event.Checkout })
-	d.logf("collect", "%d events", len(evs))
+	d.logf("collect", "%d events", len(d.Events))
 	return nil
 }
 
