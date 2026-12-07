@@ -116,7 +116,9 @@ func TestGitHubRunsNothingWithoutAnEventsCommitOfTheDefaultBranch(t *testing.T) 
 		"other branch": {"push", push(t, "refs/heads/backup", events)},
 		"a tag":        {"push", push(t, "refs/tags/main", events)},
 		"no commits":   {"push", push(t, "refs/heads/main")},
-		"ping":         {"ping", `{"zen":"Keep it logically awesome.","hook_id":1}`},
+		"impossible dates": {"push", push(t, "refs/heads/main",
+			commit("chore: events through 2026-12-01", []string{"events/2026/13/45.jsonl"}, []string{"events/2026/02/30.jsonl"}))},
+		"ping": {"ping", `{"zen":"Keep it logically awesome.","hook_id":1}`},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
