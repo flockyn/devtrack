@@ -1,0 +1,8 @@
+{"v":1,"id":"c1","type":"commit","time":"2026-12-07T09:00:00+07:00","repo":"app","subject":"Fix login"}
+{"v":1,"id":"c2","type":"checkout","time":"2026-12-07T09:01:00+07:00","repo":"app","branch":"main"}
+{"v":1,"id":"n1","type":"note","time":"2026-12-07T10:00:00+07:00","kind":"work","text":"Sprint planning"}
+{"v":1,"id":"n2","type":"note","time":"2026-12-07T10:30:00+07:00","kind":"blocker","text":"Waiting on access"}
+{"v":1,"id":"n3","type":"note","time":"2026-12-07T11:00:00+07:00","kind":"meeting","text":"Design review"}
+{"v":1,"id":"n3","type":"note","time":"2026-12-07T11:00:00+07:00","kind":"meeting","text":"Design review"}
+{"v":1,"id":"u1","type":"note_updated","time":"2026-12-07T12:00:00+07:00","target":"n1","target_time":"2026-12-07T10:00:00+07:00","kind":"meeting","text":"Sprint planning"}
+{"v":1,"id":"r1","type":"note_removed","time":"2026-12-07T12:05:00+07:00","target":"n2","target_time":"2026-12-07T10:30:00+07:00"}

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // chat is the configured chat id, as Telegram sends it.
@@ -448,6 +449,18 @@ func TestTelegramStatusSaysTodaysReportIsNotYetMade(t *testing.T) {
 		"\U0001F504 Log repo: synced 13:41\n    <code>" + hash + "</code> fix: a_b &amp; &lt;c&gt; in docs: 2026-12-07\n" +
 		"\U0001F4E8 Today's report: not yet\n" +
 		"⏰ Fallback run: weekdays 20:00"}, statusCard(t, dir))
+}
+
+func TestTelegramStatusCountsNotesAfterTheirCorrections(t *testing.T) {
+	t.Parallel()
+	// A commit, a checkout, a work note edited into a meeting, a removed
+	// blocker and a meeting written twice: one Git event and two meetings.
+	dir := statusRepo(t)
+	writeFile(t, dir, "events/2026/12/07.jsonl", fixtures.Events(t, "corrections.input.jsonl"))
+	texts := statusCard(t, dir)
+	require.Len(t, texts, 1)
+	lines := strings.Split(texts[0], "\n")
+	assert.Equal(t, []string{"\U0001F4DD Events today: 3", "    1 Git · 2 meeting"}, lines[2:4])
 }
 
 func TestTelegramStatusNamesTheFallbackSchedule(t *testing.T) {
