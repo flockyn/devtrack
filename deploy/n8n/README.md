@@ -127,7 +127,8 @@ fixture days. Where n8n cannot do the same:
 - **Change records of another format version** stop the run with an error.
 - **Built-in templates only.** n8n cannot run Go templates. The weekly-days and daily formats are rendered in code;
   a changed template in `.devtrack/`, another format, or a filename pattern with more than `{{.Field}}` values stops
-  the run with an error. The built-in day template of earlier versions is rendered as the current one.
+  the run with an error. The built-in day template of earlier versions is rendered as the current one, and the
+  built-in prompt published with it is replaced by the current one.
 - **Headings** are found with a line parser that knows ATX and setext headings, fenced code and lists, not
   goldmark; a day heading inside an HTML block or a block quote may be taken for a real one.
 - **The LLM** is any OpenAI-compatible chat completions endpoint, called with up to three tries. The answer checks and

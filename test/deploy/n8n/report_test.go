@@ -367,10 +367,40 @@ func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
 	out := res.Out[0]
 	assert.Equal(t, "logs/2026/2026_W49_Nov_30-Dec_04.md", out["path"])
 	assert.Equal(t, "events/2026/12/01.generated.md", out["generated"])
-	assert.Equal(t, string(fixtures.V1(t, "devtrack/prompt.md")), out["system"])
+	prompt, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	assert.Equal(t, prompt, out["system"], "the current built-in prompt, not the earlier one")
 	assert.Equal(t, "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **shop** · shop · in progress · 09:30–11:45\n    - Add login form\n"+
 		"- **Add login form** · merged, checks passing · [#12](https://gitlab.example.com/team/app/-/merge_requests/12)\n"+
 		"- **Fix the header** · waiting for review · [#7](https://github.example.com/team/web/pull/7)\n", out["plain"])
+}
+
+// TestLoadDayAsksWithTheCurrentPromptForTheEarlierBuiltInOne reads a log
+// repo that the earlier devtrack published its built-in templates to.
+func TestLoadDayAsksWithTheCurrentPromptForTheEarlierBuiltInOne(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	current, err := report.LoadPrompt("")
+	require.NoError(t, err)
+	for name, c := range map[string]struct{ published, want string }{
+		"the 1.0 prompt":             {string(fixtures.N8nFile(t, "prompt-1.0.input.md")), current},
+		"a prompt of the user's own": {"A prompt of the user's own.\n", "A prompt of the user's own.\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeFile(t, dir, "events/2026/12/01.jsonl", fixtures.V1(t, "events.jsonl"))
+			for _, name := range []string{"report.toml", "weekly-days/day.md.tmpl", "weekly-days/file.md.tmpl"} {
+				writeFile(t, dir, ".devtrack/"+name, fixtures.V1(t, "devtrack/"+name))
+			}
+			writeFile(t, dir, ".devtrack/prompt.md", []byte(c.published))
+
+			res := runCode(t, w, "Load day", loadDay(dir, "2026-12-01"))
+
+			require.Len(t, res.Out, 1)
+			assert.Equal(t, c.want, res.Out[0]["system"])
+		})
+	}
 }
 
 func TestLoadDayWithoutEventsMakesNoReport(t *testing.T) {
