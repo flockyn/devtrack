@@ -164,10 +164,9 @@ func remoteKey(raw string) string {
 	return strings.ToLower(u.Hostname() + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), ".git"))
 }
 
-// change returns a request as a report change, with its status in plain
-// words: merged, waiting for review or closed, then checks passing or
-// failing when its pipeline passed or failed. A request the user only
-// reviewed is reviewed, or approved, whatever its state.
+// change returns a request as a report change, its status in plain words:
+// merged, waiting for review or closed, then checks passing or failing; a
+// request the user only reviewed is reviewed or approved, whatever its state.
 func change(c host.Change) report.Change {
 	if c.Role == host.RoleReviewer {
 		state := "reviewed"

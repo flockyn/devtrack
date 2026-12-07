@@ -88,6 +88,19 @@ full (never appended to):
       "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
       "pipeline": "success",
       "project": "Shop App"
+    },
+    {
+      "repo": "",
+      "remote": "https://gitlab.example.com/team/shop.git",
+      "branch": "feature/partners",
+      "number": 8,
+      "title": "Partner sign-up",
+      "state": "opened",
+      "url": "https://gitlab.example.com/team/shop/-/merge_requests/8",
+      "pipeline": "failed",
+      "project": "Shop",
+      "role": "reviewer",
+      "approved": true
     }
   ]
 }
@@ -95,8 +108,9 @@ full (never appended to):
 
 `state` and `pipeline` are as the code host gives them; `pipeline` is empty when there is none. `project` is
 the project's name on the code host (the GitLab project's name, the GitHub repository's name), left out when there is
-none. A later lookup
-replaces the records of the branches it looked up and keeps the rest.
+none. A request found by a host with `mine = true` also has `role`, what you did on it that day (`author`, `merger`,
+`closer` or `reviewer`, the most significant one), and `approved: true` when your review that day approved it; both
+are left out otherwise. A later lookup replaces the records of the branches it looked up and keeps the rest.
 
 ### Generated lines
 

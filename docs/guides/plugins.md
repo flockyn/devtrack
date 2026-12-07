@@ -39,22 +39,33 @@ of its head commit: failure if any failed, else pending if any is unfinished, el
 Work done only in a host's web UI leaves no Git event on your machine: opening a release merge request in the
 browser, merging a request after review, closing one. With `mine = true` on a host, the lookup also asks it for the
 requests you opened, merged, closed, reviewed or approved that day, in your time zone, whatever the branch. A request
-found both ways is listed once. A request goes under the repo of that day's events whose remote holds it; one of a
-project without events that day is a task of its own under the project's name. The records in
+found both ways is listed once. A request you opened, merged or closed goes under the repo of that day's events whose
+remote holds it; one of a project without events that day is a task of its own under the project's name. A request you
+only reviewed or approved is always a task of its own, and the repo's branches without a request of their own still
+show as `in progress`. The records in
 `events/YYYY/MM/DD.changes.json` give its role (`author`, `merger`, `closer` or `reviewer`, the most significant one
 when several apply) and `approved` when your review approved it.
 
 A request you only reviewed shows as `reviewed`, or `approved`, instead of its own status, so the report does not
 claim it as your work, and the summary words it as a review, such as "Reviewed the referral feature". Requests that
-others only updated or commented on are not included, nor ones you only commented on without being a reviewer; your
-own reviews and approvals are.
+others only updated or commented on are not included, nor ones you only commented on without a review.
 
-On GitLab the plugin lists the merge requests you wrote, merged or review, updated since the start of the day, and
-keeps those you opened, merged or closed within it, and those you review where you left a note or approved within
-it. The token needs `read_api`. On GitHub it searches for pull requests you wrote that were created or closed that
-day, that involve you and were merged that day, and that you reviewed, updated since the start of the day, and keeps
-those you opened, merged, closed or submitted a review of that day. The token needs `repo` (a classic token), or
-"Pull requests: read" on the repositories (a fine-grained one).
+Each query is bounded to the day, so a request last updated after it is not found when you run a past day with
+`devtrack daily --date`.
+
+On GitLab the plugin lists the merge requests you wrote, merged or are an assigned reviewer of, last updated within
+the day, and keeps those you opened, merged or closed within it, and those you review where you left a note,
+requested changes or approved within it. Only requests where you are an assigned reviewer are read for reviews and
+approvals, so approving a request you were not assigned to is missed. A request you closed is found only when you
+wrote, merged or review it. Finding the requests you merged needs GitLab 17.0 or later; older versions ignore that
+filter, so the plugin pages through every request of the instance updated that day instead, which costs more calls
+but attributes nothing wrongly. The token needs `read_api`.
+
+On GitHub it searches for pull requests you wrote that were created that day, that involve you and were closed or
+merged that day, and that you reviewed and were updated that day, and keeps those you opened, merged, closed or
+submitted a review of that day. A pull request you merged or closed without writing, reviewing, commenting on or
+being assigned to it is not found, and GitHub search stops at 1000 results per query. The token needs `repo` (a
+classic token), or "Pull requests: read" on the repositories (a fine-grained one).
 
 ### Hosts behind a VPN
 
