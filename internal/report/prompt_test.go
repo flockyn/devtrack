@@ -13,7 +13,11 @@ func TestLoadPromptDefault(t *testing.T) {
 	for _, name := range []string{"", DefaultPrompt} {
 		p, err := LoadPrompt(name)
 		require.NoError(t, err)
-		for _, rule := range []string{"hand-written line", "Statuses come only from the data", "deployed", "SHA", "Meetings"} {
+		for _, rule := range []string{
+			"stand-up update", "not only engineers", "past tense", "one item", "branch names", "commit prefixes", "SHAs",
+			"file paths", "meta line", "unchanged", "hand-written line", "deployed or released", "Keep every link",
+			"Next items come only from", "Never guess",
+		} {
 			assert.Contains(t, p, rule)
 		}
 	}
