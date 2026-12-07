@@ -96,3 +96,57 @@ func TestCheckURL(t *testing.T) {
 	assert.Error(t, checkURL("example.com"))
 	assert.EqualError(t, checkURL("ftp://u:pw@example.com"), `"ftp://u:********@example.com" is not an http or https URL`)
 }
+
+func TestValidateAcceptsDiffSettings(t *testing.T) {
+	doc := `[diffs]
+mode = "stats"
+max_lines = 200
+exclude = ["internal/billing/**", "*.sql"]
+strict = true
+[[diffs.override]]
+path = "~/oss/**"
+mode = "lines"
+[[diffs.override]]
+host = "gitlab.example.com"
+mode = "off"
+`
+	assert.Empty(t, validateDoc(t, doc))
+}
+
+func TestValidateReportsBadDiffSettings(t *testing.T) {
+	notMode := func(m string) string { return `"` + m + `" is not a mode; use off, stats or lines` }
+	tests := map[string]struct {
+		doc  string
+		key  string
+		want string
+	}{
+		"bad mode":          {doc: "[diffs]\nmode = \"full\"\n", key: "diffs.mode", want: notMode("full")},
+		"no lines":          {doc: "[diffs]\nmax_lines = 0\n", key: "diffs.max_lines", want: "must be 1 or more"},
+		"bad exclude":       {doc: "[diffs]\nexclude = [\"[a\"]\n", key: "diffs.exclude[0]", want: `"[a" is not a glob pattern`},
+		"empty exclude":     {doc: "[diffs]\nexclude = [\"\"]\n", key: "diffs.exclude[0]", want: "empty pattern"},
+		"override bad mode": {doc: "[[diffs.override]]\nhost = \"example.com\"\nmode = \"all\"\n", key: "diffs.override[0].mode", want: notMode("all")},
+		"override no mode":  {doc: "[[diffs.override]]\nhost = \"example.com\"\n", key: "diffs.override[0].mode", want: notMode("")},
+		"override no match": {doc: "[[diffs.override]]\nmode = \"off\"\n", key: "diffs.override[0]", want: "set path or host"},
+		"override both": {doc: "[[diffs.override]]\npath = \"~/x\"\nhost = \"example.com\"\nmode = \"off\"\n",
+			key: "diffs.override[0]", want: "set path or host, not both"},
+		"override bad glob": {doc: "[[diffs.override]]\npath = \"~/[x\"\nmode = \"off\"\n", key: "diffs.override[0].path", want: `"~/[x" is not a glob pattern`},
+		"override URL as host": {doc: "[[diffs.override]]\nhost = \"https://example.com\"\nmode = \"off\"\n",
+			key: "diffs.override[0].host", want: `"https://example.com" is not a host name; use one such as "gitlab.example.com"`},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			ps := validateDoc(t, tt.doc)
+			if assert.Len(t, ps, 1) {
+				assert.Equal(t, tt.key, ps[0].Key)
+				assert.Equal(t, tt.want, ps[0].Message)
+			}
+		})
+	}
+}
+
+func TestDefaultTurnsDiffsOff(t *testing.T) {
+	d := Default().Diffs
+	assert.Equal(t, DiffsOff, d.Mode)
+	assert.Equal(t, 400, d.MaxLines)
+	assert.False(t, d.Strict)
+}

@@ -164,6 +164,20 @@ The year-end archive. See [Year-end archive](#year-end-archive) below.
 | `send_to_outputs` | `true` | Hand the zip to outputs that take it: `gdrive` uploads it, `telegram` sends a one-line summary. |
 | `local_retention` | `0` | Days to keep the local copies of events of archived years once the log repo has them; `0` deletes them. Unpushed days always stay. |
 
+### `[diffs]`
+
+What the report may learn of each commit's changes, beyond its subject. The hook records it on this machine, filtered
+there, and the push sends it to the log repo, where the report's LLM reads it. Off by default; read the
+[privacy guide](privacy.md#commit-changes) before turning it on.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `mode` | `"off"` | `off` records nothing. `stats` records the commit message body and each changed file's path with its added and removed line counts. `lines` records `stats` plus the changed lines, without context lines, after the filters. |
+| `max_lines` | `400` | Changed lines kept per commit. A commit with more is recorded as `stats`. |
+| `exclude` | `[]` | Path globs, relative to the repo, whose files keep only their path and counts, besides the built-in ones. A pattern without `/` matches a file name in any folder; `**` matches any number of folders. |
+| `strict` | `false` | `true` drops a hunk the secret filter finds anything in, and marks its file `skipped: "secret"`, instead of masking the match. |
+| `override` | `[]` | `[[diffs.override]]` tables, each with `mode` and either `path`, a folder glob of repos such as `"~/code/oss/**"`, or `host`, the code host of the repo's origin such as `"gitlab.example.com"`. The most specific match sets the repo's mode: a `path` before a `host`, and the longer `path` of two. |
+
 ### `[[hosts]]`
 
 Code hosts, to look up the merge and pull requests of the day's branches. Add one table per host. A host is asked

@@ -36,6 +36,7 @@ type Config struct {
 	Pipeline   Pipeline  `toml:"pipeline"`
 	Outputs    []Section `toml:"outputs,omitempty"`
 	Archive    Archive   `toml:"archive"`
+	Diffs      Diffs     `toml:"diffs"`
 
 	file string
 	pos  positions
@@ -99,6 +100,29 @@ type Archive struct {
 	LocalRetention  int      `toml:"local_retention"` // days; 0 deletes pushed local events
 }
 
+// Diff modes: how much of each commit's changes is recorded for the report.
+const (
+	DiffsOff   = "off"   // nothing
+	DiffsStats = "stats" // the message body and each file's path and line counts
+	DiffsLines = "lines" // stats, plus the changed lines after the filters
+)
+
+// Diffs selects what is recorded of each commit's changes for the report.
+type Diffs struct {
+	Mode     string         `toml:"mode"`      // off, stats or lines
+	MaxLines int            `toml:"max_lines"` // changed lines kept per commit; more falls back to stats
+	Exclude  []string       `toml:"exclude"`   // path globs whose lines are never kept, besides the defaults
+	Strict   bool           `toml:"strict"`    // drop a hunk with a secret instead of masking it
+	Override []DiffOverride `toml:"override"`
+}
+
+// DiffOverride sets the diff mode of the repos in a folder or on a code host.
+type DiffOverride struct {
+	Path string `toml:"path"` // folder glob of repos
+	Host string `toml:"host"` // code host of the repos' origin
+	Mode string `toml:"mode"`
+}
+
 // Default returns a config with every default set and no plugins.
 func Default() Config {
 	return Config{
@@ -117,6 +141,7 @@ func Default() Config {
 			RemoveOriginals: true,
 			SendToOutputs:   true,
 		},
+		Diffs: Diffs{Mode: DiffsOff, MaxLines: 400},
 	}
 }
 
