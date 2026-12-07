@@ -87,8 +87,8 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 }
 
 // Mine returns the merge requests the token's user opened, merged, closed,
-// reviewed or approved on day: those they wrote, merged or review, updated
-// since the day, kept when one of these happened within it.
+// reviewed or approved on day: those they wrote, merged or review, last
+// updated within the day, kept when one of these happened within it.
 func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	l := mine{h: h, w: host.DayOf(day)}
 	var me user
@@ -99,7 +99,10 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	var out []host.Change
 	names := map[int]string{} // project id -> name
 	for _, by := range []string{"author_id", "merge_user_id", "reviewer_id"} {
-		query := url.Values{"scope": {"all"}, by: {strconv.Itoa(me.ID)}, "updated_after": {l.w.Start.Format(time.RFC3339)}, "per_page": {"100"}}
+		query := url.Values{
+			"scope": {"all"}, by: {strconv.Itoa(me.ID)}, "per_page": {"100"},
+			"updated_after": {l.w.Start.Format(time.RFC3339)}, "updated_before": {l.w.End.Format(time.RFC3339)},
+		}
 		mrs, err := list[mergeRequest](ctx, h, listing{"/merge_requests", query})
 		if err != nil {
 			return nil, err

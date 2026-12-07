@@ -313,6 +313,11 @@ func filterMergeRequests(t *testing.T, all []map[string]any, query url.Values) [
 		require.NoError(t, err)
 		reviewers, _ := m["reviewers"].([]any)
 		match := !updated.Before(after)
+		if query.Has("updated_before") {
+			before, err := time.Parse(time.RFC3339, query.Get("updated_before"))
+			require.NoError(t, err)
+			match = match && updated.Before(before)
+		}
 		switch {
 		case query.Has("author_id"):
 			match = match && id(m["author"]) == query.Get("author_id")
@@ -355,7 +360,7 @@ func TestMineReportsTheRequestsTheUserWorkedOnThatDay(t *testing.T) {
 	}, got)
 }
 
-func TestMineAsksForRequestsUpdatedSinceTheStartOfTheDay(t *testing.T) {
+func TestMineAsksForRequestsUpdatedWithinTheDay(t *testing.T) {
 	h, asked := mineServer(t)
 	late := time.Date(2026, time.December, 3, 23, 30, 0, 0, time.FixedZone("CET", 60*60))
 
@@ -368,10 +373,23 @@ func TestMineAsksForRequestsUpdatedSinceTheStartOfTheDay(t *testing.T) {
 			lists = append(lists, p)
 		}
 	}
-	since := url.QueryEscape("2026-12-03T00:00:00+01:00")
+	within := "&updated_after=" + url.QueryEscape("2026-12-03T00:00:00+01:00") +
+		"&updated_before=" + url.QueryEscape("2026-12-04T00:00:00+01:00")
 	assert.ElementsMatch(t, []string{
-		"/api/v4/merge_requests?author_id=7&page=1&per_page=100&scope=all&updated_after=" + since,
-		"/api/v4/merge_requests?merge_user_id=7&page=1&per_page=100&scope=all&updated_after=" + since,
-		"/api/v4/merge_requests?page=1&per_page=100&reviewer_id=7&scope=all&updated_after=" + since,
+		"/api/v4/merge_requests?author_id=7&page=1&per_page=100&scope=all" + within,
+		"/api/v4/merge_requests?merge_user_id=7&page=1&per_page=100&scope=all" + within,
+		"/api/v4/merge_requests?page=1&per_page=100&reviewer_id=7&scope=all" + within,
 	}, lists)
+}
+
+func TestMineForAPastDayReadsNoRequestUpdatedAfterIt(t *testing.T) {
+	h, asked := mineServer(t)
+
+	got, err := h.Mine(context.Background(), day.AddDate(0, 0, -2))
+
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	for _, p := range asked() {
+		assert.False(t, strings.HasPrefix(p, "/api/v4/projects/"), "read %s", p)
+	}
 }
