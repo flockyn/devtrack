@@ -36,9 +36,15 @@ var secrets = []secret{
 	{re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`)},
 	{re: regexp.MustCompile(`-----(?:BEGIN|END) [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`)},
 	// The user and password of a connection string.
-	{re: regexp.MustCompile(`(\b[a-z][a-z0-9+.-]*://)[^\s/:@'"]+:[^\s/@'"]+(@)`)},
+	{re: regexp.MustCompile(`(?i)(\b[a-z][a-z0-9+.-]*://)[^\s/:@'"]*:[^\s/@'"]+(@)`)},
+	// A user and password given to curl, and an Authorization header's.
+	{re: regexp.MustCompile(`((?:^|\s)(?:-u|--user)[=\s]\s*["']?)[^\s"':]*:[^\s"']+()`)},
+	{re: regexp.MustCompile(`(?i)(\b(?:Basic|Bearer)\s+)[A-Za-z0-9._~+/-]{6,}=*()`)},
 	// A quoted value assigned to a name of a password, secret, token or key.
 	{re: regexp.MustCompile(`(?i)(\b[\w.-]*(?:password|passwd|pwd|secret|token|api_?key|access_?key|auth_?key|credential)[\w.-]*["']?\s*(?::=|=>|=|:)\s*["'])[^"'\s]{3,}(["'])`)},
+	// An unquoted value of such a name, as YAML, INI, properties files and
+	// connection strings give it; a value going on into code is left alone.
+	{re: regexp.MustCompile(`(?i)(\b[\w.-]*` + secretName + `[\w.-]*["']?[ \t]*[:=][ \t]*)` + unquotedValue + `([\s;,&"'` + "`" + `)\]}]|$)`), keep: noValue},
 	// An unquoted value of such an environment variable.
 	{re: regexp.MustCompile(`^(\s*(?:export\s+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*\s*=\s*)[^\s"'$]\S*()$`)},
 	// Email addresses, phone numbers, IP addresses and host names, but for
@@ -50,6 +56,24 @@ var secrets = []secret{
 	{re: regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`), keep: exampleIP},
 	{re: regexp.MustCompile(`\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b`), keep: exampleIP},
 	{re: regexp.MustCompile(`\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|app|cloud|ai|co|info|biz|tech|xyz|site|online|internal|local|lan|corp|intranet|(?:co|com|ac|or|go|net|org)\.[a-z]{2})\b`), keep: exampleHost},
+}
+
+const (
+	// secretName is part of a name that holds a secret, in any case.
+	secretName = `(?:password|passwd|pwd|secret|token|api[_.-]?key|access[_.-]?key|auth[_.-]?key|private[_.-]?key|credential)`
+	// unquotedValue is a value that is neither quoted, a reference nor code.
+	unquotedValue = `[^\s"'` + "`" + `;,&=$({\[<)\]}][^\s"'` + "`" + `;,&()\[\]{}]*`
+)
+
+// noValue reports whether an unquoted secret assignment sets no value.
+func noValue(match string) bool {
+	v := strings.TrimRight(match, " \t;,&\"'`)]}")
+	v = strings.ToLower(v[strings.LastIndexAny(v, ":= \t")+1:])
+	switch v {
+	case "null", "nil", "none", "true", "false", "undefined", "~":
+		return true
+	}
+	return false
 }
 
 // maskSecrets returns line with each secret masked, and whether it found any.

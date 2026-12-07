@@ -25,7 +25,33 @@ var (
 	dbURL       = "postgres://app:" + "hunter2" + "@db.example.com:5432/shop"
 	passwordSet = `password = "` + "s3cr3t-value" + `"`
 	envToken    = "API_TOKEN=" + "abc123def456"
+	plainPass   = "hunter2" + "xyz"
+	awsSecret   = "wJalrXUtnFEMI" + "/K7MDENG/bPxRfiCY" + "EXAMPLEKEY"
 )
+
+func TestMaskSecretsMasksUnquotedSecrets(t *testing.T) {
+	tests := map[string]struct{ line, want string }{
+		"compose variable":  {"      POSTGRES_PASSWORD: " + plainPass, "      POSTGRES_PASSWORD: «redacted»"},
+		"YAML":              {"password: " + plainPass, "password: «redacted»"},
+		"properties":        {"spring.datasource.password=" + plainPass, "spring.datasource.password=«redacted»"},
+		"INI":               {"aws_secret_access_key = " + awsSecret, "aws_secret_access_key = «redacted»"},
+		"key=value DSN":     {`"host=db user=app password=` + plainPass + `"`, `"host=db user=app password=«redacted»"`},
+		"ADO.NET string":    {"Server=db;Pwd=" + plainPass + ";", "Server=db;Pwd=«redacted»;"},
+		"URL without user":  {"redis://:" + plainPass + "@cache:6379", "redis://«redacted»@cache:6379"},
+		"curl user":         {"curl -u admin:" + plainPass + " https://x", "curl -u «redacted» https://x"},
+		"basic auth header": {"-H 'Authorization: Basic " + "YWRtaW46" + "aHVudGVy'", "-H 'Authorization: Basic «redacted»'"},
+		"bearer token":      {"Authorization: Bearer " + "abc123" + "def456", "Authorization: Bearer «redacted»"},
+		"dashed key":        {"api-key: " + plainPass, "api-key: «redacted»"},
+		"private key name":  {"PRIVATE.KEY=" + plainPass, "PRIVATE.KEY=«redacted»"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, found := maskSecrets(tt.line)
+			assert.Equal(t, tt.want, got)
+			assert.True(t, found)
+		})
+	}
+}
 
 func TestMaskSecretsMasksEachKind(t *testing.T) {
 	tests := map[string]struct{ line, want string }{
@@ -75,6 +101,11 @@ func TestMaskSecretsLeavesOrdinaryCodeAlone(t *testing.T) {
 		"System.Net.Http",
 		"var timeout = 30 * time.Second",
 		"total := 1234567890",
+		"password := hash(x)",
+		"if cfg.Password == \"\" {",
+		"token = os.Getenv(\"TOKEN\")",
+		"password: null",
+		"req.Header.Set(\"Authorization\", \"Bearer \"+token)",
 	} {
 		got, found := maskSecrets(line)
 		assert.Equal(t, line, got)
