@@ -164,11 +164,15 @@ func (l mine) change(ctx context.Context, mr mergeRequest, reviewing bool) (host
 	return c, nil
 }
 
-// approvedNote is the body of the system note GitLab adds on an approval.
-const approvedNote = "approved this merge request"
+// The bodies of the system notes GitLab adds on an approval and on a
+// review that requests changes (GitLab 17.0 and later).
+const (
+	approvedNote         = "approved this merge request"
+	requestedChangesNote = "requested changes"
+)
 
-// review reports whether the user left a note or an approval on mr within
-// the day, and whether it was an approval.
+// review reports whether the user left a note, an approval or a request for
+// changes on mr within the day, and whether they approved it.
 func (l mine) review(ctx context.Context, mr mergeRequest) (reviewed, approved bool, err error) {
 	path := "/projects/" + strconv.Itoa(mr.ProjectID) + "/merge_requests/" + strconv.Itoa(mr.IID) + "/notes"
 	notes, err := list[note](ctx, l.h, listing{path, url.Values{"per_page": {"100"}}})
@@ -177,7 +181,7 @@ func (l mine) review(ctx context.Context, mr mergeRequest) (reviewed, approved b
 			continue
 		}
 		approved = approved || (n.System && n.Body == approvedNote)
-		reviewed = reviewed || !n.System || n.Body == approvedNote
+		reviewed = reviewed || !n.System || n.Body == approvedNote || n.Body == requestedChangesNote
 	}
 	return reviewed, approved, err
 }

@@ -350,6 +350,8 @@ func TestMineReportsTheRequestsTheUserWorkedOnThatDay(t *testing.T) {
 			Branch: host.Branch{Remote: remote, Name: "feature/partners"}, Role: host.RoleReviewer},
 		{Number: 25, Title: "Rate limit", State: "opened", URL: web + "25", Pipeline: "success", Project: "Sign-in App",
 			Branch: host.Branch{Remote: remote, Name: "fix/rate-limit"}, Role: host.RoleReviewer, Approved: true},
+		{Number: 29, Title: "Payout limits", State: "opened", URL: web + "29", Pipeline: "success", Project: "Sign-in App",
+			Branch: host.Branch{Remote: remote, Name: "fix/payout-limits"}, Role: host.RoleReviewer},
 	}, got)
 }
 
