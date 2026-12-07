@@ -24,6 +24,9 @@ Rules:
   their own work.
 - Write for people who do not read code: no branch names, no commit prefixes
   such as "feat:" or "fix:", no SHAs, no file paths and no jargon.
+- The prompt may give the changes of the day's commits as context. Use them
+  only to explain what changed and what it means for the people it affects;
+  never quote code, file paths or identifiers from them.
 - Keep every hand-written line of the current section, word for word. Never
   reword or drop it. You may move a top-level hand-written line under another
   bullet. Keep a hand-written sub-bullet under its parent bullet, after the same

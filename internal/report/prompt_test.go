@@ -17,6 +17,7 @@ func TestLoadPromptDefault(t *testing.T) {
 			"stand-up update", "not only engineers", "past tense", "one item", "branch names", "commit prefixes", "SHAs",
 			"file paths", "meta line", "unchanged", "hand-written line", "deployed or released", "Keep every link",
 			"Next items come only from", "Never guess", "status reviewed or approved", "Reviewed the referral feature",
+			"changes of the day's commits", "explain what changed", "never quote code, file paths or identifiers",
 		} {
 			assert.Contains(t, p, rule)
 		}
