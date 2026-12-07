@@ -32,6 +32,13 @@
 // A day template must start with the day's heading, "## {{.Heading}}": the
 // heading text is how [ReplaceSection] finds the section again.
 //
+// The built-in day templates write a stand-up update: "**✅ Done**" with one
+// item per task, meeting and work entry from [DayView.Done], each
+// "- **title** · meta" with its sub-bullets, the meta being the project, the
+// status, the request links and the time joined by " · "; then
+// "**🚧 Blockers**" and "**➡️ Next**" with their bullets, each label only when
+// it has any. A day with nothing keeps just its heading.
+//
 // # Sections
 //
 // [ReplaceSection] parses the report with goldmark and replaces only the

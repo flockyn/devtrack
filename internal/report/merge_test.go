@@ -16,20 +16,18 @@ import (
 )
 
 const (
-	plainFriday = "## Friday - Dec_05\n\n" +
-		"- Review onboarding docs\n" +
-		"- payment-service\n" +
-		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n"
-	oldFriday = "## Friday - Dec_05\n\n" +
-		"- Review onboarding docs\n" +
+	plainFriday = "## Friday - Dec_05\n\n**✅ Done**\n\n" +
+		"- **payment-service** · payment-service · merged · [#104](https://git.example.com/acme/payment-service/-/merge_requests/104)\n" +
+		"- **Review onboarding docs**\n"
+	oldFriday = "## Friday - Dec_05\n\n**✅ Done**\n\n" +
+		"- **payment-service** · payment-service · opened · [#104](https://git.example.com/acme/payment-service/-/merge_requests/104)\n" +
+		"- **Review onboarding docs**\n" +
 		"- Called the bank about   the sandbox\n" +
-		"    - [ticket](https://help.example.com/t/7)\n" +
-		"- payment-service\n" +
-		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) opened\n"
-	goodFriday = "## Friday - Dec_05\n\n" +
-		"- Review onboarding docs\n" +
-		"- Payment tokenization release\n" +
-		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n" +
+		"    - [ticket](https://help.example.com/t/7)\n"
+	goodFriday = "## Friday - Dec_05\n\n**✅ Done**\n\n" +
+		"- **Payment tokenization release** · payment-service · merged · [#104](https://git.example.com/acme/payment-service/-/merge_requests/104)\n" +
+		"    - Finished the payment tokenization work.\n" +
+		"- **Review onboarding docs**\n" +
 		"- Called the bank about the sandbox\n" +
 		"    - [ticket](https://help.example.com/t/7)\n"
 )
@@ -80,7 +78,7 @@ func TestFallbackKeepsHandWrittenLinesAndAppendsThePlainList(t *testing.T) {
 
 func TestFallbackWithoutHandWrittenLinesIsThePlainList(t *testing.T) {
 	assert.Equal(t, plainFriday, string(Fallback(nil, []byte(plainFriday))))
-	assert.Equal(t, plainFriday, string(Fallback([]byte("## Friday - Dec_05\n\n- Review onboarding docs\n"), []byte(plainFriday))))
+	assert.Equal(t, plainFriday, string(Fallback([]byte("## Friday - Dec_05\n\n**✅ Done**\n\n- **Review onboarding docs**\n"), []byte(plainFriday))))
 }
 
 func newMerger(t *testing.T, model llm.LLM) Merger {
@@ -102,10 +100,10 @@ func TestMergeUsesAValidAnswer(t *testing.T) {
 	got, err := newMerger(t, model).Merge(t.Context(), Current{Doc: doc}, fridayDay())
 
 	require.NoError(t, err)
-	generated := "## Friday - Dec_05\n\n" +
-		"- Review onboarding docs\n" +
-		"- Payment tokenization release\n" +
-		"    - [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n"
+	generated := "## Friday - Dec_05\n\n**✅ Done**\n\n" +
+		"- **Payment tokenization release** · payment-service · merged · [#104](https://git.example.com/acme/payment-service/-/merge_requests/104)\n" +
+		"    - Finished the payment tokenization work.\n" +
+		"- **Review onboarding docs**\n"
 	assert.Equal(t, Merged{Section: []byte(goodFriday), Generated: []byte(generated)}, got)
 }
 
@@ -190,7 +188,7 @@ func mergedOnce(t *testing.T) Current {
 	t.Helper()
 	first, err := newMerger(t, nil).Merge(t.Context(), Current{}, branchDay(false))
 	require.NoError(t, err)
-	edited := strings.Replace(string(first.Section), "\n\n", "\n\n- Called the bank about the sandbox\n", 1)
+	edited := strings.Replace(string(first.Section), "\n\n", "\n\n- Called the bank about the sandbox\n\n", 1)
 	return Current{Doc: []byte("# Week\n\n" + edited), Generated: first.Generated}
 }
 
@@ -203,7 +201,7 @@ func TestMergeAgainReplacesTheLinesOfAnEarlierMergeGolden(t *testing.T) {
 
 func TestMergeAgainAsksTheLLMWithoutTheLinesOfAnEarlierMerge(t *testing.T) {
 	cur := mergedOnce(t)
-	current := "## Friday - Dec_05\n\n- Called the bank about the sandbox\n- app\n    - Add login form\n"
+	current := "## Friday - Dec_05\n\n- Called the bank about the sandbox\n\n**✅ Done**\n\n    - Add login form\n"
 	model := mocks.NewMockLLM(t)
 	m := newMerger(t, model)
 	plain, err := m.Format.RenderDay(branchDay(true))
@@ -289,18 +287,17 @@ func TestFallbackMakesAnIndentedLineWithoutAParentTopLevel(t *testing.T) {
 }
 
 func TestMergeAgainAsksTheLLMWithALineWhoseParentIsGoneAtTheTop(t *testing.T) {
-	cur := mergedWith(t, requestDay("Review onboarding docs", "passed"), "checks passed", "        - Waiting on the design review")
-	cur.Doc = []byte(strings.Replace(string(cur.Doc), "open, checks passed", "open", 1))
-	cur.Generated = []byte(strings.Replace(string(cur.Generated), "open, checks passed", "open", 1))
-	current := "## Friday - Dec_05\n\n- Waiting on the design review\n\n- Review onboarding docs\n- app\n" +
-		"    - Add login form\n"
+	cur := mergedWith(t, requestDay("Review onboarding docs", "passed"), "Add login form", "        - Waiting on the design review")
+	current := "## Friday - Dec_05\n\n- Waiting on the design review\n\n**✅ Done**\n\n" +
+		"- **app** · app · open, checks passed · [#7](https://github.com/acme/app/pull/7)\n- **Review onboarding docs**\n"
 	model := mocks.NewMockLLM(t)
 	model.EXPECT().Complete(mock.Anything, "the rules", mock.MatchedBy(func(p string) bool {
 		return strings.Contains(p, "Current section:\n\n"+current+"\nData:")
 	})).Return("", errors.New("overloaded")).Once()
 
 	_, err := newMerger(t, model).Merge(t.Context(), cur, Day{Date: date(2025, 12, 5), Work: []Entry{{Text: "Review onboarding docs"}},
-		Tasks: []Task{{Repo: "app", Lines: []string{"Add login form"}}}})
+		Tasks: []Task{{Repo: "app", Lines: []string{"Fix the login form"},
+			Changes: []Change{{Number: 7, URL: "https://github.com/acme/app/pull/7", State: "open, checks passed"}}}}})
 
 	require.NoError(t, err)
 }

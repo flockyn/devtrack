@@ -87,7 +87,7 @@ func TestBotShowsTodaysSection(t *testing.T) {
 
 	got := reply(t, f, "/today")
 
-	assert.Regexp(t, `^## \w+ - \w{3}_\d{2}\n\n- Review backlog\n$`, got)
+	assert.Regexp(t, `^## \w+ - \w{3}_\d{2}\n\n\*\*✅ Done\*\*\n\n- \*\*Review backlog\*\*\n$`, got)
 }
 
 func TestBotShowsTheWeeksFile(t *testing.T) {

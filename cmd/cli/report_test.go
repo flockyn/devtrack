@@ -46,7 +46,7 @@ func TestReportPreviewPrintsThePlainListWithoutAnLLM(t *testing.T) {
 	out, err := run(t, "dev", "report", "preview", "--date", "2026-12-01")
 
 	require.NoError(t, err)
-	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Review backlog\n", out)
+	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n**✅ Done**\n\n- **Review backlog**\n", out)
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, doc, string(got), "preview writes nothing")

@@ -8,6 +8,8 @@
 
 ## Thursday - Jan_01
 
-- Year-end on-call [09:00 - 13:00]
+**✅ Done**
+
+- **Year-end on-call** · 09:00–13:00
 
 ## Friday - Jan_02

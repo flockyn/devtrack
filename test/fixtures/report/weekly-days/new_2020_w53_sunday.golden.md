@@ -12,4 +12,6 @@
 
 ## Sunday - Jan_03
 
-- Weekend migration check
+**✅ Done**
+
+- **Weekend migration check**

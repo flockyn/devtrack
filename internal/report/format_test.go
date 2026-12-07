@@ -36,6 +36,8 @@ func TestRenderFileGolden(t *testing.T) {
 func TestRenderDayGolden(t *testing.T) {
 	empty := Day{Date: date(2026, 1, 1)}
 	onlyBlockers := Day{Date: date(2025, 12, 3), Blockers: []Entry{{Text: "VPN down", Time: TimeRange{From: "13:00"}}}}
+	withBlocker := standupDay()
+	withBlocker.Blockers = []Entry{{Text: "Waiting for the payment sandbox key"}}
 	tests := []struct {
 		format string
 		day    Day
@@ -45,6 +47,9 @@ func TestRenderDayGolden(t *testing.T) {
 		{FormatWeeklyDays, empty, "weekly-days/day_empty.golden.md"},
 		{FormatWeeklyDays, onlyBlockers, "weekly-days/day_blockers.golden.md"},
 		{FormatDaily, sampleDay(), "daily/day_full.golden.md"},
+		{FormatWeeklyDays, standupDay(), "weekly-days/day_standup.golden.md"},
+		{FormatWeeklyDays, withBlocker, "weekly-days/day_standup_blockers.golden.md"},
+		{FormatDaily, standupDay(), "daily/day_standup.golden.md"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.golden, func(t *testing.T) {

@@ -29,9 +29,10 @@ echo "a heading inside a code fence is not a heading"
 
 ## Thursday - Dec_04
 
-- Meetings
-    - Standup [09:00 - 09:15]
-    - Retro [16:00 - 17:00]
+**✅ Done**
+
+- **Standup** · meeting · 09:00–09:15
+- **Retro** · meeting · 16:00–17:00
 
 ## Friday - Dec_05
 

@@ -19,7 +19,9 @@ echo "a heading inside a code fence is not a heading"
 
 ## Tuesday - Dec_02
 
-- Rewrite the cache loader [10:00 - 17:00]
+**✅ Done**
+
+- **Rewrite the cache loader** · 10:00–17:00
 
 ## Wednesday - Dec_03
 ## Friday - Dec_05

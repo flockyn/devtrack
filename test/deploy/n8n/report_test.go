@@ -356,10 +356,9 @@ func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
 	assert.Equal(t, "logs/2026/2026_W49_Nov_30-Dec_04.md", out["path"])
 	assert.Equal(t, "events/2026/12/01.generated.md", out["generated"])
 	assert.Equal(t, string(fixtures.V1(t, "devtrack/prompt.md")), out["system"])
-	assert.Equal(t, "## Tuesday - Dec_01\n\n- shop\n    - shop#feature/login in progress\n    - shop#main in progress\n"+
-		"    - Add login form\n- Add login form\n"+
-		"    - [#12](https://gitlab.example.com/team/app/-/merge_requests/12) merged, checks passed\n"+
-		"- Fix the header\n    - [#7](https://github.example.com/team/web/pull/7) open\n", out["plain"])
+	assert.Equal(t, "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **shop** · shop · in progress\n    - Add login form\n"+
+		"- **Add login form** · merged, checks passed · [#12](https://gitlab.example.com/team/app/-/merge_requests/12)\n"+
+		"- **Fix the header** · open · [#7](https://github.example.com/team/web/pull/7)\n", out["plain"])
 }
 
 func TestLoadDayWithoutEventsMakesNoReport(t *testing.T) {
@@ -379,7 +378,7 @@ func TestLoadDayIgnoresCheckouts(t *testing.T) {
 	dir := logRepo(t, c, settings(t, "weekly-days"), "")
 	res := runCode(t, w, "Load day", loadDay(dir, c.day))
 	require.Len(t, res.Out, 1)
-	assert.Equal(t, "## Friday - Dec_04\n\n- app\n    - app#feat/x in progress\n    - Add the x\n", res.Out[0]["plain"])
+	assert.Equal(t, "## Friday - Dec_04\n\n**✅ Done**\n\n- **app** · app · in progress\n    - Add the x\n", res.Out[0]["plain"])
 	assert.EqualValues(t, 1, res.Out[0]["events"])
 }
 
@@ -468,9 +467,12 @@ func TestChangeRecordsFixtureIsWhatDevtrackWrites(t *testing.T) {
 	assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
 }
 
+// headerReview is the meeting's item in the report of 2026-12-03.
+const headerReview = "- **Header review** · web · meeting · 16:00–16:30\n"
+
 // addLine adds hand-written lines to the day's section in the report file at
-// rel under dir: one under the heading, one under app's bullet and one under
-// its branch feature/login.
+// rel under dir: one under the heading, one under the meeting's item and one
+// under app's commit "Add login form".
 func addLine(t *testing.T, dir, rel, heading string) {
 	t.Helper()
 	path := filepath.Join(dir, filepath.FromSlash(rel))
@@ -478,9 +480,9 @@ func addLine(t *testing.T, dir, rel, heading string) {
 	require.NoError(t, err)
 	edited := string(b)
 	for _, add := range [][2]string{
-		{heading + "\n\n", "- Called the bank about the sandbox\n"},
-		{"\n- app\n", "    - Pairing with QA on the login flow\n"},
-		{"app#feature/login in progress\n", "        - Waiting on the design review\n"},
+		{heading + "\n\n", "- Called the bank about the sandbox\n\n"},
+		{"\n" + headerReview, "    - Pairing with QA on the login flow\n"},
+		{"    - Add login form\n", "        - Waiting on the design review\n"},
 	} {
 		require.Contains(t, edited, add[0])
 		edited = strings.Replace(edited, add[0], add[0]+add[1], 1)
@@ -496,7 +498,8 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 	pairing := "    - Pairing with QA on the login flow\n"
 	moved := func(p string) (string, error) {
 		a, err := keepAll(p)
-		return strings.Replace(a, pairing, "", 1) + pairing, err
+		web := "    - Fix the header colors\n"
+		return strings.Replace(strings.Replace(a, pairing, "", 1), web, web+pairing, 1), err
 	}
 	for name, second := range map[string][]answer{
 		"LLM answer":                {keepAll},
@@ -523,16 +526,16 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 			writeFile(t, remote, "events/2026/12/03.changes.json", fixtures.N8nFile(t, again.changes))
 			out, prompts := remoteMode(t, w, remote, again)
 
-			assert.NotContains(t, string(sum.Section), "app#feature/login")
-			assert.Contains(t, string(sum.Section), "Called the bank")
-			assert.Contains(t, string(sum.Section), "\n- Waiting on the design review\n")
-			assert.Regexp(t, `\n- app\n(    - .*\n)*    - Pairing with QA on the login flow\n`, string(sum.Section))
+			assert.NotContains(t, string(sum.Section), "- **app** · app · in progress\n")
+			assert.Contains(t, string(sum.Section), "\n- Called the bank about the sandbox\n")
+			assert.Contains(t, string(sum.Section), "\n    - Add login form\n        - Waiting on the design review\n")
+			assert.Contains(t, string(sum.Section), "\n"+headerReview+pairing)
 			require.Len(t, prompts, len(fake.calls), "LLM calls")
 			for i, call := range fake.calls {
 				assert.Equal(t, call[1], prompts[i], "user prompt %d", i)
 			}
 			if len(second) > 1 {
-				assert.Contains(t, prompts[1], `hand-written line not under "- app": "`+strings.TrimSuffix(pairing, "\n")+`"`)
+				assert.Contains(t, prompts[1], `hand-written line not under "`+strings.TrimSuffix(headerReview, "\n")+`": "`+strings.TrimSuffix(pairing, "\n")+`"`)
 			}
 			assert.Equal(t, string(sum.Section), out["section"])
 			got, err := os.ReadFile(filepath.Join(remote, filepath.FromSlash(sum.Path)))

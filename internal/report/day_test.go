@@ -37,6 +37,29 @@ func TestSortedByTimeKeepsUntimedLast(t *testing.T) {
 	assert.Equal(t, []string{"d", "b", "a", "c"}, []string{got[0].Text, got[1].Text, got[2].Text, got[3].Text})
 }
 
+// standupDay is Mon 07 Dec 2026 with two tasks, one merged with checks
+// passing and one in progress, a meeting, a work entry and a next step.
+func standupDay() Day {
+	return Day{
+		Date: date(2026, 12, 7),
+		Work: []Entry{{Text: "Reviewed the release notes", Time: TimeRange{From: "13:00"}}},
+		Meetings: []Entry{{Text: "Sprint planning", Time: TimeRange{"10:00", "11:00"}}},
+		Tasks: []Task{
+			{
+				Title: "Referral rewards for partners", Repo: "api", Project: "API Gateway", Time: TimeRange{"09:12", "11:40"},
+				Changes: []Change{{Number: 474, URL: "https://git.example.com/acme/api/-/merge_requests/474", State: "merged, checks passing"}},
+				Lines:   []string{"feat: add rewards for partners", "fix: count each sign-up once"},
+			},
+			{
+				Repo: "checkout", Time: TimeRange{"15:20", "16:45"},
+				Changes: []Change{{Branch: "feat/retry", State: "in progress"}},
+				Lines:   []string{"wip: retry the payment"},
+			},
+		},
+		Next: []Entry{{Text: "Follow up on the release reviews"}},
+	}
+}
+
 // sampleDay is a full day with every kind of entry, on Fri 05 Dec 2025.
 func sampleDay() Day {
 	return Day{

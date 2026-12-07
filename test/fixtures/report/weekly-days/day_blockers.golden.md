@@ -1,5 +1,5 @@
 ## Wednesday - Dec_03
 
-**Blockers**:
+**🚧 Blockers**
 
-- VPN down [13:00]
+- VPN down · 13:00

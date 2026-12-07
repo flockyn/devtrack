@@ -1,18 +1,17 @@
 ## {{.Heading}}
-{{if .HasItems}}
-{{range .Work}}- {{.}}
-{{end}}{{with .Meetings}}- Meetings
-{{range .}}    - {{.}}
-{{end}}{{end}}{{range .Tasks}}- {{.Title}}
+{{with .Done}}
+**✅ Done**
+
+{{range .}}- **{{.Title}}**{{with .Meta}} · {{.}}{{end}}
 {{range .Lines}}    - {{.}}
 {{end}}{{end}}{{end}}
 {{- with .Blockers}}
-**Blockers**:
+**🚧 Blockers**
 
 {{range .}}- {{.}}
 {{end}}{{end}}
 {{- with .Next}}
-**Next steps**:
+**➡️ Next**
 
 {{range .}}- {{.}}
 {{end}}{{end}}
