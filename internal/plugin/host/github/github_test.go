@@ -1,13 +1,17 @@
 package github
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -321,4 +325,112 @@ func TestChangesChecksTheCertificateUnlessSSLVerifyIsFalse(t *testing.T) {
 	require.NoError(t, err)
 	_, err = h.Changes(context.Background(), day, branches)
 	assert.NoError(t, err)
+}
+
+// dayRange is the search range of the test day in UTC.
+const dayRange = "2026-12-03T00:00:00Z..2026-12-03T23:59:59Z"
+
+// searches are the pull requests the fake search API finds, by query.
+var searches = map[string][]int{
+	"is:pr author:@me created:" + dayRange:                 {31},
+	"is:pr author:@me closed:" + dayRange:                  {33},
+	"is:pr involves:@me merged:" + dayRange:                {32},
+	"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00Z": {32, 34, 35, 36, 37},
+}
+
+// mineServer is a fake GitHub for Mine: the user jdoe, the issue search over
+// the mine fixtures by searches, each pull request with its reviews and
+// issue, and no checks. It records the search queries asked.
+func mineServer(t *testing.T) (*Host, func() []string) {
+	t.Helper()
+	var pulls []map[string]any
+	require.NoError(t, json.Unmarshal(fixtures.GitHub(t, "mine_pulls.json"), &pulls))
+	var reviews, issues map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(fixtures.GitHub(t, "mine_reviews.json"), &reviews))
+	require.NoError(t, json.Unmarshal(fixtures.GitHub(t, "mine_issues.json"), &issues))
+	byNumber := map[string]map[string]any{}
+	for _, p := range pulls {
+		byNumber[fmt.Sprint(p["number"])] = p
+	}
+	var mu sync.Mutex
+	var asked []string
+	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "Bearer ghp_example", r.Header.Get("Authorization"))
+		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v3")
+		rest, _ := strings.CutPrefix(path, "/repos/team/app/")
+		kind, n, _ := strings.Cut(rest, "/")
+		n, sub, _ := strings.Cut(n, "/")
+		switch {
+		case path == "/user":
+			_, _ = w.Write(fixtures.GitHub(t, "user.json"))
+		case path == "/search/issues":
+			q := r.URL.Query().Get("q")
+			mu.Lock()
+			asked = append(asked, q)
+			mu.Unlock()
+			items := []map[string]any{}
+			for _, n := range searches[q] {
+				p := byNumber[strconv.Itoa(n)]
+				items = append(items, map[string]any{
+					"number": n, "title": p["title"], "html_url": p["html_url"], "state": p["state"],
+					"repository_url": "https://github.example.com/api/v3/repos/team/app", "pull_request": map[string]any{"url": p["url"]},
+				})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"total_count": len(items), "incomplete_results": false, "items": items})
+		case kind == "pulls" && sub == "reviews":
+			_, _ = w.Write([]byte(cmp.Or(string(reviews[n]), "[]")))
+		case kind == "pulls" && byNumber[n] != nil:
+			_ = json.NewEncoder(w).Encode(byNumber[n])
+		case kind == "issues" && issues[n] != nil:
+			_, _ = w.Write(issues[n])
+		case kind == "commits" && strings.HasSuffix(path, "/status"):
+			_, _ = w.Write([]byte(`{"state":"pending","total_count":0,"statuses":[]}`))
+		case kind == "commits" && strings.HasSuffix(path, "/check-runs"):
+			_, _ = w.Write([]byte(`{"total_count":0,"check_runs":[]}`))
+		default:
+			assert.Fail(t, "unexpected request", r.URL.String())
+			http.NotFound(w, r)
+		}
+	})
+	return h, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+}
+
+func TestMineReportsThePullRequestsTheUserWorkedOnThatDay(t *testing.T) {
+	h, _ := mineServer(t)
+
+	got, err := h.Mine(context.Background(), day)
+
+	require.NoError(t, err)
+	const web = "https://github.example.com/team/app/pull/"
+	remote := "https://github.example.com/team/app.git"
+	assert.Equal(t, []host.Change{
+		{Number: 31, Title: "Release 2.4", State: "open", URL: web + "31", Project: "app",
+			Branch: host.Branch{Remote: remote, Name: "release/2.4"}, Role: host.RoleAuthor},
+		{Number: 33, Title: "Response cache", State: "closed", URL: web + "33", Project: "app",
+			Branch: host.Branch{Remote: remote, Name: "spike/cache"}, Role: host.RoleCloser},
+		{Number: 32, Title: "Referral rewards", State: "merged", URL: web + "32", Project: "app",
+			Branch: host.Branch{Remote: remote, Name: "feature/referral"}, Role: host.RoleMerger},
+		{Number: 34, Title: "Partner sign-up", State: "open", URL: web + "34", Project: "app",
+			Branch: host.Branch{Remote: remote, Name: "feature/partners"}, Role: host.RoleReviewer},
+		{Number: 35, Title: "Rate limit", State: "open", URL: web + "35", Project: "app",
+			Branch: host.Branch{Remote: remote, Name: "fix/rate-limit"}, Role: host.RoleReviewer, Approved: true},
+	}, got)
+}
+
+func TestMineSearchesTheDayInItsZone(t *testing.T) {
+	h, asked := mineServer(t)
+	late := time.Date(2026, time.December, 3, 23, 30, 0, 0, time.FixedZone("CET", 60*60))
+
+	_, err := h.Mine(context.Background(), late)
+
+	require.NoError(t, err)
+	r := "2026-12-03T00:00:00+01:00..2026-12-03T23:59:59+01:00"
+	assert.Equal(t, []string{
+		"is:pr author:@me created:" + r, "is:pr author:@me closed:" + r, "is:pr involves:@me merged:" + r,
+		"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00+01:00",
+	}, asked())
 }

@@ -1,0 +1,11 @@
+{
+  "33": {
+    "number": 33,
+    "state": "closed",
+    "closed_by": {
+      "login": "jdoe",
+      "id": 7,
+      "type": "User"
+    }
+  }
+}

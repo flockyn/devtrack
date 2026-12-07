@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -93,9 +94,154 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 	return out, nil
 }
 
-// Mine returns the pull requests the user worked on that day.
+// Mine returns the pull requests the token's user opened, merged, closed,
+// reviewed or approved on day: those the search API finds for them on the
+// day, kept when one of these happened within it.
 func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
-	return nil, nil
+	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
+	end := start.AddDate(0, 0, 1)
+	var me user
+	if _, err := h.get(ctx, h.api+"/user", &me); err != nil {
+		return nil, err
+	}
+	l := mine{h: h, me: me.Login, w: window{start, end}}
+	within := start.Format(time.RFC3339) + ".." + end.Add(-time.Second).Format(time.RFC3339)
+	reviews := "is:pr reviewed-by:@me updated:>=" + start.Format(time.RFC3339)
+	var out []host.Change
+	for _, q := range []string{
+		"is:pr author:@me created:" + within, "is:pr author:@me closed:" + within, "is:pr involves:@me merged:" + within, reviews,
+	} {
+		found, err := l.search(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range found {
+			if slices.ContainsFunc(out, func(c host.Change) bool { return c.URL == it.HTMLURL }) {
+				continue
+			}
+			c, err := l.change(ctx, it, q == reviews)
+			if err != nil {
+				return nil, err
+			}
+			if c.Role != "" {
+				out = append(out, c)
+			}
+		}
+	}
+	return out, nil
+}
+
+// window is a day from its start, up to its end.
+type window struct{ start, end time.Time }
+
+// holds reports whether t is set and within the window.
+func (w window) holds(t *time.Time) bool {
+	return t != nil && !t.Before(w.start) && t.Before(w.end)
+}
+
+// user is a GitHub user, as far as the plugin reads one.
+type user struct {
+	Login string `json:"login"`
+}
+
+// mine looks up what the user me did on one GitHub within a day.
+type mine struct {
+	h  *Host
+	me string // login
+	w  window
+}
+
+// is reports whether u is the user.
+func (l mine) is(u *user) bool {
+	return u != nil && strings.EqualFold(u.Login, l.me)
+}
+
+// searchItem holds the fields read from an issue search result.
+type searchItem struct {
+	Number        int    `json:"number"`
+	HTMLURL       string `json:"html_url"`
+	RepositoryURL string `json:"repository_url"`
+}
+
+// search returns the issues and pull requests the search query q finds.
+func (l mine) search(ctx context.Context, q string) ([]searchItem, error) {
+	var all []searchItem
+	next := l.h.api + "/search/issues?" + url.Values{"q": {q}, "per_page": {"100"}}.Encode()
+	for next != "" {
+		var page struct {
+			Items []searchItem `json:"items"`
+		}
+		n, err := l.h.get(ctx, next, &page)
+		if err != nil {
+			return nil, err
+		}
+		all, next = append(all, page.Items...), n
+	}
+	return all, nil
+}
+
+// change returns the pull request it as a change with the most significant
+// role the user had on it within the day; with no role when they had none.
+// The reviews of a request they reviewed tell a review or an approval.
+func (l mine) change(ctx context.Context, it searchItem, reviewing bool) (host.Change, error) {
+	_, repo, _ := strings.Cut(it.RepositoryURL, "/repos/")
+	pulls := l.h.api + "/repos/" + repo + "/pulls/" + strconv.Itoa(it.Number)
+	var pr pullRequest
+	if _, err := l.h.get(ctx, pulls, &pr); err != nil {
+		return host.Change{}, err
+	}
+	var c host.Change
+	var err error
+	switch {
+	case l.is(&pr.User) && l.w.holds(&pr.CreatedAt):
+		c.Role = host.RoleAuthor
+	case l.w.holds(pr.MergedAt) && l.is(pr.MergedBy):
+		c.Role = host.RoleMerger
+	case pr.MergedAt == nil && l.w.holds(pr.ClosedAt):
+		var issue struct {
+			ClosedBy *user `json:"closed_by"`
+		}
+		_, err = l.h.get(ctx, l.h.api+"/repos/"+repo+"/issues/"+strconv.Itoa(it.Number), &issue)
+		if l.is(issue.ClosedBy) {
+			c.Role = host.RoleCloser
+		}
+	case reviewing:
+		var reviewed bool
+		reviewed, c.Approved, err = l.review(ctx, pulls)
+		if reviewed {
+			c.Role = host.RoleReviewer
+		}
+	}
+	if err != nil || c.Role == "" {
+		return host.Change{}, err
+	}
+	if c.Pipeline, err = l.h.checks(ctx, repo, pr.Head.SHA); err != nil {
+		return host.Change{}, err
+	}
+	c.Number, c.Title, c.State, c.URL, c.Project = pr.Number, pr.Title, pr.state(), pr.HTMLURL, pr.Base.Repo.Name
+	c.Branch = host.Branch{Remote: pr.Base.Repo.HTMLURL + ".git", Name: pr.Head.Ref}
+	return c, nil
+}
+
+// review reports whether the user submitted a review of the pull request at
+// the API URL pull within the day, and whether one approved it.
+func (l mine) review(ctx context.Context, pull string) (reviewed, approved bool, err error) {
+	for next := pull + "/reviews?per_page=100"; next != ""; {
+		var reviews []struct {
+			User        user       `json:"user"`
+			State       string     `json:"state"`
+			SubmittedAt *time.Time `json:"submitted_at"`
+		}
+		if next, err = l.h.get(ctx, next, &reviews); err != nil {
+			return false, false, err
+		}
+		for _, r := range reviews {
+			if l.is(&r.User) && l.w.holds(r.SubmittedAt) {
+				reviewed, approved = true, approved || r.State == "APPROVED"
+			}
+		}
+	}
+	return reviewed, approved, nil
 }
 
 // pullRequest holds the fields read from a GitHub pull request.
@@ -104,14 +250,20 @@ type pullRequest struct {
 	Title     string     `json:"title"`
 	State     string     `json:"state"`
 	HTMLURL   string     `json:"html_url"`
+	User      user       `json:"user"`
+	CreatedAt time.Time  `json:"created_at"`
+	ClosedAt  *time.Time `json:"closed_at"`
 	MergedAt  *time.Time `json:"merged_at"`
+	MergedBy  *user      `json:"merged_by"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	Head      struct {
 		SHA string `json:"sha"`
+		Ref string `json:"ref"`
 	} `json:"head"`
 	Base struct {
 		Repo struct {
-			Name string `json:"name"`
+			Name    string `json:"name"`
+			HTMLURL string `json:"html_url"`
 		} `json:"repo"`
 	} `json:"base"`
 }
