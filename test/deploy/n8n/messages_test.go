@@ -1,6 +1,7 @@
 package n8n_test
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -128,6 +129,36 @@ func TestReportCardCountsOneEntry(t *testing.T) {
 	require.Len(t, texts, 1)
 	assert.Contains(t, texts[0], "\n1 entry\n\n• Meeting\n    • sprint\n")
 	assert.True(t, strings.HasSuffix(texts[0], " \u00b7 \U0001F517 Drive"), "no link without webViewLink: %s", texts[0])
+}
+
+func TestReportCardSplitsALongReportBetweenBullets(t *testing.T) {
+	t.Parallel()
+	var section, want strings.Builder
+	section.WriteString("## Monday - Dec_07\n\n")
+	for i := range 60 {
+		line := fmt.Sprintf("Entry %02d: fixed a_b & <c> in [#%d](https://git.example.com/mr/%d) ", i, i, i)
+		section.WriteString("- " + line + strings.Repeat("x", 100-len(line)) + "\n")
+		want.WriteString(fmt.Sprintf("\u2022 Entry %02d: fixed a_b &amp; &lt;c&gt; in <a href=\"https://git.example.com/mr/%d\">#%d</a> ", i, i, i) +
+			strings.Repeat("x", 100-len(line)) + "\n")
+	}
+	require.Greater(t, section.Len(), 6000)
+
+	texts := reportCard(t, map[string]any{"section": section.String(), "fallback": false}, map[string]any{"id": "f1"})
+
+	require.GreaterOrEqual(t, len(texts), 2)
+	all := strings.Join(texts, "\n")
+	assert.True(t, strings.HasPrefix(texts[0], "\U0001F4DD <b>Monday, Dec 07</b> \u00b7 W50\n60 entries\n\n\u2022 Entry 00"), texts[0])
+	assert.True(t, strings.HasSuffix(texts[len(texts)-1], "\n\n\U0001F4C4 2026_W50_Dec_07-Dec_11 \u00b7 \U0001F517 Drive"))
+	var got strings.Builder
+	for _, line := range strings.Split(all, "\n") {
+		if strings.HasPrefix(line, "\u2022 ") {
+			got.WriteString(line + "\n")
+		}
+	}
+	assert.Equal(t, want.String(), got.String(), "every bullet once, in order, whole")
+	for _, text := range texts {
+		assert.Equal(t, text, strings.Trim(text, "\n"), "no part starts or ends with a blank line")
+	}
 }
 
 func TestDailyStatusMessages(t *testing.T) {
