@@ -57,15 +57,16 @@ type repoCount struct {
 // have no record in rs.
 func unrecorded(evs []event.Event, rs []diffs.Record) []repoCount {
 	var out []repoCount
-	var seen []string
+	seen := map[[2]string]bool{}
+	for _, r := range rs {
+		seen[[2]string{r.Repo, r.SHA}] = true
+	}
 	for _, e := range evs {
-		if e.Type != event.Commit || e.Repo == "" || slices.Contains(seen, e.Repo+" "+e.SHA) {
+		key := [2]string{e.Repo, diffs.Short(e.SHA)}
+		if e.Type != event.Commit || e.Repo == "" || seen[key] {
 			continue
 		}
-		seen = append(seen, e.Repo+" "+e.SHA)
-		if slices.ContainsFunc(rs, func(r diffs.Record) bool { return r.Repo == e.Repo && r.SHA == e.SHA[:min(len(e.SHA), 7)] }) {
-			continue
-		}
+		seen[key] = true
 		i := slices.IndexFunc(out, func(c repoCount) bool { return c.repo == e.Repo })
 		if i < 0 {
 			out = append(out, repoCount{repo: e.Repo})
@@ -80,8 +81,7 @@ func unrecorded(evs []event.Event, rs []diffs.Record) []repoCount {
 // why, then the repos with commits that have no record.
 func writeDiffs(w io.Writer, rs []diffs.Record, missing []repoCount) error {
 	for _, r := range rs {
-		r.Why = ""
-		_, _ = w.Write(diffs.Encode(r))
+		_, _ = w.Write(diffs.Encode(r.Pushed()))
 	}
 	_, _ = fmt.Fprintln(w)
 	for _, r := range rs {

@@ -56,17 +56,24 @@ var secrets = []secret{
 func maskSecrets(line string) (string, bool) {
 	found := false
 	for _, s := range secrets {
-		line = s.re.ReplaceAllStringFunc(line, func(match string) string {
-			if s.keep != nil && s.keep(match) {
-				return match
+		var b strings.Builder
+		last := 0
+		for _, m := range s.re.FindAllStringSubmatchIndex(line, -1) {
+			if s.keep != nil && s.keep(line[m[0]:m[1]]) {
+				continue
 			}
 			found = true
-			m := s.re.FindStringSubmatch(match)
-			if len(m) < 3 {
-				return Redacted
+			b.WriteString(line[last:m[0]])
+			if len(m) >= 6 {
+				b.WriteString(line[m[2]:m[3]] + Redacted + line[m[4]:m[5]])
+			} else {
+				b.WriteString(Redacted)
 			}
-			return m[1] + Redacted + m[2]
-		})
+			last = m[1]
+		}
+		if last > 0 {
+			line = b.String() + line[last:]
+		}
 	}
 	return line, found
 }
@@ -82,7 +89,7 @@ func maskHunks(hunks []string) ([]string, bool) {
 	found := false
 	inKey := map[byte]bool{}
 	for i, h := range hunks {
-		if h == "" || h[0] != '+' && h[0] != '-' {
+		if !changed(h) {
 			inKey = map[byte]bool{}
 			masked, f := maskSecrets(h)
 			out[i], found = masked, found || f
@@ -125,10 +132,16 @@ func exampleIP(s string) bool {
 	if err != nil {
 		return true
 	}
-	for _, p := range []string{"192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"} {
-		if netip.MustParsePrefix(p).Contains(ip) {
+	for _, p := range docPrefixes {
+		if p.Contains(ip) {
 			return true
 		}
 	}
 	return ip.IsLoopback() || ip.IsUnspecified()
+}
+
+// docPrefixes are the IP ranges reserved for documentation.
+var docPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("2001:db8::/32"),
 }

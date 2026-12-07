@@ -12,10 +12,11 @@ import (
 
 // Capturer records commits' changes in its mode.
 type Capturer struct {
-	Mode     string   // off, stats or lines
-	MaxLines int      // changed lines kept per commit; more falls back to stats
-	Exclude  []string // path globs whose lines are never kept, besides the defaults
-	Strict   bool     // a file with a secret keeps no lines, rather than masking it
+	Mode     string              // off, stats or lines
+	MaxLines int                 // changed lines kept per commit; more falls back to stats
+	Exclude  []string            // path globs whose lines are never kept, besides the defaults
+	Strict   bool                // a file with a secret keeps no lines, rather than masking it
+	Redact   func(string) string // masks the user's patterns in the body, paths and lines; nil masks none
 }
 
 // Capture returns the record of the commit sha in the repository at dir, or
@@ -30,7 +31,7 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 	if c.Mode == ModeLines {
 		args = append(args, "--patch", "--unified=0")
 	}
-	p := &parser{max: c.MaxLines, dir: dir, exclude: c.Exclude}
+	p := &parser{max: c.MaxLines, dir: dir, exclude: c.Exclude, lines: c.Mode == ModeLines}
 	err := gitx.Lines(ctx, p.line, append(args, sha, "--")...)
 	switch {
 	case p.merge:
@@ -39,7 +40,7 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 		return nil, err
 	}
 	body, _ := maskSecrets(strings.TrimSpace(p.body))
-	r := &Record{V: Version, SHA: short(sha), Mode: c.Mode, Body: body, Files: p.files}
+	r := &Record{V: Version, SHA: Short(sha), Mode: c.Mode, Body: body, Files: p.files}
 	switch {
 	case p.over:
 		r.Why = fmt.Sprintf("more than %d changed lines", c.MaxLines)
@@ -50,11 +51,36 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 	case c.Mode == ModeLines:
 		r.lines(c.Strict)
 	}
+	if c.Redact != nil {
+		r.redact(c.Redact)
+	}
 	return r, nil
 }
 
-// short abbreviates a SHA to 7 characters.
-func short(sha string) string {
+// redact applies redact to r's body, paths, hunk headers and the text of
+// its changed lines.
+func (r *Record) redact(redact func(string) string) {
+	r.Body = redact(r.Body)
+	for i := range r.Files {
+		f := &r.Files[i]
+		f.Path = redact(f.Path)
+		for j, h := range f.Hunks {
+			if changed(h) {
+				f.Hunks[j] = h[:1] + redact(h[1:])
+			} else {
+				f.Hunks[j] = redact(h)
+			}
+		}
+	}
+}
+
+// changed reports whether the hunk line h is a removed or added line.
+func changed(h string) bool {
+	return strings.HasPrefix(h, "+") || strings.HasPrefix(h, "-")
+}
+
+// Short abbreviates a SHA to 7 characters, as records keep it.
+func Short(sha string) string {
 	return sha[:min(len(sha), 7)]
 }
 
@@ -96,19 +122,20 @@ type parser struct {
 	max     int
 	dir     string
 	exclude []string
+	lines   bool // the patch is read: lines mode
 
-	header  strings.Builder
-	body    string
-	merge   bool
-	inBody  bool // still reading the header
-	started bool
-	files   []File
-	counted bool // the numstat lines were all read
-	file    int  // the file of the patch being read
-	add     int  // the lines left in the hunk being read
-	del     int
-	changed int
-	over    bool
+	header     strings.Builder
+	nuls       int // the NULs read in the header, which ends at the second
+	headerDone bool
+	body       string
+	merge      bool
+	files      []File
+	counted    bool // the numstat lines were all read
+	file       int  // the file of the patch being read
+	add        int  // the lines left in the hunk being read
+	del        int
+	changed    int
+	over       bool
 }
 
 var (
@@ -119,7 +146,7 @@ var (
 // line reads one line of output and reports whether to read on.
 func (p *parser) line(s string) bool {
 	switch {
-	case !p.started || p.inBody:
+	case !p.headerDone:
 		return p.headerLine(s)
 	case p.add > 0 || p.del > 0:
 		return p.changedLine(s)
@@ -136,13 +163,12 @@ func (p *parser) line(s string) bool {
 
 // headerLine reads a line of the parents and body, up to the second NUL.
 func (p *parser) headerLine(s string) bool {
-	p.started, p.inBody = true, true
 	p.header.WriteString(s + "\n")
-	parts := strings.SplitN(p.header.String(), "\x00", 3)
-	if len(parts) < 3 {
+	if p.nuls += strings.Count(s, "\x00"); p.nuls < 2 {
 		return true
 	}
-	p.inBody, p.file = false, -1
+	parts := strings.SplitN(p.header.String(), "\x00", 3)
+	p.headerDone, p.file = true, -1
 	p.merge = strings.Contains(strings.TrimSpace(parts[0]), " ")
 	p.body = parts[1]
 	return !p.merge
@@ -165,7 +191,7 @@ func (p *parser) numstat(s string) {
 	case f.Skipped != "":
 	case m[1] == "-":
 		f.Skipped = SkipBinary
-	case generatedFile(p.dir, f.Path):
+	case p.lines && generatedFile(p.dir, f.Path):
 		f.Skipped = SkipGenerated
 	}
 	p.files = append(p.files, f)

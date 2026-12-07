@@ -22,8 +22,7 @@ func changesContext(rs []diffs.Record) string {
 	var b strings.Builder
 	b.WriteString(changesLabel)
 	for _, r := range rs {
-		r.Why = ""
-		b.Write(diffs.Encode(r))
+		b.Write(diffs.Encode(r.Pushed()))
 	}
 	b.WriteString("\n")
 	return b.String()

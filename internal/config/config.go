@@ -4,6 +4,7 @@ import (
 	"time"
 	_ "time/tzdata" // time zones work on systems without a zoneinfo database
 
+	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/report"
 )
 
@@ -102,9 +103,9 @@ type Archive struct {
 
 // Diff modes: how much of each commit's changes is recorded for the report.
 const (
-	DiffsOff   = "off"   // nothing
-	DiffsStats = "stats" // the message body and each file's path and line counts
-	DiffsLines = "lines" // stats, plus the changed lines after the filters
+	DiffsOff   = diffs.ModeOff   // nothing
+	DiffsStats = diffs.ModeStats // the message body and each file's path and line counts
+	DiffsLines = diffs.ModeLines // stats, plus the changed lines after the filters
 )
 
 // Diffs selects what is recorded of each commit's changes for the report.

@@ -9,6 +9,13 @@ import (
 	"github.com/flockyn/devtrack/internal/event"
 )
 
+// Pushed returns r as it may leave the workstation: without why its mode
+// applied.
+func (r Record) Pushed() Record {
+	r.Why = ""
+	return r
+}
+
 // Encode returns r as one JSON line, leaving <, > and & as they are, and
 // no files as an empty list.
 func Encode(r Record) []byte {

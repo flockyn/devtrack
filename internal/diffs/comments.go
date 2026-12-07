@@ -71,7 +71,7 @@ func stripComments(p string, hunks []string) ([]string, int) {
 		}
 	}
 	for _, h := range hunks {
-		if !strings.HasPrefix(h, "+") && !strings.HasPrefix(h, "-") {
+		if !changed(h) {
 			flush()
 			hunk, open = []string{h}, [2]string{}
 			continue

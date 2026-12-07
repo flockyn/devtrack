@@ -27,10 +27,10 @@
 // so a docs-only commit still shows as work. A pattern without
 // "/" matches the file name; any other matches the path from any of its
 // folders, "**" matching any number of folders. A binary file, as git's
-// line counts tell, is skipped as "binary", and a file with "generated" or
-// "do not edit" in its first five lines in the working tree, or for a
-// deleted file in its first hunk, as "generated". A skipped file's lines are
-// not counted towards MaxLines.
+// line counts tell, is skipped as "binary", and in lines mode a file with
+// "generated" or "do not edit" in its first five lines in the working tree,
+// or for a deleted file in its first hunk, as "generated". A skipped file's
+// lines are not counted towards MaxLines.
 //
 // In a file of a known language, by its extension or name, comment-only
 // lines are left out and counted in the file's comments: "//", "/* … */"
@@ -54,7 +54,8 @@
 // layout, IP addresses and host names under common top-level domains. Email
 // addresses and host names of RFC 2606's example domains, documentation,
 // loopback and unspecified IP addresses are left alone. With Strict, a file
-// with any match keeps no lines and is skipped as "secret".
+// with any match keeps no lines and is skipped as "secret". Last, Redact
+// masks the user's redaction patterns in the body, paths and lines.
 //
 // # Records
 //
