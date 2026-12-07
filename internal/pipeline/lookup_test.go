@@ -60,6 +60,25 @@ func TestLookupReturnsTheChangesOfEveryHost(t *testing.T) {
 	assert.Empty(t, got.Notes)
 }
 
+func TestLookupNamesTheProjectOfARepoWithAnAliasAfterTheAlias(t *testing.T) {
+	const web = "git@gitlab.example.com:team/web.git"
+	evs := []event.Event{
+		{Type: event.Push, Repo: "Shop", Remote: remote, Branch: "feature"},
+		{Type: event.Push, Repo: "web", Remote: web, Branch: "fix"},
+	}
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{
+		{Number: 1, Project: "Shop App", Branch: host.Branch{Remote: remote, Name: "feature"}},
+		{Number: 2, Project: "Web App", Branch: host.Branch{Remote: web, Name: "fix"}},
+	}, nil)
+	l := pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}}, Aliases: map[string]string{"~/code/shop": "Shop"}}
+
+	got, err := l.Run(context.Background(), day, evs)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Shop", "Web App"}, []string{got.Changes[0].Project, got.Changes[1].Project})
+}
+
 const vpnURL = "https://gitlab.example.com"
 
 var start = time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)

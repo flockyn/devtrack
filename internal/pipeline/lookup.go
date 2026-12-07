@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -35,6 +36,10 @@ type Lookup struct {
 	Skip     bool         // look up nothing
 	Deadline time.Time    // when to stop waiting for an unreachable host; zero waits not at all
 	Asker    output.Asker // asks whether to keep waiting; nil waits unasked
+
+	// Aliases are the configured repo display names, by repo path; a
+	// request of a repo with one is named after it, not the host's project.
+	Aliases map[string]string
 
 	// Logf writes a line to the run log; nil logs nothing.
 	Logf func(format string, args ...any)
@@ -81,10 +86,21 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 		if err != nil {
 			return res, err
 		}
+		l.nameByAlias(changes, evs)
 		res.Changes = append(res.Changes, changes...)
 		res.Looked = append(res.Looked, own...)
 	}
 	return res, nil
+}
+
+// nameByAlias names each change of a repo with an alias after that alias.
+func (l Lookup) nameByAlias(changes []host.Change, evs []event.Event) {
+	repos := repoOfRemote(evs)
+	for i, c := range changes {
+		if r := repos[c.Branch.Remote]; r != "" && slices.Contains(slices.Collect(maps.Values(l.Aliases)), r) {
+			changes[i].Project = r
+		}
+	}
 }
 
 // setDefaults fills in the network and clock funcs left nil.
