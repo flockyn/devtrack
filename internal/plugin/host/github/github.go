@@ -108,7 +108,7 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	reviews := "is:pr reviewed-by:@me updated:>=" + w.Start.Format(time.RFC3339)
 	var out []host.Change
 	for _, q := range []string{
-		"is:pr author:@me created:" + within, "is:pr author:@me closed:" + within, "is:pr involves:@me merged:" + within, reviews,
+		"is:pr author:@me created:" + within, "is:pr involves:@me closed:" + within, "is:pr involves:@me merged:" + within, reviews,
 	} {
 		found, err := l.search(ctx, q)
 		if err != nil {

@@ -16,5 +16,14 @@
       "id": 8,
       "type": "User"
     }
+  },
+  "41": {
+    "number": 41,
+    "state": "closed",
+    "closed_by": {
+      "login": "jdoe",
+      "id": 7,
+      "type": "User"
+    }
   }
 }

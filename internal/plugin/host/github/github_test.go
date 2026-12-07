@@ -333,7 +333,7 @@ const dayRange = "2026-12-03T00:00:00Z..2026-12-03T23:59:59Z"
 // searches are the pull requests the fake search API finds, by query.
 var searches = map[string][]int{
 	"is:pr author:@me created:" + dayRange:                 {31},
-	"is:pr author:@me closed:" + dayRange:                  {33},
+	"is:pr involves:@me closed:" + dayRange:                {33, 40, 41},
 	"is:pr involves:@me merged:" + dayRange:                {32},
 	"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00Z": {32, 34, 35, 36, 37, 40},
 }
@@ -412,6 +412,8 @@ func TestMineReportsThePullRequestsTheUserWorkedOnThatDay(t *testing.T) {
 			Branch: host.Branch{Remote: remote, Name: "release/2.4"}, Role: host.RoleAuthor},
 		{Number: 33, Title: "Response cache", State: "closed", URL: web + "33", Project: "app",
 			Branch: host.Branch{Remote: remote, Name: "spike/cache"}, Role: host.RoleCloser},
+		{Number: 41, Title: "Legacy export", State: "closed", URL: web + "41", Project: "app",
+			Branch: host.Branch{Remote: remote, Name: "spike/legacy-export"}, Role: host.RoleCloser},
 		{Number: 32, Title: "Referral rewards", State: "merged", URL: web + "32", Project: "app",
 			Branch: host.Branch{Remote: remote, Name: "feature/referral"}, Role: host.RoleMerger},
 		{Number: 34, Title: "Partner sign-up", State: "open", URL: web + "34", Project: "app",
@@ -432,7 +434,7 @@ func TestMineSearchesTheDayInItsZone(t *testing.T) {
 	require.NoError(t, err)
 	r := "2026-12-03T00:00:00+01:00..2026-12-03T23:59:59+01:00"
 	assert.Equal(t, []string{
-		"is:pr author:@me created:" + r, "is:pr author:@me closed:" + r, "is:pr involves:@me merged:" + r,
+		"is:pr author:@me created:" + r, "is:pr involves:@me closed:" + r, "is:pr involves:@me merged:" + r,
 		"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00+01:00",
 	}, asked())
 }
