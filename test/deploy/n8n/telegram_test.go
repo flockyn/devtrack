@@ -2,7 +2,6 @@ package n8n_test
 
 import (
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -200,35 +199,110 @@ func TestTelegramTodayRunsTheDailySummary(t *testing.T) {
 	assertSignedPost(t, w.node(t, "Post run"))
 }
 
-func TestTelegramWeekSendsTheCurrentReport(t *testing.T) {
+// weekDir returns a log repo whose week of Monday 2026-12-07 holds the
+// report file text, or no report file when text is empty.
+func weekDir(t *testing.T, text string) string {
+	t.Helper()
+	dir := logRepo(t, reportCase{day: "2026-12-07"}, settings(t, "weekly-days"), "")
+	if text != "" {
+		name, err := report.RenderFilename(report.WeeklyDaysFilename, time.Date(2026, 12, 7, 13, 45, 0, 0, jakarta))
+		require.NoError(t, err)
+		writeFile(t, dir, name, []byte(text))
+	}
+	return dir
+}
+
+// ifTrue reports whether the If node called name takes its true branch for item.
+func ifTrue(t *testing.T, w workflow, name string, item map[string]any, nodes map[string][]map[string]any) bool {
+	t.Helper()
+	cond := w.node(t, name).Parameters["conditions"].(map[string]any)["conditions"].([]any)[0].(map[string]any)
+	return evalExpr(t, cond["leftValue"].(string), item, nodes) == true
+}
+
+// weekCard runs /week on the log repo dir at 13:45 on Monday 2026-12-07,
+// with the Drive search's output drive, and returns the messages Send card
+// sends.
+func weekCard(t *testing.T, dir string, drive map[string]any) []string {
+	t.Helper()
+	w := load(t, telegramFile)
+	nodes := withConfig(dir)
+	read := runCode(t, w, "Read week", codeRun{
+		Items: []map[string]any{{"command": "week"}},
+		Nodes: nodes,
+		Now:   "2026-12-07T06:45:00Z",
+	})
+	require.Len(t, read.Out, 1)
+	nodes["Read week"] = read.Out
+	in := read.Out
+	if ifTrue(t, w, "Week file?", read.Out[0], nodes) {
+		in = []map[string]any{drive}
+	}
+	res := runCode(t, w, "Week card", codeRun{Items: in, Nodes: nodes})
+	return sentCards(t, w, res.Out, nodes)
+}
+
+// sentCards returns the texts Send card sends for items, checking that
+// Telegram takes each.
+func sentCards(t *testing.T, w workflow, items []map[string]any, nodes map[string][]map[string]any) []string {
+	t.Helper()
+	send := w.node(t, "Send card")
+	var texts []string
+	for _, item := range items {
+		text, _ := evalExpr(t, send.Parameters["text"].(string), item, nodes).(string)
+		telegramHTML(t, send, text)
+		texts = append(texts, text)
+	}
+	return texts
+}
+
+const weekHeader = "\U0001F5D3️ <b>Week 50 · Dec 07 – Dec 11</b>"
+
+func TestTelegramWeekSendsTheWeekAsACard(t *testing.T) {
+	t.Parallel()
+	text := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n" + cardSection +
+		"\n## Tuesday - Dec_08\n\n## Wednesday - Dec_09\n\n- Meeting\n    - sprint\n\n## Thursday - Dec_10\n"
+	link := "https://drive.example/f1?a=1&b=<2>"
+	texts := weekCard(t, weekDir(t, text), map[string]any{"id": "f1", "webViewLink": link})
+	assert.Equal(t, []string{weekHeader + "\n3 entries over 2 days\n\n" +
+		"<b>Monday, Dec 07</b>\n" + cardBullets +
+		"\n<b>Wednesday, Dec 09</b>\n• Meeting\n    • sprint\n" +
+		"\n\U0001F4C4 2026_W50_Dec_07-Dec_11 · \U0001F517 <a href=\"https://drive.example/f1?a=1&amp;b=&lt;2&gt;\">Drive</a>"}, texts)
+
+	texts = weekCard(t, weekDir(t, "## Monday - Dec_07\n\n- Meeting\n"), map[string]any{})
+	assert.Equal(t, []string{weekHeader + "\n1 entry over 1 day\n\n<b>Monday, Dec 07</b>\n• Meeting\n" +
+		"\n\U0001F4C4 2026_W50_Dec_07-Dec_11"}, texts, "no link without the .docx in Drive")
+}
+
+func TestTelegramWeekSaysWhenThereIsNoReport(t *testing.T) {
+	t.Parallel()
+	empty := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n## Monday - Dec_07\n\n## Tuesday - Dec_08\n"
+	for name, text := range map[string]string{"no file": "", "empty days": empty, "blank file": "\n"} {
+		texts := weekCard(t, weekDir(t, text), map[string]any{"id": "f1"})
+		assert.Equal(t, []string{weekHeader + "\nNo report yet this week."}, texts, name)
+	}
+}
+
+func TestTelegramWeekLooksUpTheDocxInDrive(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
-	c := reportCase{day: "2026-12-01"}
-	name, err := report.RenderFilename(report.WeeklyDaysFilename, time.Date(2026, 12, 2, 1, 30, 0, 0, jakarta))
-	require.NoError(t, err)
-	dir := logRepo(t, c, settings(t, "weekly-days"), "")
-	long := "# Week\n\n" + strings.Repeat("- a line of the report\n", 400)
-	writeFile(t, dir, name, []byte(long))
+	assert.Equal(t, []string{"Week file?"}, w.next("Read week", 0))
+	assert.Equal(t, []string{"Find week in Drive"}, w.next("Week file?", 0))
+	assert.Equal(t, []string{"Week card"}, w.next("Week file?", 1))
+	assert.Equal(t, []string{"Week card"}, w.next("Find week in Drive", 0))
+	assert.Equal(t, []string{"Send card"}, w.next("Week card", 0))
+	assert.Equal(t, "={{ $json.text }}", w.node(t, "Send card").Parameters["text"])
 
-	res := runCode(t, w, "Read week", codeRun{
-		Items: []map[string]any{{"command": "week"}},
-		Nodes: withConfig(dir),
-		Now:   "2026-12-01T18:30:00Z",
-	})
-	require.Greater(t, len(res.Out), 1, "long reports go in several messages")
-	var got strings.Builder
-	for _, o := range res.Out {
-		reply, _ := o["reply"].(string)
-		assert.LessOrEqual(t, len(reply), 4096)
-		got.WriteString(reply)
-	}
-	assert.Equal(t, long, got.String())
-
-	empty := runCode(t, w, "Read week", codeRun{
-		Items: []map[string]any{{"command": "week"}},
-		Nodes: withConfig(t.TempDir()),
-	})
-	assert.Equal(t, []map[string]any{{"reply": "Nothing to show."}}, empty.Out)
+	find := w.node(t, "Find week in Drive")
+	assert.Equal(t, "n8n-nodes-base.googleDrive", find.Type)
+	assert.Contains(t, find.Credentials, "googleDriveOAuth2Api")
+	assert.Equal(t, "={{ $('Read week').first().json.name }}.docx", find.Parameters["queryString"])
+	filter, _ := find.Parameters["filter"].(map[string]any)
+	folder, _ := filter["folderId"].(map[string]any)
+	assert.Equal(t, "={{ $('Config').first().json.config.driveFolderId }}", folder["value"])
+	// Drive answers with only id and name unless asked for more; the card links webViewLink.
+	assert.Equal(t, map[string]any{"fields": []any{"id", "name", "webViewLink"}}, find.Parameters["options"])
+	assert.Equal(t, "continueRegularOutput", find.OnError, "a Drive failure still sends the card")
+	assert.True(t, find.AlwaysOutputData, "a week without its .docx still sends the card")
 }
 
 func TestTelegramStatusCountsTodaysEvents(t *testing.T) {

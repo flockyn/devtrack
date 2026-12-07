@@ -182,8 +182,11 @@ func TestDailyStatusMessages(t *testing.T) {
 	}
 }
 
-// cards are daily's messages that send HTML of their own.
-var cards = map[string]bool{"Send report": true, "No activity": true, "Report failure": true}
+// cards are the messages that send HTML of their own, by workflow file.
+var cards = map[string]map[string]bool{
+	dailyFile:    {"Send report": true, "No activity": true, "Report failure": true},
+	telegramFile: {"Send card": true},
+}
 
 // escapeHTML ends each sendMessage text: it escapes the whole message, so
 // Telegram's HTML parse mode reads none of it as markup.
@@ -209,8 +212,8 @@ func TestTelegramMessagesAreEscapedHTML(t *testing.T) {
 			fields, _ := n.Parameters["additionalFields"].(map[string]any)
 			assert.Equal(t, "HTML", fields["parse_mode"], "%s: %s", file, n.Name)
 			assert.Equal(t, false, fields["appendAttribution"], "%s: %s", file, n.Name)
-			if file == dailyFile && cards[n.Name] {
-				continue // sends HTML, which TestReportCard* and TestDailyStatusMessages check
+			if cards[file][n.Name] {
+				continue // sends HTML, which TestReportCard*, TestDailyStatusMessages and TestTelegramWeek* check
 			}
 			text, _ := n.Parameters["text"].(string)
 			assert.True(t, strings.HasPrefix(text, "={{ (") && strings.HasSuffix(text, ")"+escapeHTML+" }}"),
@@ -221,6 +224,6 @@ func TestTelegramMessagesAreEscapedHTML(t *testing.T) {
 	assert.Equal(t, map[string][]string{
 		dailyFile:    {"Send report", "No activity", "Report failure"},
 		decisionFile: {"Ask about the VPN"},
-		telegramFile: {"Reply added", "Reply running", "Reply", "Ask note"},
+		telegramFile: {"Reply added", "Reply running", "Reply", "Ask note", "Send card"},
 	}, found)
 }
