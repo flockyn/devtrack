@@ -88,7 +88,7 @@ type repoCount struct {
 	count  int
 }
 
-// unrecorded returns, per repo, how many of the commits in evs have
+// unrecorded returns, per repo by name, how many of the commits in evs have
 // no record in rs, those in failed apart from the others.
 func unrecorded(evs []event.Event, rs []diffs.Record, failed map[string]bool) []repoCount {
 	var out []repoCount
@@ -111,6 +111,15 @@ func unrecorded(evs []event.Event, rs []diffs.Record, failed map[string]bool) []
 		}
 		out[i].count++
 	}
+	slices.SortStableFunc(out, func(a, b repoCount) int {
+		if c := cmp.Compare(a.repo, b.repo); c != 0 || a.failed == b.failed {
+			return c
+		}
+		if a.failed {
+			return 1
+		}
+		return -1
+	})
 	return out
 }
 
@@ -124,9 +133,6 @@ func writeDiffs(w io.Writer, rs []diffs.Record, missing []repoCount) error {
 	for _, r := range rs {
 		_, _ = fmt.Fprintf(w, "%s %s: %s, by %s\n", r.Repo, r.SHA, r.Mode, r.Why)
 	}
-	slices.SortStableFunc(missing, func(a, b repoCount) int {
-		return cmp.Or(cmp.Compare(a.repo, b.repo), cmp.Compare(boolInt(a.failed), boolInt(b.failed)))
-	})
 	for _, m := range missing {
 		what := "no record for 1 commit"
 		if m.count != 1 {
@@ -141,11 +147,4 @@ func writeDiffs(w io.Writer, rs []diffs.Record, missing []repoCount) error {
 		}
 	}
 	return nil
-}
-
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

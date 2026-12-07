@@ -110,7 +110,11 @@ func (r *Record) lines(dir string, strict bool) {
 		}
 		var n int
 		var found bool
-		f.Hunks, n = stripComments(f.Path, f.Hunks, fileLines(dir, f.Path))
+		var current []string
+		if _, ok := languageOf(f.Path); ok && len(f.Hunks) > 0 {
+			current = fileLines(dir, f.Path)
+		}
+		f.Hunks, n = stripComments(f.Path, f.Hunks, current)
 		f.Hunks, found = maskHunks(f.Hunks)
 		f.Comments = &n
 		if strict && found {
@@ -145,7 +149,6 @@ type parser struct {
 
 var (
 	numstatLine = regexp.MustCompile(`^(\d+|-)\t(\d+|-)\t(.+)$`)
-	hunkHeader  = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
 )
 
 // line reads one line of output and reports whether to read on.
@@ -234,11 +237,11 @@ func sectionPath(rest, prefix string) string {
 
 // hunk starts a hunk of the current file.
 func (p *parser) hunk(s string) {
-	m := hunkHeader.FindStringSubmatch(s)
+	m := hunkRange.FindStringSubmatch(s)
 	if m == nil {
 		return
 	}
-	p.del, p.add = count(m[1]), count(m[2])
+	p.del, p.add = count(m[2]), count(m[4])
 	if p.file < 0 {
 		return
 	}

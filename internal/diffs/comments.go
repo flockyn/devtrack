@@ -87,6 +87,7 @@ type hunk struct {
 	lines            []string
 }
 
+// hunkRange matches a hunk header: where its sides start, and their lengths.
 var hunkRange = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
 // stripComments returns hunks without comment-only lines, trailing comments
@@ -99,8 +100,8 @@ func stripComments(p string, hunks, current []string) ([]string, int) {
 	}
 	hs := parseHunks(hunks)
 	var res [][]stripped
-	if matches(hs, current) {
-		res = s.inFile(hs, current)
+	if old, ok := oldFile(hs, current); ok {
+		res = s.inFile(hs, old, current)
 	} else {
 		res = s.inHunks(hs)
 	}
@@ -156,50 +157,42 @@ func atoi(s string) int {
 	return n
 }
 
-// matches reports whether current holds each hunk's added lines where the
-// hunk says, so it is the new file.
-func matches(hs []hunk, current []string) bool {
-	if current == nil {
-		return false
+// oldFile returns the old file up to the last hunk, made from current by
+// undoing the hunks, and whether current holds each hunk's added lines where
+// the hunk says, so it is the new file.
+func oldFile(hs []hunk, current []string) ([]string, bool) {
+	if current == nil || len(hs) == 0 {
+		return nil, false
 	}
-	from := 0
-	for _, h := range hs {
-		before := h.before()
-		if before < from || before+h.newLen > len(current) {
-			return false
-		}
-		from = before + h.newLen
-		at := before
-		for _, l := range h.lines {
-			if l[0] != '+' {
-				continue
-			}
-			if at < 0 || at >= len(current) || strings.TrimSuffix(current[at], "\r") != l[1:] {
-				return false
-			}
-			at++
-		}
-	}
-	return true
-}
-
-// inFile strips each changed line in the whole old or new file, the old one
-// made from current by undoing the hunks.
-func (s syntax) inFile(hs []hunk, current []string) [][]stripped {
 	var old []string
 	from := 0
 	for _, h := range hs {
 		before := h.before()
+		if before < from || before+h.newLen > len(current) {
+			return nil, false
+		}
 		old = append(old, current[from:before]...)
+		at := before
 		for _, l := range h.lines {
 			if l[0] == '-' {
 				old = append(old, l[1:])
+				continue
 			}
+			if strings.TrimSuffix(current[at], "\r") != l[1:] {
+				return nil, false
+			}
+			at++
 		}
 		from = before + h.newLen
 	}
-	old = append(old, current[min(from, len(current)):]...)
-	oldRes, newRes := s.scan(old), s.scan(current)
+	return old, true
+}
+
+// inFile strips each changed line in the old or new file, scanned from the
+// start to the last hunk.
+func (s syntax) inFile(hs []hunk, old, current []string) [][]stripped {
+	last := hs[len(hs)-1]
+	oldRes, newRes := s.scan(old), s.scan(current[:last.before()+last.newLen])
 	res := make([][]stripped, len(hs))
 	for i, h := range hs {
 		o, n := h.oldStart-1, h.newStart-1
