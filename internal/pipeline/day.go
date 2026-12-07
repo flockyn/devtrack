@@ -12,7 +12,8 @@ import (
 )
 
 // BuildDay turns the day's events and the changes found for them into the
-// data of the day's report section.
+// data of the day's report section. Checkouts, which older versions
+// recorded, are left out.
 func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Day {
 	d := report.Day{Date: day}
 	var repos []*repoWork
@@ -20,7 +21,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 		switch {
 		case e.Type == event.Note:
 			addNote(&d, e)
-		case e.Repo != "":
+		case e.Repo != "" && e.Type != event.Checkout:
 			i := slices.IndexFunc(repos, func(r *repoWork) bool { return r.name == e.Repo })
 			if i < 0 {
 				repos = append(repos, &repoWork{name: e.Repo})

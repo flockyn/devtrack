@@ -54,3 +54,20 @@ func TestBuildDay(t *testing.T) {
 		},
 	}, got)
 }
+
+func TestBuildDayIgnoresCheckouts(t *testing.T) {
+	at := func(h int) time.Time { return day.Add(time.Duration(h) * time.Hour) }
+	evs := []event.Event{
+		{Type: event.Checkout, Time: at(9), Repo: "app", Remote: "git@git.example.com:acme/app.git", Branch: "feat/x", SHA: "abc123"},
+		{Type: event.Commit, Time: at(10), Repo: "app", Remote: "git@git.example.com:acme/app.git",
+			Branch: "feat/x", SHA: "def456", Subject: "Add the x"},
+		{Type: event.Checkout, Time: at(11), Repo: "app", Remote: "git@git.example.com:acme/app.git", Branch: "main", SHA: "abc123"},
+		{Type: event.Checkout, Time: at(12), Repo: "docs", Remote: "git@git.example.com:acme/docs.git", Branch: "main", SHA: "fed321"},
+	}
+
+	got := pipeline.BuildDay(day, evs, nil)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "app", Lines: []string{"Add the x"}, Changes: []report.Change{{Branch: "feat/x", State: "in progress"}}},
+	}, got.Tasks)
+}
