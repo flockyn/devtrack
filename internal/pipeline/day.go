@@ -161,17 +161,19 @@ func remoteKey(raw string) string {
 	return strings.ToLower(u.Hostname() + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), ".git"))
 }
 
-// change returns a request as a report change, with its status from the data.
+// change returns a request as a report change, with its status in plain
+// words: merged, waiting for review or closed, then checks passing or
+// failing when its pipeline passed or failed.
 func change(c host.Change) report.Change {
 	state := c.State
+	if c.State == "opened" || c.State == "open" {
+		state = "waiting for review"
+	}
 	switch c.Pipeline {
-	case "":
 	case "success":
-		state += ", checks passed"
+		state += ", checks passing"
 	case "failed", "failure":
-		state += ", checks failed"
-	default:
-		state += ", checks " + c.Pipeline
+		state += ", checks failing"
 	}
 	return report.Change{Number: c.Number, URL: c.URL, State: state}
 }

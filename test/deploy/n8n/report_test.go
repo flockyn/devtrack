@@ -357,8 +357,8 @@ func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
 	assert.Equal(t, "events/2026/12/01.generated.md", out["generated"])
 	assert.Equal(t, string(fixtures.V1(t, "devtrack/prompt.md")), out["system"])
 	assert.Equal(t, "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **shop** · shop · in progress · 09:30–11:45\n    - Add login form\n"+
-		"- **Add login form** · merged, checks passed · [#12](https://gitlab.example.com/team/app/-/merge_requests/12)\n"+
-		"- **Fix the header** · open · [#7](https://github.example.com/team/web/pull/7)\n", out["plain"])
+		"- **Add login form** · merged, checks passing · [#12](https://gitlab.example.com/team/app/-/merge_requests/12)\n"+
+		"- **Fix the header** · waiting for review · [#7](https://github.example.com/team/web/pull/7)\n", out["plain"])
 }
 
 func TestLoadDayWithoutEventsMakesNoReport(t *testing.T) {

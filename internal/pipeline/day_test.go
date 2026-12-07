@@ -48,7 +48,7 @@ func TestBuildDay(t *testing.T) {
 		Next:     []report.Entry{{Text: "Pair on tokens"}},
 		Tasks: []report.Task{
 			{Repo: "payment-service", Time: report.TimeRange{From: "09:00", To: "10:00"}, Title: "Tokenization retry", Lines: []string{"Add retry for token refresh"}, Changes: []report.Change{
-				{Number: 104, URL: "https://git.example.com/acme/payment-service/-/merge_requests/104", State: "opened, checks failed"},
+				{Number: 104, URL: "https://git.example.com/acme/payment-service/-/merge_requests/104", State: "waiting for review, checks failing"},
 			}},
 			{Repo: "web-app", Time: report.TimeRange{From: "11:00"}, Lines: []string{"Fix the login redirect"}, Changes: []report.Change{
 				{Branch: "fix/login", State: "in progress"},
@@ -107,7 +107,7 @@ func TestBuildDayMatchesAChangeWithoutARemoteByItsURL(t *testing.T) {
 
 	assert.Equal(t, []report.Task{
 		{Repo: "api", Time: midnight, Title: "Invoices", Changes: []report.Change{
-			{Number: 5, URL: "https://git.example.com/acme/api/-/merge_requests/5", State: "opened"},
+			{Number: 5, URL: "https://git.example.com/acme/api/-/merge_requests/5", State: "waiting for review"},
 		}},
 	}, got.Tasks)
 }
@@ -144,7 +144,7 @@ func TestBuildDayMatchesAChangeWhoseRemoteNoRepoHasByItsURL(t *testing.T) {
 
 	assert.Equal(t, []report.Task{
 		{Repo: "api", Time: midnight, Title: "Invoices", Changes: []report.Change{
-			{Number: 6, URL: "https://git.example.com/acme/api/-/merge_requests/6", State: "opened"},
+			{Number: 6, URL: "https://git.example.com/acme/api/-/merge_requests/6", State: "waiting for review"},
 		}},
 	}, got.Tasks)
 }
@@ -166,7 +166,7 @@ func TestBuildDayPutsAChangeUnderTheRepoOfTheFirstEventWithItsRemote(t *testing.
 	assert.Equal(t, []report.Task{
 		{Repo: "api", Time: midnight, Changes: []report.Change{{Branch: "main", State: "in progress"}, {Branch: "fix/y", State: "in progress"}}},
 		{Repo: "api-hotfix", Time: midnight, Title: "Hotfix", Changes: []report.Change{
-			{Number: 1, URL: "https://git.example.com/acme/api/-/merge_requests/1", State: "opened"},
+			{Number: 1, URL: "https://git.example.com/acme/api/-/merge_requests/1", State: "waiting for review"},
 		}},
 	}, got.Tasks)
 }
@@ -227,4 +227,22 @@ func TestBuildDayNamesEachTaskAfterItsProject(t *testing.T) {
 
 	assert.Equal(t, []string{"API Gateway", "Payments", "web"}, project(changes), "from the lookup, the alias, the folder")
 	assert.Equal(t, []string{"api", "Payments", "web"}, project(nil), "without a lookup")
+}
+
+func TestBuildDaySaysEachStatusInPlainWords(t *testing.T) {
+	for _, tt := range []struct{ state, pipeline, want string }{
+		{"merged", "success", "merged, checks passing"},
+		{"opened", "failed", "waiting for review, checks failing"},
+		{"open", "failure", "waiting for review, checks failing"},
+		{"closed", "", "closed"},
+		{"merged", "manual", "merged"},
+		{"open", "pending", "waiting for review"},
+		{"locked", "running", "locked"},
+	} {
+		changes := []host.Change{{Number: 1, Title: "Docs", State: tt.state, Pipeline: tt.pipeline, URL: "https://git.example.com/acme/docs/-/merge_requests/1"}}
+
+		got := pipeline.BuildDay(day, nil, changes)
+
+		assert.Equal(t, tt.want, got.Tasks[0].Changes[0].State, "%s, %s", tt.state, tt.pipeline)
+	}
 }

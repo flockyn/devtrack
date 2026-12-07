@@ -75,7 +75,10 @@
 // A request belongs to the repo of the first event with the remote it was
 // looked up for, the repo its change record names, so a moved project's
 // requests stay with its clone, else to the repo whose remote holds its URL;
-// a repo without any request lists its branches as in progress. A repo's
+// a repo without any request lists its branches as in progress. Statuses are
+// plain words: merged, waiting for review (opened), closed or in progress,
+// then "checks passing" or "checks failing" for a pipeline that passed or
+// failed, and nothing for any other pipeline. A repo's
 // task is timed from its first to its last Git event of the day, as wall
 // clock times in the zone of the day passed in. Its project is the code
 // host's name for the project of its first request; without one the report
