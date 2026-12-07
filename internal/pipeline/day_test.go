@@ -246,3 +246,25 @@ func TestBuildDaySaysEachStatusInPlainWords(t *testing.T) {
 		assert.Equal(t, tt.want, got.Tasks[0].Changes[0].State, "%s, %s", tt.state, tt.pipeline)
 	}
 }
+
+func TestBuildDayShowsARequestTheUserOnlyReviewedAsReviewed(t *testing.T) {
+	for _, tt := range []struct {
+		role     string
+		approved bool
+		want     string
+	}{
+		{host.RoleReviewer, false, "reviewed"},
+		{host.RoleReviewer, true, "approved"},
+		{host.RoleAuthor, false, "waiting for review, checks passing"},
+		{host.RoleMerger, true, "waiting for review, checks passing"},
+	} {
+		changes := []host.Change{{
+			Number: 1, Title: "Referral rewards", State: "opened", Pipeline: "success", Role: tt.role, Approved: tt.approved,
+			URL: "https://git.example.com/acme/api/-/merge_requests/1",
+		}}
+
+		got := pipeline.BuildDay(day, nil, changes)
+
+		assert.Equal(t, tt.want, got.Tasks[0].Changes[0].State, "%s, approved %v", tt.role, tt.approved)
+	}
+}

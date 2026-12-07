@@ -163,8 +163,16 @@ func remoteKey(raw string) string {
 
 // change returns a request as a report change, with its status in plain
 // words: merged, waiting for review or closed, then checks passing or
-// failing when its pipeline passed or failed.
+// failing when its pipeline passed or failed. A request the user only
+// reviewed is reviewed, or approved, whatever its state.
 func change(c host.Change) report.Change {
+	if c.Role == host.RoleReviewer {
+		state := "reviewed"
+		if c.Approved {
+			state = "approved"
+		}
+		return report.Change{Number: c.Number, URL: c.URL, State: state}
+	}
 	state := c.State
 	if c.State == "opened" || c.State == "open" {
 		state = "waiting for review"
