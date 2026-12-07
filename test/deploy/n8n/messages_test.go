@@ -164,6 +164,18 @@ func TestReportCardTellsAProjectNamedLikeAStatusFromTheStatus(t *testing.T) {
 		"\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive"}, texts)
 }
 
+func TestReportCardShowsAReviewAndAnApproval(t *testing.T) {
+	t.Parallel()
+	section := "## Monday - Dec_07\n\n**✅ Done**\n\n" +
+		"- **Partner sign-up** · Shop · reviewed · [#8](https://git.example.com/acme/shop/-/merge_requests/8)\n" +
+		"- **Rate limit** · API Gateway · approved · [#9](https://git.example.com/acme/api/-/merge_requests/9)\n"
+	texts := reportCard(t, map[string]any{"section": section, "fallback": false}, map[string]any{"id": "f1"})
+	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 2 done\n\n✅ <b>Done</b>\n\n" +
+		"1. <b>Partner sign-up</b>\n📦 Shop · 👀 reviewed · 🔗 <a href=\"https://git.example.com/acme/shop/-/merge_requests/8\">#8</a>\n\n" +
+		"2. <b>Rate limit</b>\n📦 API Gateway · 👍 approved · 🔗 <a href=\"https://git.example.com/acme/api/-/merge_requests/9\">#9</a>\n" +
+		"\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive"}, texts)
+}
+
 func TestReportCardRendersASectionOfTheEarlierLayout(t *testing.T) {
 	t.Parallel()
 	texts := reportCard(t, map[string]any{"section": cardSection, "fallback": false}, map[string]any{"id": "f1"})
