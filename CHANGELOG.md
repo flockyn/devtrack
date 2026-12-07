@@ -1,6 +1,10 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.6...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.7...1.x)
+
+## [v1.0.7](https://github.com/flockyn/devtrack/compare/v1.0.6...v1.0.7) - 2026-12-07
+
+* [1.x] Send n8n's Telegram messages as escaped HTML so _ and * arrive as written by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/134
 
 ## [v1.0.6](https://github.com/flockyn/devtrack/compare/v1.0.5...v1.0.6) - 2026-12-06
 
