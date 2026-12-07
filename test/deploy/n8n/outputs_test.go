@@ -37,8 +37,8 @@ func TestDailyUploadsTheDocxToDrive(t *testing.T) {
 	assert.Equal(t, []string{"Upload to Drive"}, w.next("In Drive?", 1))
 	assert.Equal(t, "update", w.node(t, "Update in Drive").Parameters["operation"])
 	assert.Equal(t, "upload", w.node(t, "Upload to Drive").Parameters["operation"])
-	assert.Equal(t, []string{"Send report"}, w.next("Update in Drive", 0))
-	assert.Equal(t, []string{"Send report"}, w.next("Upload to Drive", 0))
+	assert.Equal(t, []string{"Report card"}, w.next("Update in Drive", 0))
+	assert.Equal(t, []string{"Report card"}, w.next("Upload to Drive", 0))
 }
 
 func TestDailySendsTheSectionAndFailuresToTelegram(t *testing.T) {
@@ -46,7 +46,8 @@ func TestDailySendsTheSectionAndFailuresToTelegram(t *testing.T) {
 	w := load(t, dailyFile)
 	send := w.node(t, "Send report")
 	assert.Equal(t, "n8n-nodes-base.telegram", send.Type)
-	assert.Contains(t, send.Parameters["text"], "$('Check answer').first().json.section")
+	assert.Equal(t, []string{"Send report"}, w.next("Report card", 0))
+	assert.Equal(t, "={{ $json.text }}", send.Parameters["text"])
 	assert.Contains(t, send.Credentials, "telegramApi")
 
 	assert.Equal(t, []string{"No activity"}, w.next("Has events?", 1))
