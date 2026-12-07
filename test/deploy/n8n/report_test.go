@@ -159,7 +159,7 @@ func lookupResult(t *testing.T, c reportCase) []host.Change {
 	var out []host.Change
 	for _, r := range changeRecords(t, c.changes) {
 		out = append(out, host.Change{
-			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline,
+			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline, Project: r.Project,
 			Branch: host.Branch{Remote: r.Remote, Name: r.Branch},
 		})
 	}

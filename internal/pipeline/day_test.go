@@ -1,6 +1,7 @@
 package pipeline_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -202,4 +203,28 @@ func TestBuildDayTimesATaskFromItsFirstToItsLastGitEvent(t *testing.T) {
 		"web": {From: "15:20"},              // one event
 		"ops": {From: "00:30", To: "23:50"}, // from just after to just before the zone's midnight
 	}, times)
+}
+
+func TestBuildDayNamesEachTaskAfterItsProject(t *testing.T) {
+	api := "git@git.example.com:acme/api.git"
+	evs := []event.Event{
+		{Type: event.Push, Time: day, Repo: "api", Remote: api, Branch: "feat/a"},
+		{Type: event.Push, Time: day, Repo: "Payments", Remote: "git@git.example.com:acme/pay.git", Branch: "feat/b"},
+		{Type: event.Push, Time: day, Repo: "web", Remote: "git@git.example.com:acme/web.git", Branch: "feat/c"},
+	}
+	changes := []host.Change{{
+		Number: 1, Title: "Referral rewards", State: "merged", URL: "https://git.example.com/acme/api/-/merge_requests/1",
+		Project: "API Gateway", Branch: host.Branch{Remote: api, Name: "feat/a"},
+	}}
+	project := func(changes []host.Change) []string {
+		var out []string
+		for _, item := range pipeline.BuildDay(day, evs, changes).View().Done {
+			p, _, _ := strings.Cut(item.Meta, " · ")
+			out = append(out, p)
+		}
+		return out
+	}
+
+	assert.Equal(t, []string{"API Gateway", "Payments", "web"}, project(changes), "from the lookup, the alias, the folder")
+	assert.Equal(t, []string{"api", "Payments", "web"}, project(nil), "without a lookup")
 }

@@ -145,7 +145,7 @@ func (d *Daily) changeRecords() *logrepo.Changes {
 	for _, ch := range d.Found.Changes {
 		c.Records = append(c.Records, logrepo.Change{
 			Repo: repos[ch.Branch.Remote], Remote: ch.Branch.Remote, Branch: ch.Branch.Name, Number: ch.Number,
-			Title: ch.Title, State: ch.State, URL: ch.URL, Pipeline: ch.Pipeline,
+			Title: ch.Title, State: ch.State, URL: ch.URL, Pipeline: ch.Pipeline, Project: ch.Project,
 		})
 	}
 	return c

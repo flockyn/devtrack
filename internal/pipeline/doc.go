@@ -76,7 +76,9 @@
 // requests stay with its clone, else to the repo whose remote holds its URL;
 // a repo without any request lists its branches as in progress. A repo's
 // task is timed from its first to its last Git event of the day, as wall
-// clock times in the zone of the day passed in. [NewMerger]
+// clock times in the zone of the day passed in. Its project is the code
+// host's name for the project of its first request; without one the report
+// shows the repo's name, its alias or folder. [NewMerger]
 // builds the report merger from the [report] and [llm] sections, and
 // [NewReporter] adds the log repo path and the report filename.
 // [Reporter.Merge] reads the day's report file from the log repo, or starts

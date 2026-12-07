@@ -56,7 +56,8 @@
 //	      "title": "Add login form",
 //	      "state": "merged",
 //	      "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
-//	      "pipeline": "success"
+//	      "pipeline": "success",
+//	      "project": "Shop App"
 //	    }
 //	  ]
 //	}
@@ -64,7 +65,8 @@
 // v is the format version. Each record has the local repo's name, the remote
 // and branch it was looked up for, and the request's number, title, state as
 // the host gives it, web URL and pipeline or check status, empty when there
-// is none. A later lookup of the day replaces the records of the branches it
+// is none, and the name of the project on the host, left out when the host
+// gave none. A later lookup of the day replaces the records of the branches it
 // looked up, those with no request included, and keeps the rest, so a host
 // that was skipped or unreachable keeps its earlier records. A lookup that
 // looked up no branch writes nothing. The file is committed with the events.

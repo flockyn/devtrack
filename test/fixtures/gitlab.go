@@ -15,7 +15,8 @@ import (
 
 // GitLabHost is a fake GitLab that hosts Git repositories over HTTP, pushes
 // included, and answers the merge request API with the merged merge request
-// fixtures of gitlab/ for every project and branch.
+// fixtures of gitlab/ for every project and branch, and the project API with
+// the project fixture.
 type GitLabHost struct {
 	URL  string
 	root string
@@ -26,6 +27,7 @@ type GitLabHost struct {
 func NewGitLabHost(t *testing.T) *GitLabHost {
 	t.Helper()
 	list, merged := GitLab(t, "merge_requests_merged.json"), GitLab(t, "merge_request_merged.json")
+	project := GitLab(t, "project.json")
 	git, err := exec.LookPath("git")
 	require.NoError(t, err)
 	f := &GitLabHost{root: t.TempDir()}
@@ -41,11 +43,13 @@ func NewGitLabHost(t *testing.T) *GitLabHost {
 			backend.ServeHTTP(w, r)
 			return
 		}
-		_, mr, _ := strings.Cut(api, "/merge_requests")
-		switch mr {
-		case "":
+		_, mr, found := strings.Cut(api, "/merge_requests")
+		switch {
+		case !found:
+			_, _ = w.Write(project)
+		case mr == "":
 			_, _ = w.Write(list)
-		case "/11":
+		case mr == "/11":
 			_, _ = w.Write(merged)
 		default:
 			http.NotFound(w, r)

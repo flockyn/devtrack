@@ -54,6 +54,9 @@ func TestSpecIsTheBuiltinOne(t *testing.T) {
 
 const project = "/api/v4/projects/group%2Fsub%2Fapp/merge_requests"
 
+// projectInfo is the project the merge requests of project belong to.
+const projectInfo = "/api/v4/projects/group%2Fsub%2Fapp"
+
 // serve answers each request whose path, with ?source_branch= and &page=
 // past the first when it has them, is in routes with that GitLab fixture, and
 // any other with 404. It sets X-Next-Page when routes holds the next page.
@@ -103,6 +106,7 @@ func TestChangesReportsMergeRequestsByState(t *testing.T) {
 		project + "/9":                            "merge_request_closed.json",
 		project + "?source_branch=feature/export": "merge_requests_failed.json",
 		project + "/13":                           "merge_request_failed.json",
+		projectInfo:                               "project.json",
 	})
 	https := h.base.String() + "/group/sub/app.git"
 	ssh := "git@" + h.base.Hostname() + ":group/sub/app.git"
@@ -118,10 +122,10 @@ func TestChangesReportsMergeRequestsByState(t *testing.T) {
 	require.NoError(t, err)
 	const web = "https://gitlab.example.com/group/sub/app/-/merge_requests/"
 	assert.Equal(t, []host.Change{
-		{Number: 12, Title: "Add login form", State: "opened", URL: web + "12", Pipeline: "running", Branch: branches[0]},
-		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success", Branch: branches[1]},
-		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9", Branch: branches[3]},
-		{Number: 13, Title: "Export reports as CSV", State: "opened", URL: web + "13", Pipeline: "failed", Branch: branches[4]},
+		{Number: 12, Title: "Add login form", State: "opened", URL: web + "12", Pipeline: "running", Project: "Sign-in App", Branch: branches[0]},
+		{Number: 11, Title: "Fix typo in README", State: "merged", URL: web + "11", Pipeline: "success", Project: "Sign-in App", Branch: branches[1]},
+		{Number: 9, Title: "Try a response cache", State: "closed", URL: web + "9", Project: "Sign-in App", Branch: branches[3]},
+		{Number: 13, Title: "Export reports as CSV", State: "opened", URL: web + "13", Pipeline: "failed", Project: "Sign-in App", Branch: branches[4]},
 	}, got)
 }
 
@@ -131,6 +135,7 @@ func TestChangesFollowsPages(t *testing.T) {
 		project + "?source_branch=feature/login&page=2": "merge_requests_merged.json",
 		project + "/12": "merge_request_open.json",
 		project + "/11": "merge_request_merged.json",
+		projectInfo:     "project.json",
 	})
 	branches := []host.Branch{{Remote: h.base.String() + "/group/sub/app.git", Name: "feature/login"}}
 

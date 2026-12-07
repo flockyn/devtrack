@@ -86,13 +86,16 @@ full (never appended to):
       "title": "Add login form",
       "state": "merged",
       "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
-      "pipeline": "success"
+      "pipeline": "success",
+      "project": "Shop App"
     }
   ]
 }
 ```
 
-`state` and `pipeline` are as the code host gives them; `pipeline` is empty when there is none. A later lookup
+`state` and `pipeline` are as the code host gives them; `pipeline` is empty when there is none. `project` is
+the project's name on the code host (the GitLab project's name, the GitHub repository's name), left out when there is
+none. A later lookup
 replaces the records of the branches it looked up and keeps the rest.
 
 ### Generated lines

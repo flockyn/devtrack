@@ -63,6 +63,7 @@ func New(s config.Section) (*Host, error) {
 func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branch) ([]host.Change, error) {
 	since := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
 	var out []host.Change
+	names := map[string]string{} // project path -> name
 	for _, b := range branches {
 		project, ok := projectPath(h.base, b.Remote)
 		if !ok {
@@ -73,12 +74,26 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 		if err != nil {
 			return nil, err
 		}
+		if _, ok := names[project]; !ok && len(changes) > 0 {
+			if names[project], err = h.projectName(ctx, project); err != nil {
+				return nil, err
+			}
+		}
 		for _, c := range changes {
-			c.Branch = b
+			c.Branch, c.Project = b, names[project]
 			out = append(out, c)
 		}
 	}
 	return out, nil
+}
+
+// projectName returns the name of the project at path.
+func (h *Host) projectName(ctx context.Context, project string) (string, error) {
+	var p struct {
+		Name string `json:"name"`
+	}
+	_, err := h.get(ctx, "/projects/"+url.PathEscape(project), &p)
+	return p.Name, err
 }
 
 // mergeRequest holds the fields read from a GitLab merge request.

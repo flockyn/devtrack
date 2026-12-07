@@ -32,6 +32,7 @@ type Change struct {
 	State    string `json:"state"`
 	URL      string `json:"url"`
 	Pipeline string `json:"pipeline"`
+	Project  string `json:"project,omitempty"` // the project's name on the code host
 }
 
 // changesVersion is the format version of a change records file.

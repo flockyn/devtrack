@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"net/url"
 	"slices"
 	"strings"
@@ -42,6 +43,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 			if owner[i] == r {
 				t.Changes = append(t.Changes, change(c))
 				titles = appendNew(titles, c.Title)
+				t.Project = cmp.Or(t.Project, c.Project)
 			}
 		}
 		if len(t.Changes) == 0 {
@@ -54,7 +56,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 	}
 	for i, c := range changes {
 		if owner[i] == nil {
-			d.Tasks = append(d.Tasks, report.Task{Title: c.Title, Changes: []report.Change{change(c)}})
+			d.Tasks = append(d.Tasks, report.Task{Title: c.Title, Project: c.Project, Changes: []report.Change{change(c)}})
 		}
 	}
 	return d
