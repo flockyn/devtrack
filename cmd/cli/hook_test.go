@@ -126,7 +126,8 @@ func TestHookOutOfTimeForChangesStillRecordsTheCommit(t *testing.T) {
 
 	assert.Len(t, day(t, s, "2026-12-01"), 1)
 	assert.Empty(t, diffsOf(t, s, "2026-12-01"))
-	assert.Contains(t, hookLog(t), "post-commit: ")
+	sha := fixtures.Git(t, ".", "rev-parse", "HEAD")[:7]
+	assert.Contains(t, hookLog(t), "post-commit: changes of "+sha+": ")
 }
 
 func TestHookReadsPushedRefs(t *testing.T) {

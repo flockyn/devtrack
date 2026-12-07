@@ -12,6 +12,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
@@ -96,8 +97,11 @@ func recordHook(cmd *cobra.Command, paths platform.Paths, args []string) error {
 	dctx, cancelDiff := context.WithTimeout(ctx, diffBudget)
 	defer cancelDiff()
 	r, err := c.Diff(dctx, dir, evs)
-	if err != nil || r == nil {
-		return err
+	if err != nil {
+		return fmt.Errorf("%s%s: %w", failedChanges, diffs.Short(evs[0].SHA), err)
+	}
+	if r == nil {
+		return nil
 	}
 	return s.AppendDiffs(ctx, evs[0].FileTime(), *r)
 }

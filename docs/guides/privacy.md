@@ -99,7 +99,8 @@ What they cannot catch: ordinary code that is confidential because of what it do
 an unreleased feature looks like any other code, and no filter can tell. Neither can they tell a secret in a format
 they don't know, or a customer's name in a string. Turn `lines` on only where sending code to your log repository and
 your LLM provider is allowed; for work repositories, `stats` is the recommended setting unless it is. Run
-`devtrack diffs` to see a day's records exactly as the push sends them, and which setting chose each mode.
+`devtrack diffs` to see a day's records exactly as the push sends them, which setting chose each mode, and for commits
+without a record whether diffs were off for the repo or the capture failed.
 
 ## Redaction
 
