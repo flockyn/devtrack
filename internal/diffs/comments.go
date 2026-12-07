@@ -13,6 +13,7 @@ type syntax struct {
 	blocks    [][2]string // block comment markers, open and close
 	docstring bool        // blocks are strings, and comments only where a statement starts
 	quotes    string      // string quote characters, inside which nothing is a comment
+	attribute bool        // "#[" starts an attribute, not a comment
 }
 
 var (
@@ -22,6 +23,10 @@ var (
 	python = syntax{line: []string{"#"}, blocks: [][2]string{{`"""`, `"""`}, {`'''`, `'''`}}, docstring: true, quotes: "\"'"}
 	dash   = syntax{line: []string{"--"}, blocks: [][2]string{{"/*", "*/"}}, quotes: "\"'"}
 	markup = syntax{blocks: [][2]string{{"<!--", "-->"}}}
+	lua    = syntax{line: []string{"--"}, blocks: [][2]string{{"--[[", "]]"}}, quotes: "\"'"}
+	php    = syntax{line: []string{"//", "#"}, blocks: [][2]string{{"/*", "*/"}}, quotes: "\"'`", attribute: true}
+	// component is a single-file component: markup with a script.
+	component = syntax{line: []string{"//"}, blocks: [][2]string{{"<!--", "-->"}, {"/*", "*/"}}, quotes: "\"'`"}
 )
 
 // languages maps file extensions, and some file names, to their syntax.
@@ -33,14 +38,17 @@ var languages = func() map[string]syntax {
 		}
 	}
 	add(cLike, ".go", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".java", ".kt", ".kts", ".c", ".h", ".cc",
-		".cpp", ".cxx", ".hpp", ".cs", ".swift", ".rs", ".scala", ".dart", ".php", ".groovy", ".gradle", ".scss",
+		".cpp", ".cxx", ".hpp", ".cs", ".swift", ".rs", ".scala", ".dart", ".groovy", ".gradle", ".scss",
 		".less", ".proto")
 	add(css, ".css")
 	add(hash, ".rb", ".sh", ".bash", ".zsh", ".yaml", ".yml", ".toml", ".pl", ".r", ".ps1", ".tf", ".hcl", ".mk",
 		".cmake", "dockerfile", "makefile")
 	add(python, ".py", ".pyi")
-	add(dash, ".sql", ".lua", ".hs")
-	add(markup, ".html", ".htm", ".xhtml", ".xml", ".vue", ".svelte", ".svg")
+	add(dash, ".sql", ".hs")
+	add(lua, ".lua")
+	add(php, ".php")
+	add(markup, ".html", ".htm", ".xhtml", ".xml", ".svg")
+	add(component, ".vue", ".svelte")
 	return m
 }()
 
@@ -366,7 +374,8 @@ func (s syntax) next(text string, statement bool) (int, string, string, bool) {
 			}
 		}
 		for _, m := range s.line {
-			if strings.HasPrefix(text[i:], m) && (m != "#" || i == 0 || text[i-1] == ' ' || text[i-1] == '\t') {
+			if strings.HasPrefix(text[i:], m) && (m != "#" || i == 0 || text[i-1] == ' ' || text[i-1] == '\t') &&
+				!(s.attribute && strings.HasPrefix(text[i:], "#[")) {
 				return i, m, "", false
 			}
 		}

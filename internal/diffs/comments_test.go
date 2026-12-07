@@ -117,6 +117,17 @@ func TestStripCommentsLeavesOutCommentOnlyLines(t *testing.T) {
 		"a triple-quoted string in a call": {path: "q.py", hunks: []string{
 			"@@ -0,0 +1,5 @@", "+cursor.execute(", `+    """`, "+    SELECT name FROM users", `+    """`, "+)",
 		}, want: []string{"@@ -0,0 +1,5 @@", "+cursor.execute(", `+    """`, "+    SELECT name FROM users", `+    """`, "+)"}},
+		"lua": {path: "init.lua", hunks: []string{
+			"@@ -0,0 +1,4 @@", "+--[[", "+  old notes", "+]]", "+local x = 1 -- one",
+		}, want: []string{"@@ -0,0 +1,4 @@", "+local x = 1"}, comments: 3},
+		"php": {path: "a.php", hunks: []string{
+			"@@ -0,0 +1,3 @@", "+# a note", "+$x = 1; # one", "+#[Attribute]",
+		}, want: []string{"@@ -0,0 +1,3 @@", "+$x = 1;", "+#[Attribute]"}, comments: 1},
+		"vue": {path: "App.vue", hunks: []string{
+			"@@ -0,0 +1,5 @@", `+<a href="https://x.example.com">x</a>`, "+<script>", "+// the user's name", "+const n = 1 /* one */", "+<!-- old -->",
+		}, want: []string{"@@ -0,0 +1,5 @@", `+<a href="https://x.example.com">x</a>`, "+<script>", "+const n = 1"}, comments: 2},
+		"svelte": {path: "App.svelte", hunks: []string{"@@ -0,0 +1,2 @@", "+let n = 1; // one", "+// two"},
+			want: []string{"@@ -0,0 +1,2 @@", "+let n = 1;"}, comments: 1},
 		"a line of unknown state in a file with block comments": {path: "doc.go", hunks: []string{
 			"@@ -4 +4 @@", "-Package foo is old.", "+Package foo talks to the billing API.",
 		}, comments: 2},

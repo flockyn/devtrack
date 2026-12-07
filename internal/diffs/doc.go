@@ -34,9 +34,11 @@
 //
 // In a file of a known language, by its extension or name, comment-only
 // lines are left out and counted in the file's comments: "//" and "/* … */"
-// in C-like languages and CSS, "#" in shell, Ruby, YAML, TOML and the like,
-// "#" and docstrings in Python, "--" and "/* … */" in SQL, Lua and Haskell,
-// and "<!-- … -->" in HTML and XML. A code line keeps its code without a
+// in C-like languages and CSS, also "#" in PHP but for "#[" attributes, "#"
+// in shell, Ruby, YAML, TOML and the like, "#" and docstrings in Python, "--"
+// and "/* … */" in SQL and Haskell, "--" and "--[[ … ]]" in Lua, "<!-- … -->"
+// in HTML and XML, and all of "//", "/* … */" and "<!-- … -->" in Vue and
+// Svelte components. A code line keeps its code without a
 // trailing comment; markers inside string literals are not comments, "#"
 // starts one only at the line's start or after a space, and a Python
 // triple-quoted string is a docstring only where a statement starts.
