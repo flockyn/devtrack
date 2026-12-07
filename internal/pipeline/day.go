@@ -51,7 +51,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 				t.Changes = append(t.Changes, report.Change{Branch: b, State: "in progress"})
 			}
 		}
-		t.Lines = appendNew(titles, r.subjects...)
+		t.Title, t.Lines = strings.Join(titles, "; "), r.subjects
 		d.Tasks = append(d.Tasks, t)
 	}
 	for i, c := range changes {

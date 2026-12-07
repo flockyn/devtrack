@@ -47,7 +47,7 @@ func TestBuildDay(t *testing.T) {
 		Blockers: []report.Entry{{Text: "No DB access"}},
 		Next:     []report.Entry{{Text: "Pair on tokens"}},
 		Tasks: []report.Task{
-			{Repo: "payment-service", Time: report.TimeRange{From: "09:00", To: "10:00"}, Lines: []string{"Tokenization retry", "Add retry for token refresh"}, Changes: []report.Change{
+			{Repo: "payment-service", Time: report.TimeRange{From: "09:00", To: "10:00"}, Title: "Tokenization retry", Lines: []string{"Add retry for token refresh"}, Changes: []report.Change{
 				{Number: 104, URL: "https://git.example.com/acme/payment-service/-/merge_requests/104", State: "opened, checks failed"},
 			}},
 			{Repo: "web-app", Time: report.TimeRange{From: "11:00"}, Lines: []string{"Fix the login redirect"}, Changes: []report.Change{
@@ -91,7 +91,7 @@ func TestBuildDayPutsAChangeUnderTheRepoItWasLookedUpFor(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Time: midnight, Lines: []string{"Invoices", "Add invoices"}, Changes: []report.Change{
+		{Repo: "api", Time: midnight, Title: "Invoices", Lines: []string{"Add invoices"}, Changes: []report.Change{
 			{Number: 474, URL: "https://git.example.com/acme/backend/api/-/merge_requests/474", State: "merged"},
 		}},
 	}, got.Tasks)
@@ -106,7 +106,7 @@ func TestBuildDayMatchesAChangeWithoutARemoteByItsURL(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Time: midnight, Lines: []string{"Invoices"}, Changes: []report.Change{
+		{Repo: "api", Time: midnight, Title: "Invoices", Changes: []report.Change{
 			{Number: 5, URL: "https://git.example.com/acme/api/-/merge_requests/5", State: "opened"},
 		}},
 	}, got.Tasks)
@@ -143,7 +143,7 @@ func TestBuildDayMatchesAChangeWhoseRemoteNoRepoHasByItsURL(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Time: midnight, Lines: []string{"Invoices"}, Changes: []report.Change{
+		{Repo: "api", Time: midnight, Title: "Invoices", Changes: []report.Change{
 			{Number: 6, URL: "https://git.example.com/acme/api/-/merge_requests/6", State: "opened"},
 		}},
 	}, got.Tasks)
@@ -165,7 +165,7 @@ func TestBuildDayPutsAChangeUnderTheRepoOfTheFirstEventWithItsRemote(t *testing.
 
 	assert.Equal(t, []report.Task{
 		{Repo: "api", Time: midnight, Changes: []report.Change{{Branch: "main", State: "in progress"}, {Branch: "fix/y", State: "in progress"}}},
-		{Repo: "api-hotfix", Time: midnight, Lines: []string{"Hotfix"}, Changes: []report.Change{
+		{Repo: "api-hotfix", Time: midnight, Title: "Hotfix", Changes: []report.Change{
 			{Number: 1, URL: "https://git.example.com/acme/api/-/merge_requests/1", State: "opened"},
 		}},
 	}, got.Tasks)
