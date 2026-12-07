@@ -332,10 +332,10 @@ const dayRange = "2026-12-03T00:00:00Z..2026-12-03T23:59:59Z"
 
 // searches are the pull requests the fake search API finds, by query.
 var searches = map[string][]int{
-	"is:pr author:@me created:" + dayRange:                 {31},
-	"is:pr involves:@me closed:" + dayRange:                {33, 40, 41},
-	"is:pr involves:@me merged:" + dayRange:                {32},
-	"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00Z": {32, 34, 35, 36, 37, 40},
+	"is:pr author:@me created:" + dayRange:      {31},
+	"is:pr involves:@me closed:" + dayRange:     {33, 40, 41},
+	"is:pr involves:@me merged:" + dayRange:     {32},
+	"is:pr reviewed-by:@me updated:" + dayRange: {32, 34, 35, 36, 37, 40},
 }
 
 // mineServer is a fake GitHub for Mine: the user jdoe, the issue search over
@@ -435,6 +435,6 @@ func TestMineSearchesTheDayInItsZone(t *testing.T) {
 	r := "2026-12-03T00:00:00+01:00..2026-12-03T23:59:59+01:00"
 	assert.Equal(t, []string{
 		"is:pr author:@me created:" + r, "is:pr involves:@me closed:" + r, "is:pr involves:@me merged:" + r,
-		"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00+01:00",
+		"is:pr reviewed-by:@me updated:" + r,
 	}, asked())
 }

@@ -105,7 +105,7 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	}
 	l := mine{h: h, me: me.Login, w: w}
 	within := w.Start.Format(time.RFC3339) + ".." + w.End.Add(-time.Second).Format(time.RFC3339)
-	reviews := "is:pr reviewed-by:@me updated:>=" + w.Start.Format(time.RFC3339)
+	reviews := "is:pr reviewed-by:@me updated:" + within
 	var out []host.Change
 	for _, q := range []string{
 		"is:pr author:@me created:" + within, "is:pr involves:@me closed:" + within, "is:pr involves:@me merged:" + within, reviews,
