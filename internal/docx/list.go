@@ -16,22 +16,34 @@ type ordered struct {
 // list writes the items of l at the given nesting level. Bullets share
 // numbering instance 1; each ordered list gets its own, so it starts afresh.
 func (w *writer) list(l *ast.List, level int) {
+	pPr := w.numbering(l, level)
+	for item := l.FirstChild(); item != nil; item = item.NextSibling() {
+		w.item(item, pPr, level)
+	}
+}
+
+// numbering returns the paragraph properties of the items of l at level,
+// giving an ordered list its own numbering instance.
+func (w *writer) numbering(l *ast.List, level int) string {
 	numID := 1
 	if l.IsOrdered() {
 		numID = firstOrderedNumID + len(w.nums)
 		w.nums = append(w.nums, ordered{level, l.Start})
 	}
-	pPr := fmt.Sprintf(`<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, level, numID)
-	for item := l.FirstChild(); item != nil; item = item.NextSibling() {
-		for c := item.FirstChild(); c != nil; c = c.NextSibling() {
-			switch {
-			case c.Kind() == ast.KindList:
-				w.list(c.(*ast.List), level+1)
-			case c == item.FirstChild() && (c.Kind() == ast.KindTextBlock || c.Kind() == ast.KindParagraph):
-				w.paragraph(c, pPr)
-			default:
-				w.block(c)
-			}
+	return fmt.Sprintf(`<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>`, level, numID)
+}
+
+// item writes a list item at level with the paragraph properties pPr, and
+// the lists inside it one level deeper.
+func (w *writer) item(item ast.Node, pPr string, level int) {
+	for c := item.FirstChild(); c != nil; c = c.NextSibling() {
+		switch {
+		case c.Kind() == ast.KindList:
+			w.list(c.(*ast.List), level+1)
+		case c == item.FirstChild() && (c.Kind() == ast.KindTextBlock || c.Kind() == ast.KindParagraph):
+			w.paragraph(c, pPr)
+		default:
+			w.block(c)
 		}
 	}
 }
