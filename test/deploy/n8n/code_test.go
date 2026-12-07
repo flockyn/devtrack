@@ -133,11 +133,28 @@ func runJS(t *testing.T, script string, payload, out any) {
 	require.NoError(t, json.Unmarshal(stdout, out), string(stdout))
 }
 
-// Markers around the report helpers pasted into several Code nodes.
+// Markers around the report helpers, the card formatting and the event
+// folding pasted into several Code nodes.
 const (
 	sharedStart = "// ---- Shared with devtrack's report package"
 	sharedEnd   = "// ---- end of shared code."
+	cardStart   = "// ---- Card formatting shared by the Telegram report cards"
+	cardEnd     = "// ---- end of card formatting."
+	eventsStart = "// ---- Events, as devtrack's store reads a day"
+	eventsEnd   = "// ---- end of event folding."
 )
+
+// pasted returns the code between the markers start and end in src, or "".
+func pasted(t *testing.T, src, start, end, where string) string {
+	t.Helper()
+	i := strings.Index(src, start)
+	if i < 0 {
+		return ""
+	}
+	j := strings.Index(src, end)
+	require.Greater(t, j, i, where)
+	return src[i:j]
+}
 
 func TestCopiedCodeStaysTheSame(t *testing.T) {
 	t.Parallel()
@@ -148,10 +165,15 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 		w := load(t, file)
 		for _, n := range w.ofType("n8n-nodes-base.code") {
 			src, _ := n.Parameters["jsCode"].(string)
-			if start := strings.Index(src, sharedStart); start >= 0 {
-				end := strings.Index(src, sharedEnd)
-				require.Greater(t, end, start, "%s: %s", file, n.Name)
-				copies["report helpers"] = append(copies["report helpers"], src[start:end])
+			where := file + ": " + n.Name
+			if c := pasted(t, src, sharedStart, sharedEnd, where); c != "" {
+				copies["report helpers"] = append(copies["report helpers"], c)
+			}
+			if c := pasted(t, src, cardStart, cardEnd, where); c != "" {
+				copies["card formatting"] = append(copies["card formatting"], c)
+			}
+			if c := pasted(t, src, eventsStart, eventsEnd, where); c != "" {
+				copies["event folding"] = append(copies["event folding"], c)
 			}
 			switch n.Name {
 			case "Check signature":
@@ -161,7 +183,7 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			}
 		}
 	}
-	for what, want := range map[string]int{"report helpers": 3, "signature check": 2, "request signing": 3} {
+	for what, want := range map[string]int{"report helpers": 3, "card formatting": 2, "event folding": 2, "signature check": 2, "request signing": 3} {
 		require.Len(t, copies[what], want, what)
 		for _, c := range copies[what][1:] {
 			assert.Equal(t, copies[what][0], c, what)

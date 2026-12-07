@@ -1,6 +1,9 @@
 package n8n_test
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // chat is the configured chat id, as Telegram sends it.
@@ -200,51 +204,297 @@ func TestTelegramTodayRunsTheDailySummary(t *testing.T) {
 	assertSignedPost(t, w.node(t, "Post run"))
 }
 
-func TestTelegramWeekSendsTheCurrentReport(t *testing.T) {
-	t.Parallel()
-	w := load(t, telegramFile)
-	c := reportCase{day: "2026-12-01"}
-	name, err := report.RenderFilename(report.WeeklyDaysFilename, time.Date(2026, 12, 2, 1, 30, 0, 0, jakarta))
-	require.NoError(t, err)
-	dir := logRepo(t, c, settings(t, "weekly-days"), "")
-	long := "# Week\n\n" + strings.Repeat("- a line of the report\n", 400)
-	writeFile(t, dir, name, []byte(long))
-
-	res := runCode(t, w, "Read week", codeRun{
-		Items: []map[string]any{{"command": "week"}},
-		Nodes: withConfig(dir),
-		Now:   "2026-12-01T18:30:00Z",
-	})
-	require.Greater(t, len(res.Out), 1, "long reports go in several messages")
-	var got strings.Builder
-	for _, o := range res.Out {
-		reply, _ := o["reply"].(string)
-		assert.LessOrEqual(t, len(reply), 4096)
-		got.WriteString(reply)
+// weekDir returns a log repo whose week of Monday 2026-12-07 holds the
+// report file text, or no report file when text is empty.
+func weekDir(t *testing.T, text string) string {
+	t.Helper()
+	dir := logRepo(t, reportCase{day: "2026-12-07"}, settings(t, "weekly-days"), "")
+	if text != "" {
+		name, err := report.RenderFilename(report.WeeklyDaysFilename, time.Date(2026, 12, 7, 13, 45, 0, 0, jakarta))
+		require.NoError(t, err)
+		writeFile(t, dir, name, []byte(text))
 	}
-	assert.Equal(t, long, got.String())
-
-	empty := runCode(t, w, "Read week", codeRun{
-		Items: []map[string]any{{"command": "week"}},
-		Nodes: withConfig(t.TempDir()),
-	})
-	assert.Equal(t, []map[string]any{{"reply": "Nothing to show."}}, empty.Out)
+	return dir
 }
 
-func TestTelegramStatusCountsTodaysEvents(t *testing.T) {
+// ifTrue reports whether the If node called name takes its true branch for item.
+func ifTrue(t *testing.T, w workflow, name string, item map[string]any, nodes map[string][]map[string]any) bool {
+	t.Helper()
+	cond := w.node(t, name).Parameters["conditions"].(map[string]any)["conditions"].([]any)[0].(map[string]any)
+	return evalExpr(t, cond["leftValue"].(string), item, nodes) == true
+}
+
+// weekCard runs /week on the log repo dir at 13:45 on Monday 2026-12-07,
+// with the Drive search's output drive, and returns the messages Send card
+// sends.
+func weekCard(t *testing.T, dir string, drive map[string]any) []string {
+	t.Helper()
+	w := load(t, telegramFile)
+	nodes := withConfig(dir)
+	read := runCode(t, w, "Read week", codeRun{
+		Items: []map[string]any{{"command": "week"}},
+		Nodes: nodes,
+		Now:   "2026-12-07T06:45:00Z",
+	})
+	require.Len(t, read.Out, 1)
+	nodes["Read week"] = read.Out
+	in := read.Out
+	if ifTrue(t, w, "Week file?", read.Out[0], nodes) {
+		in = []map[string]any{drive}
+	}
+	res := runCode(t, w, "Week card", codeRun{Items: in, Nodes: nodes})
+	return sentCards(t, w, "Send card", res.Out, nodes)
+}
+
+const weekHeader = "\U0001F5D3️ <b>Week 50 · Dec 07 – Dec 11</b>"
+
+func TestTelegramWeekSendsTheWeekAsACard(t *testing.T) {
+	t.Parallel()
+	text := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n" + cardSection +
+		"\n## Tuesday - Dec_08\n\n## Wednesday - Dec_09\n\n- Meeting\n    - sprint\n\n## Thursday - Dec_10\n"
+	link := "https://drive.example/f1?a=1&b=<2>"
+	texts := weekCard(t, weekDir(t, text), map[string]any{"id": "f1", "webViewLink": link})
+	assert.Equal(t, []string{weekHeader + "\n3 entries over 2 days\n\n" +
+		"<b>Monday, Dec 07</b>\n" + cardBullets +
+		"\n<b>Wednesday, Dec 09</b>\n• Meeting\n    • sprint\n" +
+		"\n\U0001F4C4 2026_W50_Dec_07-Dec_11 · \U0001F517 <a href=\"https://drive.example/f1?a=1&amp;b=&lt;2&gt;\">Drive</a>"}, texts)
+
+	texts = weekCard(t, weekDir(t, "## Monday - Dec_07\n\n- Meeting\n"), map[string]any{})
+	assert.Equal(t, []string{weekHeader + "\n1 entry over 1 day\n\n<b>Monday, Dec 07</b>\n• Meeting\n" +
+		"\n\U0001F4C4 2026_W50_Dec_07-Dec_11"}, texts, "no link without the .docx in Drive")
+}
+
+func TestTelegramWeekSaysWhenThereIsNoReport(t *testing.T) {
+	t.Parallel()
+	empty := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n## Monday - Dec_07\n\n## Tuesday - Dec_08\n"
+	for name, text := range map[string]string{"no file": "", "empty days": empty, "blank file": "\n"} {
+		texts := weekCard(t, weekDir(t, text), map[string]any{"id": "f1"})
+		assert.Equal(t, []string{weekHeader + "\nNo report yet this week."}, texts, name)
+	}
+}
+
+func TestTelegramWeekSplitsALongWeekBetweenDays(t *testing.T) {
+	t.Parallel()
+	days := []struct{ heading, label string }{
+		{"Monday - Dec_07", "Monday, Dec 07"}, {"Tuesday - Dec_08", "Tuesday, Dec 08"},
+		{"Wednesday - Dec_09", "Wednesday, Dec 09"}, {"Thursday - Dec_10", "Thursday, Dec 10"},
+		{"Friday - Dec_11", "Friday, Dec 11"},
+	}
+	var text, bullets strings.Builder
+	var blocks []string // the card's block of each day
+	for d, day := range days {
+		n := 12
+		if d == len(days)-1 {
+			n = 45 // too long for one message alone
+		}
+		text.WriteString("## " + day.heading + "\n\n")
+		block := "<b>" + day.label + "</b>"
+		for i := range n {
+			line := fmt.Sprintf("Entry %d.%02d: fixed a_b & <c> in [#%d](https://git.example.com/mr/%d) ", d, i, i, i)
+			text.WriteString("- " + line + strings.Repeat("x", 100-len(line)) + "\n")
+			bullet := fmt.Sprintf("• Entry %d.%02d: fixed a_b &amp; &lt;c&gt; in <a href=\"https://git.example.com/mr/%d\">#%d</a> ", d, i, i, i) +
+				strings.Repeat("x", 100-len(line))
+			block += "\n" + bullet
+			bullets.WriteString(bullet + "\n")
+		}
+		text.WriteString("\n")
+		blocks = append(blocks, block)
+	}
+	require.Greater(t, text.Len(), 6000)
+
+	texts := weekCard(t, weekDir(t, text.String()), map[string]any{"id": "f1"})
+
+	require.GreaterOrEqual(t, len(texts), 3)
+	assert.True(t, strings.HasPrefix(texts[0], weekHeader+"\n93 entries over 5 days\n\n<b>Monday, Dec 07</b>\n"), texts[0])
+	assert.True(t, strings.HasSuffix(texts[len(texts)-1], "\n\n\U0001F4C4 2026_W50_Dec_07-Dec_11"))
+	for _, block := range blocks[:len(blocks)-1] {
+		n := 0
+		for _, text := range texts {
+			if strings.Contains(text, block) {
+				n++
+			}
+		}
+		assert.Equal(t, 1, n, "a day that fits is not split: %.30s", block)
+	}
+	var got strings.Builder
+	for _, line := range strings.Split(strings.Join(texts, "\n"), "\n") {
+		if strings.HasPrefix(line, "• ") {
+			got.WriteString(line + "\n")
+		}
+	}
+	assert.Equal(t, bullets.String(), got.String(), "every bullet once, in order, whole")
+	for _, text := range texts {
+		assert.Equal(t, text, strings.Trim(text, "\n"), "no part starts or ends with a blank line")
+	}
+}
+
+func TestTelegramWeekLooksUpTheDocxInDrive(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
+	assert.Equal(t, []string{"Week file?"}, w.next("Read week", 0))
+	assert.Equal(t, []string{"Find week in Drive"}, w.next("Week file?", 0))
+	assert.Equal(t, []string{"Week card"}, w.next("Week file?", 1))
+	assert.Equal(t, []string{"Week card"}, w.next("Find week in Drive", 0))
+	assert.Equal(t, []string{"Send card"}, w.next("Week card", 0))
+	assert.Equal(t, "={{ $json.text }}", w.node(t, "Send card").Parameters["text"])
+
+	find := w.node(t, "Find week in Drive")
+	assert.Equal(t, "n8n-nodes-base.googleDrive", find.Type)
+	assert.Contains(t, find.Credentials, "googleDriveOAuth2Api")
+	assert.Equal(t, "={{ $('Read week').first().json.name }}.docx", find.Parameters["queryString"])
+	filter, _ := find.Parameters["filter"].(map[string]any)
+	folder, _ := filter["folderId"].(map[string]any)
+	assert.Equal(t, "={{ $('Config').first().json.config.driveFolderId }}", folder["value"])
+	// Drive answers with only id and name unless asked for more; the card links webViewLink.
+	assert.Equal(t, map[string]any{"fields": []any{"id", "name", "webViewLink"}}, find.Parameters["options"])
+	assert.Equal(t, "continueRegularOutput", find.OnError, "a Drive failure still sends the card")
+	assert.True(t, find.AlwaysOutputData, "a week without its .docx still sends the card")
+}
+
+// gitEnv is the environment without the machine's Git settings, set per
+// command so parallel tests can share it.
+func gitEnv(extra ...string) []string {
+	return append(os.Environ(), append([]string{"GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1"}, extra...)...)
+}
+
+// git runs git with args in dir, as a test identity at the time at, and
+// returns its output.
+func git(t *testing.T, dir, at string, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=Dev", "-c", "user.email=dev@example.com",
+		"-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Dir = dir
+	cmd.Env = gitEnv("GIT_AUTHOR_DATE="+at, "GIT_COMMITTER_DATE="+at)
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+	return strings.TrimSpace(string(out))
+}
+
+// statusRepo returns a Git log repo with an empty commit for each subject,
+// made at its time, in order.
+func statusRepo(t *testing.T, commits ...[2]string) string {
+	t.Helper()
 	dir := t.TempDir()
-	day := "events/2026/12/02"
-	writeFile(t, dir, day+".jsonl", []byte(`{"v":1,"id":"a"}`+"\n"+`{"v":1,"id":"b"}`+"\n"))
-	writeFile(t, dir, day+".remote.jsonl", []byte(`{"v":1,"id":"b"}`+"\n"+`{"v":1,"id":"c"}`+"\n"))
+	git(t, dir, "", "init", "-q")
+	for _, c := range commits {
+		git(t, dir, c[0], "commit", "-q", "--allow-empty", "-m", c[1])
+	}
+	return dir
+}
+
+// statusCard runs /status on the log repo dir at 13:45 on Monday
+// 2026-12-07: Last commit's command in a shell, then Status. It returns the
+// messages Send card sends.
+func statusCard(t *testing.T, dir string) []string {
+	t.Helper()
+	w := load(t, telegramFile)
+	nodes := withConfig(dir)
+	command, _ := evalExpr(t, w.node(t, "Last commit").Parameters["command"].(string), map[string]any{"command": "status"}, nodes).(string)
+	cmd := exec.Command("sh", "-c", command)
+	cmd.Env = gitEnv()
+	var stdout, stderr strings.Builder
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	require.NoError(t, cmd.Run(), stderr.String())
 	res := runCode(t, w, "Status", codeRun{
-		Items: []map[string]any{{"exitCode": 0, "stdout": "2026-12-01T20:00:00+07:00 docs: 2026-12-01"}},
-		Nodes: withConfig(dir),
-		Now:   "2026-12-01T18:30:00Z", // 2 December in the configured zone
+		Items: []map[string]any{{"exitCode": 0, "stdout": stdout.String(), "stderr": stderr.String()}},
+		Nodes: nodes,
+		Now:   "2026-12-07T06:45:00Z",
 	})
-	assert.Equal(t, []map[string]any{{
-		"reply": "Last log repo commit: 2026-12-01T20:00:00+07:00 docs: 2026-12-01\nEvents today: 3",
-	}}, res.Out)
+	return sentCards(t, w, "Send card", res.Out, nodes)
+}
+
+// statusEvents writes Monday 2026-12-07's events: three Git events and a
+// checkout from the workstation, a meeting pushed twice and a note from /add.
+func statusEvents(t *testing.T, dir string) {
+	t.Helper()
+	day := "events/2026/12/07"
+	writeFile(t, dir, day+".jsonl", []byte(
+		`{"v":1,"id":"a1","type":"commit","time":"2026-12-07T09:00:00+07:00","repo":"app","subject":"Fix login"}`+"\n"+
+			`{"v":1,"id":"a2","type":"checkout","time":"2026-12-07T09:01:00+07:00","repo":"app","branch":"main"}`+"\n"+
+			`{"v":1,"id":"a3","type":"merge","time":"2026-12-07T09:02:00+07:00","repo":"app"}`+"\n"+
+			`{"v":1,"id":"a4","type":"push","time":"2026-12-07T09:03:00+07:00","repo":"app"}`+"\n"+
+			`{"v":1,"id":"a5","type":"note","time":"2026-12-07T10:00:00+07:00","kind":"meeting","text":"Sprint planning"}`+"\n"+
+			"not an event\n"))
+	writeFile(t, dir, day+".remote.jsonl", []byte(
+		`{"v":1,"id":"a5","type":"note","time":"2026-12-07T10:00:00+07:00","kind":"meeting","text":"Sprint planning"}`+"\n"+
+			`{"v":1,"id":"b1","type":"note","time":"2026-12-07T11:00:00+07:00","kind":"work","text":"Review backlog"}`+"\n"))
+}
+
+const statusHeader = "\U0001F4CA <b>Status</b> · Monday, Dec 07\n\n"
+
+func TestTelegramStatusSendsTheDashboard(t *testing.T) {
+	t.Parallel()
+	dir := statusRepo(t,
+		[2]string{"2026-12-04T20:05:00+07:00", "docs: 2026-12-04"},
+		[2]string{"2026-12-07T13:30:00+07:00", "docs: 2026-12-07"},
+		[2]string{"2026-12-07T06:41:00Z", "chore: remote note for 2026-12-07"})
+	statusEvents(t, dir)
+	hash := git(t, dir, "", "log", "-1", "--format=%h")
+	assert.Equal(t, []string{statusHeader +
+		"\U0001F4DD Events today: 5\n    3 Git · 1 meeting · 1 note\n" +
+		"\U0001F504 Log repo: synced 13:41\n    <code>" + hash + "</code> chore: remote note for 2026-12-07\n" +
+		"\U0001F4E8 Today's report: made at 13:30\n" +
+		"⏰ Fallback run: weekdays 20:00"}, statusCard(t, dir))
+}
+
+func TestTelegramStatusSaysTodaysReportIsNotYetMade(t *testing.T) {
+	t.Parallel()
+	dir := statusRepo(t,
+		[2]string{"2026-12-04T20:05:00+07:00", "docs: 2026-12-04"},
+		[2]string{"2026-12-07T13:41:00+07:00", "fix: a_b & <c> in docs: 2026-12-07"})
+	statusEvents(t, dir)
+	hash := git(t, dir, "", "log", "-1", "--format=%h")
+	assert.Equal(t, []string{statusHeader +
+		"\U0001F4DD Events today: 5\n    3 Git · 1 meeting · 1 note\n" +
+		"\U0001F504 Log repo: synced 13:41\n    <code>" + hash + "</code> fix: a_b &amp; &lt;c&gt; in docs: 2026-12-07\n" +
+		"\U0001F4E8 Today's report: not yet\n" +
+		"⏰ Fallback run: weekdays 20:00"}, statusCard(t, dir))
+}
+
+func TestTelegramStatusCountsNotesAfterTheirCorrections(t *testing.T) {
+	t.Parallel()
+	// A commit, a checkout, a work note edited into a meeting, a removed
+	// blocker and a meeting written twice: one Git event and two meetings.
+	dir := statusRepo(t)
+	writeFile(t, dir, "events/2026/12/07.jsonl", fixtures.Events(t, "corrections.input.jsonl"))
+	texts := statusCard(t, dir)
+	require.Len(t, texts, 1)
+	lines := strings.Split(texts[0], "\n")
+	assert.Equal(t, []string{"\U0001F4DD Events today: 3", "    1 Git · 2 meeting"}, lines[2:4])
+}
+
+func TestTelegramStatusNamesTheFallbackSchedule(t *testing.T) {
+	t.Parallel()
+	triggers := load(t, fallbackFile).ofType("n8n-nodes-base.scheduleTrigger")
+	require.Len(t, triggers, 1)
+	rule, _ := triggers[0].Parameters["rule"].(map[string]any)
+	intervals, _ := rule["interval"].([]any)
+	require.Len(t, intervals, 1)
+	cron, _ := intervals[0].(map[string]any)["expression"].(string)
+	fields := strings.Fields(cron)
+	require.Len(t, fields, 5, cron)
+	days := map[string]string{"1-5": "weekdays", "*": "daily"}[fields[4]]
+	require.NotEmpty(t, days, "a day of week the status names: %s", cron)
+	require.Equal(t, []string{"*", "*"}, fields[2:4], cron)
+	var minute, hour int
+	_, err := fmt.Sscanf(fields[0]+" "+fields[1], "%d %d", &minute, &hour)
+	require.NoError(t, err, cron)
+
+	texts := statusCard(t, statusRepo(t))
+	require.Len(t, texts, 1)
+	lines := strings.Split(texts[0], "\n")
+	assert.Equal(t, fmt.Sprintf("⏰ Fallback run: %s %02d:%02d", days, hour, minute), lines[len(lines)-1])
+}
+
+func TestTelegramStatusOfALogRepoWithoutCommits(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, []string{statusHeader +
+		"\U0001F4DD Events today: 0\n" +
+		"\U0001F504 Log repo: no commits\n" +
+		"\U0001F4E8 Today's report: not yet\n" +
+		"⏰ Fallback run: weekdays 20:00"}, statusCard(t, statusRepo(t)))
+
+	w := load(t, telegramFile)
 	assert.Equal(t, []string{"Status"}, w.next("Last commit", 0))
+	assert.Equal(t, []string{"Send card"}, w.next("Status", 0))
 }

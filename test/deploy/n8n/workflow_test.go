@@ -41,6 +41,8 @@ type node struct {
 	Credentials map[string]json.RawMessage `json:"credentials"`
 	WebhookID   string                     `json:"webhookId"`
 	OnError     string                     `json:"onError"`
+
+	AlwaysOutputData bool `json:"alwaysOutputData"`
 }
 
 type connection struct {
