@@ -173,7 +173,7 @@ func (l mine) search(ctx context.Context, q string) ([]searchItem, error) {
 
 // change returns the pull request it as a change with the most significant
 // role the user had on it within the day; with no role when they had none.
-// The reviews of a request they reviewed tell a review or an approval.
+// The reviews of a request they reviewed or merged tell an approval.
 func (l mine) change(ctx context.Context, it searchItem, reviewing bool) (host.Change, error) {
 	_, repo, _ := strings.Cut(it.RepositoryURL, "/repos/")
 	pulls := l.h.api + "/repos/" + repo + "/pulls/" + strconv.Itoa(it.Number)
@@ -195,7 +195,11 @@ func (l mine) change(ctx context.Context, it searchItem, reviewing bool) (host.C
 	case authored:
 		c.Role = host.RoleAuthor
 	case merged:
-		c.Role = host.RoleMerger
+		_, approved, err := l.review(ctx, pulls)
+		if err != nil {
+			return c, err
+		}
+		c.Role, c.Approved = host.RoleMerger, approved
 	case closed:
 		c.Role = host.RoleCloser
 	case reviewing:

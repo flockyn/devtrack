@@ -415,7 +415,7 @@ func TestMineReportsThePullRequestsTheUserWorkedOnThatDay(t *testing.T) {
 		{Number: 41, Title: "Legacy export", State: "closed", URL: web + "41", Project: "app",
 			Branch: host.Branch{Remote: remote, Name: "spike/legacy-export"}, Role: host.RoleCloser},
 		{Number: 32, Title: "Referral rewards", State: "merged", URL: web + "32", Project: "app",
-			Branch: host.Branch{Remote: remote, Name: "feature/referral"}, Role: host.RoleMerger},
+			Branch: host.Branch{Remote: remote, Name: "feature/referral"}, Role: host.RoleMerger, Approved: true},
 		{Number: 34, Title: "Partner sign-up", State: "open", URL: web + "34", Project: "app",
 			Branch: host.Branch{Remote: remote, Name: "feature/partners"}, Role: host.RoleReviewer},
 		{Number: 35, Title: "Rate limit", State: "open", URL: web + "35", Project: "app",
