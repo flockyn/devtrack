@@ -103,6 +103,21 @@ func TestDailyWithOnlyCheckoutsMakesNoSummary(t *testing.T) {
 	assert.Contains(t, log.String(), "summarize: no events; no report\n")
 }
 
+func TestDailyLooksUpNoBranchOnlyCheckedOut(t *testing.T) {
+	d, _, _ := newDaily(t)
+	for _, e := range []event.Event{
+		{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"},
+		{Type: event.Checkout, Time: day.Add(11 * time.Hour), Remote: remote, Branch: "main"},
+	} {
+		require.NoError(t, d.Store.Append(t.Context(), e.Sealed()))
+	}
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, d.Day, []host.Branch{{Remote: remote, Name: "feature"}}).Return(nil, nil)
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}}}
+
+	require.NoError(t, d.Run(t.Context()))
+}
+
 func TestDailyKeepsAndLogsTheChangesFound(t *testing.T) {
 	d, log, _ := newDaily(t)
 	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
