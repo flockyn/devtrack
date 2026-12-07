@@ -44,7 +44,7 @@ the event with at most four local Git calls.
 |---|---|---|
 | Your machine | the events, in the data directory, readable only by you | as you work |
 | Your log repository | the events (`events/YYYY/MM/DD.jsonl`), the merge and pull requests found, the report settings in `.devtrack/`, and the reports | on each daily run |
-| Your code hosts | which branches of which projects to look up, with your token | on each daily run, only for remotes on that host |
+| Your code hosts | which branches of which projects to look up, with your token; with `mine = true`, a request for the requests you worked on that day | on each daily run, only for remotes on that host, or always with `mine = true` |
 | Your LLM provider | the prompt, the day's section as it is, and the day's data: entries, commit subjects, request titles and links, repository and branch names | on each daily run with an `[llm]` section |
 | Your outputs | the report section or file | after each daily run |
 | Your n8n | everything in the log repository, which it reads | in remote mode |

@@ -135,7 +135,7 @@ sentence, are its sub-bullets. **🚧 Blockers** and **➡️ Next** follow only
 | Meta part | Comes from |
 |---|---|
 | Project | the repository's alias when one is set, else the code host's project name (the GitLab project's name, the GitHub repository's name) the lookup found with the requests, else its folder name |
-| Status | `merged`, `waiting for review` (opened), `closed` or `in progress`, then `checks failing` or `checks passing` when the pipeline failed or passed |
+| Status | `merged`, `waiting for review` (opened), `closed` or `in progress`, then `checks failing` or `checks passing` when the pipeline failed or passed; `reviewed` or `approved` for a request you only reviewed, found with a host's `mine` setting |
 | Links | the merge and pull requests, as `[#474](url)` |
 | Time | a task's first to last Git event of the day (commit, merge, rewrite, push) in your time zone, or one time for a single event; a meeting's or work entry's own time |
 
@@ -184,7 +184,7 @@ In remote mode the n8n workflows send the day's section to Telegram as a card:
 📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive
 ```
 
-🟢 is merged, 🟡 waiting for review or in progress, 🔴 checks failing or closed. When the plain list was used, a line
+🟢 is merged, 🟡 waiting for review or in progress, 🔴 checks failing or closed, 👀 reviewed and 👍 approved. When the plain list was used, a line
 under the header says why. `/week` shows each day compactly, its numbered titles with the status emoji, the request
 link when it has one and the time, then its blockers; the sentences stay in the daily cards and the `.docx`:
 
