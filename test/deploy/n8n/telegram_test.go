@@ -248,19 +248,36 @@ func weekCard(t *testing.T, dir string, drive map[string]any) []string {
 
 const weekHeader = "\U0001F5D3️ <b>Week 50 · Dec 07 – Dec 11</b>"
 
+func TestTelegramWeekShowsEachDayCompactly(t *testing.T) {
+	t.Parallel()
+	text := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n" + standupSection +
+		"\n## Tuesday - Dec_08\n\n**✅ Done**\n\n- **Checkout retry** · Shop · in progress · 10:02–16:10\n" +
+		"    - Retried a failed payment once before showing an error.\n\n" +
+		"**🚧 Blockers**\n\n- Waiting for the payment sandbox key.\n\n**➡️ Next**\n\n- Ask for the key again.\n" +
+		"\n## Wednesday - Dec_09\n"
+	texts := weekCard(t, weekDir(t, text), map[string]any{"id": "f1", "webViewLink": "https://drive.example/f1"})
+	assert.Equal(t, []string{weekHeader + "\n4 done over 2 days\n\n" +
+		"<b>Monday, Dec 07</b>\n" +
+		"1. Referral rewards for partners · 🟢 <a href=\"https://git.example.com/acme/api/-/merge_requests/474\">#474</a> · 🕙 09:12–11:40\n" +
+		"2. Release drafts for three services · 🟡 · 🕙 15:20–16:45\n" +
+		"3. Sprint planning · 👥 · 🕙 10:00–11:00\n\n" +
+		"<b>Tuesday, Dec 08</b>\n1. Checkout retry · 🟡 · 🕙 10:02–16:10\n🚧 Waiting for the payment sandbox key.\n\n" +
+		"📄 2026_W50_Dec_07-Dec_11 · 🔗 <a href=\"https://drive.example/f1\">Drive</a>"}, texts)
+}
+
 func TestTelegramWeekSendsTheWeekAsACard(t *testing.T) {
 	t.Parallel()
 	text := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n" + cardSection +
 		"\n## Tuesday - Dec_08\n\n## Wednesday - Dec_09\n\n- Meeting\n    - sprint\n\n## Thursday - Dec_10\n"
 	link := "https://drive.example/f1?a=1&b=<2>"
 	texts := weekCard(t, weekDir(t, text), map[string]any{"id": "f1", "webViewLink": link})
-	assert.Equal(t, []string{weekHeader + "\n3 entries over 2 days\n\n" +
+	assert.Equal(t, []string{weekHeader + "\n3 done over 2 days\n\n" +
 		"<b>Monday, Dec 07</b>\n" + cardBullets +
 		"\n<b>Wednesday, Dec 09</b>\n• Meeting\n    • sprint\n" +
 		"\n\U0001F4C4 2026_W50_Dec_07-Dec_11 · \U0001F517 <a href=\"https://drive.example/f1?a=1&amp;b=&lt;2&gt;\">Drive</a>"}, texts)
 
 	texts = weekCard(t, weekDir(t, "## Monday - Dec_07\n\n- Meeting\n"), map[string]any{})
-	assert.Equal(t, []string{weekHeader + "\n1 entry over 1 day\n\n<b>Monday, Dec 07</b>\n• Meeting\n" +
+	assert.Equal(t, []string{weekHeader + "\n1 done over 1 day\n\n<b>Monday, Dec 07</b>\n• Meeting\n" +
 		"\n\U0001F4C4 2026_W50_Dec_07-Dec_11"}, texts, "no link without the .docx in Drive")
 }
 
@@ -305,7 +322,7 @@ func TestTelegramWeekSplitsALongWeekBetweenDays(t *testing.T) {
 	texts := weekCard(t, weekDir(t, text.String()), map[string]any{"id": "f1"})
 
 	require.GreaterOrEqual(t, len(texts), 3)
-	assert.True(t, strings.HasPrefix(texts[0], weekHeader+"\n93 entries over 5 days\n\n<b>Monday, Dec 07</b>\n"), texts[0])
+	assert.True(t, strings.HasPrefix(texts[0], weekHeader+"\n93 done over 5 days\n\n<b>Monday, Dec 07</b>\n"), texts[0])
 	assert.True(t, strings.HasSuffix(texts[len(texts)-1], "\n\n\U0001F4C4 2026_W50_Dec_07-Dec_11"))
 	for _, block := range blocks[:len(blocks)-1] {
 		n := 0
