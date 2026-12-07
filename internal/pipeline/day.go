@@ -30,13 +30,15 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 			repos[i].add(e)
 		}
 	}
-	used := make([]bool, len(changes))
+	owner := make([]*repoWork, len(changes))
+	for i, c := range changes {
+		owner[i] = ownerOf(repos, c)
+	}
 	for _, r := range repos {
 		t := report.Task{Repo: r.name}
 		var titles []string
 		for i, c := range changes {
-			if !used[i] && r.owns(c.URL) {
-				used[i] = true
+			if owner[i] == r {
 				t.Changes = append(t.Changes, change(c))
 				titles = appendNew(titles, c.Title)
 			}
@@ -50,7 +52,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 		d.Tasks = append(d.Tasks, t)
 	}
 	for i, c := range changes {
-		if !used[i] {
+		if owner[i] == nil {
 			d.Tasks = append(d.Tasks, report.Task{Title: c.Title, Changes: []report.Change{change(c)}})
 		}
 	}
@@ -72,16 +74,34 @@ func addNote(d *report.Day, e event.Event) {
 	}
 }
 
+// ownerOf returns the repo whose events have the remote c was looked up for,
+// else the first repo whose remotes hold its URL, or nil.
+func ownerOf(repos []*repoWork, c host.Change) *repoWork {
+	for _, r := range repos {
+		if c.Branch.Remote != "" && slices.Contains(r.lookups, c.Branch.Remote) {
+			return r
+		}
+	}
+	for _, r := range repos {
+		if r.owns(c.URL) {
+			return r
+		}
+	}
+	return nil
+}
+
 // repoWork is what the day's Git events say about one repo.
 type repoWork struct {
 	name     string
 	remotes  []string // host and path, such as "git.example.com/acme/app"
+	lookups  []string // the remotes as the events have them, which lookups use
 	branches []string
 	subjects []string
 }
 
 func (r *repoWork) add(e event.Event) {
 	r.remotes = appendNew(r.remotes, remoteKey(e.Remote))
+	r.lookups = appendNew(r.lookups, e.Remote)
 	r.branches = appendNew(r.branches, e.Branch)
 	r.subjects = appendNew(r.subjects, e.Subject)
 }

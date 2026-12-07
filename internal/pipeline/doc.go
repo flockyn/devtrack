@@ -69,8 +69,10 @@
 //
 // [BuildDay] turns the day's events and changes into report data: notes by
 // kind, and one task per repo with its request titles and commit subjects.
-// A request belongs to the repo whose remote holds its URL; a repo without
-// any request lists its branches as in progress. [NewMerger] builds the
+// A request belongs to the repo whose events have the remote it was looked
+// up for, so a moved project's requests stay with its clone, else to the
+// repo whose remote holds its URL; a repo without any request lists its
+// branches as in progress. [NewMerger] builds the
 // report merger from the [report] and [llm] sections, and [NewReporter] adds
 // the log repo path and the report filename. [Reporter.Merge] reads the
 // day's report file from the log repo, or starts it from the format's file

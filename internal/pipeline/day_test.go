@@ -71,3 +71,57 @@ func TestBuildDayIgnoresCheckouts(t *testing.T) {
 		{Repo: "app", Lines: []string{"Add the x"}, Changes: []report.Change{{Branch: "feat/x", State: "in progress"}}},
 	}, got.Tasks)
 }
+
+func TestBuildDayPutsAChangeUnderTheRepoItWasLookedUpFor(t *testing.T) {
+	remote := "https://git.example.com/old-group/api.git"
+	evs := []event.Event{
+		{Type: event.Commit, Time: day, Repo: "api", Remote: remote, Branch: "feature/invoice", Subject: "Add invoices"},
+		{Type: event.Push, Time: day, Repo: "api", Remote: remote, Branch: "feature/invoice"},
+	}
+	changes := []host.Change{{
+		Number: 474, Title: "Invoices", State: "merged", URL: "https://git.example.com/acme/backend/api/-/merge_requests/474",
+		Branch: host.Branch{Remote: remote, Name: "feature/invoice"},
+	}}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "api", Lines: []string{"Invoices", "Add invoices"}, Changes: []report.Change{
+			{Number: 474, URL: "https://git.example.com/acme/backend/api/-/merge_requests/474", State: "merged"},
+		}},
+	}, got.Tasks)
+}
+
+func TestBuildDayMatchesAChangeWithoutARemoteByItsURL(t *testing.T) {
+	evs := []event.Event{
+		{Type: event.Push, Time: day, Repo: "api", Remote: "git@git.example.com:acme/api.git", Branch: "feature/invoice"},
+	}
+	changes := []host.Change{{Number: 5, Title: "Invoices", State: "opened", URL: "https://git.example.com/acme/api/-/merge_requests/5"}}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "api", Lines: []string{"Invoices"}, Changes: []report.Change{
+			{Number: 5, URL: "https://git.example.com/acme/api/-/merge_requests/5", State: "opened"},
+		}},
+	}, got.Tasks)
+}
+
+func TestBuildDayKeepsAChangeOfARepoWithoutEventsApart(t *testing.T) {
+	evs := []event.Event{
+		{Type: event.Push, Time: day, Repo: "api", Remote: "git@git.example.com:acme/api.git", Branch: "feature/invoice"},
+	}
+	changes := []host.Change{{
+		Number: 9, Title: "Wiki pages", State: "merged", URL: "https://git.example.com/acme/wiki/-/merge_requests/9",
+		Branch: host.Branch{Remote: "git@git.example.com:acme/wiki.git", Name: "docs/pages"},
+	}}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "api", Changes: []report.Change{{Branch: "feature/invoice", State: "in progress"}}},
+		{Title: "Wiki pages", Changes: []report.Change{
+			{Number: 9, URL: "https://git.example.com/acme/wiki/-/merge_requests/9", State: "merged"},
+		}},
+	}, got.Tasks)
+}
