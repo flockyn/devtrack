@@ -226,11 +226,7 @@ func taskView(t Task) TaskView {
 
 // changeLine returns "[repo#104](url) merged" or "[repo#branch](url) in progress".
 func changeLine(repo string, c Change) string {
-	label := c.Branch
-	if c.Number > 0 {
-		label = strconv.Itoa(c.Number)
-	}
-	line := repo + "#" + label
+	line := repo + "#" + strings.TrimPrefix(changeLabel(c), "#")
 	if c.URL != "" {
 		line = "[" + line + "](" + c.URL + ")"
 	}

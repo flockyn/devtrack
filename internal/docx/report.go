@@ -86,13 +86,7 @@ func (w *writer) reportList(l *ast.List) {
 				continue
 			}
 			for line := sub.FirstChild(); line != nil; line = line.NextSibling() {
-				for b := line.FirstChild(); b != nil; b = b.NextSibling() {
-					if b == line.FirstChild() && (b.Kind() == ast.KindTextBlock || b.Kind() == ast.KindParagraph) {
-						w.paragraph(b, `<w:pStyle w:val="ItemText"/>`)
-					} else {
-						w.block(b)
-					}
-				}
+				w.item(line, `<w:pStyle w:val="ItemText"/>`, 1)
 			}
 		}
 	}
