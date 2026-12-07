@@ -134,17 +134,18 @@ sentence, are its sub-bullets. **🚧 Blockers** and **➡️ Next** follow only
 
 | Meta part | Comes from |
 |---|---|
-| Project | the code host's project name (the GitLab project's name, the GitHub repository's name) the lookup found with the requests, else the repository's alias, else its folder name |
+| Project | the repository's alias when one is set, else the code host's project name (the GitLab project's name, the GitHub repository's name) the lookup found with the requests, else its folder name |
 | Status | `merged`, `waiting for review` (opened), `closed` or `in progress`, then `checks failing` or `checks passing` when the pipeline failed or passed |
 | Links | the merge and pull requests, as `[#474](url)` |
 | Time | a task's first to last Git event of the day (commit, merge, rewrite, push) in your time zone, or one time for a single event; a meeting's or work entry's own time |
 
-A meeting's meta is `meeting` and its time, a work entry's its time. A day with nothing keeps just its heading. Without
-an LLM, or when its answer is rejected twice, the plain list above is the section, with commit subjects as the
-sub-bullets. An answer is rejected when it drops a hand-written line or a link of the data, adds a URL, uses a heading
-or label other than Done, Blockers and Next, adds Blockers when there are none, or changes a meta line. A day in the
-earlier layout (`- Meetings`, `**Blockers**:`) is written in this layout the next time it is merged, its hand-written
-lines kept.
+A meeting's meta is its project, if it has one, then `meeting` and its time; a work entry's is its project, if any, and
+its time. A day with nothing keeps just its heading. Without an LLM, or when its answer is rejected twice, the plain
+list above is the section, with commit subjects as the sub-bullets. An answer is rejected when it drops a hand-written
+line or a link of the data, adds a URL, uses a heading or label other than Done, Blockers, Next and those of the plain
+list, adds Blockers when there are none, or changes a meta line. A day in the earlier layout (`- Meetings`,
+`**Blockers**:`) is written in this layout the next time it is merged, its hand-written lines kept. A hand-written line
+under a Done item stays under it when the item's time or status changes.
 
 `devtrack convert docx` lays such a report out as a document: a title block (`Weekly report · W50` and
 `Dec 07 – Dec 11`, or `Daily report` and the date), each day as a heading such as `Monday, Dec 07`, the Done,

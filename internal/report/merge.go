@@ -398,10 +398,9 @@ func generatedLines(section, old, plain []byte) []byte {
 	return []byte(strings.Join(gen, "\n") + "\n")
 }
 
-// settle returns old without the lines that an earlier merge generated and
-// the data no longer has, and with each indented hand-written line whose parent
-// is gone moved to the top as a top-level bullet, with the lines below it. A
-// Done item whose meta changed is the plain list's item of the same title.
+// settle returns old without the lines an earlier merge generated that the
+// data no longer has, a Done item whose meta changed renewed, and each indented
+// hand-written line whose parent is gone moved to the top, with its subtree.
 func settle(old, plain, generated []byte) []byte {
 	all := lines(old)
 	body := all[1:]

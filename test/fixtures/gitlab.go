@@ -14,9 +14,8 @@ import (
 )
 
 // GitLabHost is a fake GitLab that hosts Git repositories over HTTP, pushes
-// included, and answers the merge request API with the merged merge request
-// fixtures of gitlab/ for every project and branch, and the project API with
-// the project fixture.
+// included, and answers the merge request and project APIs with the merged
+// request and project fixtures of gitlab/ for every project and branch.
 type GitLabHost struct {
 	URL  string
 	root string

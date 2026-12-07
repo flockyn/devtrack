@@ -50,7 +50,8 @@
 // distinct remote and branch pairs in the events, on the configured code
 // hosts. [NewLookup] builds it from the [[hosts]] sections and the schedule.
 // Each host is asked only about the branches whose remote it owns; a host
-// that owns none of them is not asked at all, nor waited for.
+// that owns none of them is not asked at all, nor waited for. A request of a
+// repo with an alias in the config gets that alias as its project name.
 //
 // A host with requires_vpn is checked first with a TCP dial to its URL.
 // While it is unreachable the lookup checks again every minute until the
@@ -71,19 +72,19 @@
 //
 // [BuildDay] turns the day's events and changes into report data: notes by
 // kind, and one task per repo, titled after its requests, with its commit
-// subjects as lines.
-// A request belongs to the repo of the first event with the remote it was
-// looked up for, the repo its change record names, so a moved project's
-// requests stay with its clone, else to the repo whose remote holds its URL;
-// a repo without any request lists its branches as in progress. Statuses are
-// plain words: merged, waiting for review (opened), closed or in progress,
-// then "checks passing" or "checks failing" for a pipeline that passed or
-// failed, and nothing for any other pipeline. A repo's
-// task is timed from its first to its last Git event of the day, as wall
-// clock times in the zone of the day passed in. Its project is the code
-// host's name for the project of its first request; without one the report
-// shows the repo's name, its alias or folder. [NewMerger]
-// builds the report merger from the [report] and [llm] sections, and
+// subjects as lines. A request belongs to the repo of the first event with
+// the remote it was looked up for, the repo its change record names, so a
+// moved project's requests stay with its clone, else to the repo whose remote
+// holds its URL; a repo without any request lists its branches as in
+// progress. Statuses are plain words: merged, waiting for review (opened),
+// closed or in progress, then "checks passing" or "checks failing" for a
+// pipeline that passed or failed, and nothing for any other pipeline. A
+// repo's task is timed from its first to its last Git event of the day, as
+// wall clock times in the zone of the day passed in. Its project is the
+// project name of its first request: the repo's alias when the config sets
+// one, as the lookup names it, else the code host's name; without a request
+// the report shows the repo's alias or folder name. [NewMerger] builds the
+// report merger from the [report] and [llm] sections, and
 // [NewReporter] adds the log repo path and the report filename.
 // [Reporter.Merge] reads the day's report file from the log repo, or starts
 // it from the format's file template, and returns it with the merged section
