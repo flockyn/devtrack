@@ -340,9 +340,10 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ $('Add note').first().json.reply }}",
+        "text": "={{ ($('Add note').first().json.reply).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "7cd7193d-ea77-4b73-a111-6340682e75ee",
@@ -405,9 +406,10 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ $('Route').first().json.reply }}",
+        "text": "={{ ($('Route').first().json.reply).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "6c2f1dee-741f-4185-ac9e-4b17c10961cd",
@@ -535,9 +537,10 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ $json.reply }}",
+        "text": "={{ ($json.reply).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "67c95778-3dd5-4e6f-ab7b-6e36e666aebc",
@@ -558,13 +561,14 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ $json.reply }}",
+        "text": "={{ ($json.reply).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "replyMarkup": "forceReply",
         "forceReply": {
           "force_reply": true
         },
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "fb662760-860c-4f2f-a7e6-e37cda7bf076",

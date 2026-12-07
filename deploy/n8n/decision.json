@@ -231,7 +231,7 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "=A code host behind a VPN is not reachable for the lookup of {{ $json.date }}. Connect the VPN and keep waiting, or skip its lookup.",
+        "text": "={{ ('A code host behind a VPN is not reachable for the lookup of ' + $json.date + '. Connect the VPN and keep waiting, or skip its lookup.').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "replyMarkup": "inlineKeyboard",
         "inlineKeyboard": {
           "rows": [
@@ -256,7 +256,8 @@
           ]
         },
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "ad714ba2-a627-43ae-ac55-67b1a53a11eb",

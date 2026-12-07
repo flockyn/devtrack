@@ -547,9 +547,10 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "=No Git activity today ({{ $json.day }}).",
+        "text": "={{ ('No Git activity today (' + $json.day + ').').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "5f864261-ba16-437b-a82c-d442eeed0262",
@@ -570,9 +571,10 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "=DevTrack: the summary failed: {{ $json.error && $json.error.message || $json.error || 'unknown error' }}",
+        "text": "={{ ('DevTrack: the summary failed: ' + ($json.error && $json.error.message || $json.error || 'unknown error')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "aa531617-1b66-48ed-a059-dce394a45b42",

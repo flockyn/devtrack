@@ -61,3 +61,40 @@ func TestSendReportReadsBackAsWritten(t *testing.T) {
 		})
 	}
 }
+
+// escapeHTML ends each sendMessage text: it escapes the whole message, so
+// Telegram's HTML parse mode reads none of it as markup.
+const escapeHTML = ".replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')"
+
+// sendsMessage reports whether the Telegram node n sends a message.
+func sendsMessage(n node) bool {
+	resource, _ := n.Parameters["resource"].(string)
+	operation, _ := n.Parameters["operation"].(string)
+	return n.Type == "n8n-nodes-base.telegram" && (resource == "" || resource == "message") &&
+		(operation == "" || operation == "sendMessage")
+}
+
+func TestTelegramMessagesAreEscapedHTML(t *testing.T) {
+	t.Parallel()
+	found := map[string][]string{}
+	for _, file := range workflowFiles {
+		for _, n := range load(t, file).Nodes {
+			if !sendsMessage(n) {
+				continue
+			}
+			found[file] = append(found[file], n.Name)
+			fields, _ := n.Parameters["additionalFields"].(map[string]any)
+			assert.Equal(t, "HTML", fields["parse_mode"], "%s: %s", file, n.Name)
+			assert.Equal(t, false, fields["appendAttribution"], "%s: %s", file, n.Name)
+			text, _ := n.Parameters["text"].(string)
+			assert.True(t, strings.HasPrefix(text, "={{ (") && strings.HasSuffix(text, ")"+escapeHTML+" }}"),
+				"%s: %s escapes its whole text: %s", file, n.Name, text)
+			assert.Equal(t, 1, strings.Count(text, "{{"), "%s: %s is one expression", file, n.Name)
+		}
+	}
+	assert.Equal(t, map[string][]string{
+		dailyFile:    {"Send report", "No activity", "Report failure"},
+		decisionFile: {"Ask about the VPN"},
+		telegramFile: {"Reply added", "Reply running", "Reply", "Ask note"},
+	}, found)
+}
