@@ -88,9 +88,16 @@ func reportCard(t *testing.T, answer, drive map[string]any) []string {
 		"Check answer": {answer},
 	}
 	res := runCode(t, w, "Report card", codeRun{Items: []map[string]any{drive}, Nodes: nodes})
-	send := w.node(t, "Send report")
+	return sentCards(t, w, "Send report", res.Out, nodes)
+}
+
+// sentCards returns the texts the sendMessage node called name sends for
+// items, checking that Telegram takes each.
+func sentCards(t *testing.T, w workflow, name string, items []map[string]any, nodes map[string][]map[string]any) []string {
+	t.Helper()
+	send := w.node(t, name)
 	var texts []string
-	for _, item := range res.Out {
+	for _, item := range items {
 		text, _ := evalExpr(t, send.Parameters["text"].(string), item, nodes).(string)
 		telegramHTML(t, send, text)
 		texts = append(texts, text)

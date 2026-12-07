@@ -242,21 +242,7 @@ func weekCard(t *testing.T, dir string, drive map[string]any) []string {
 		in = []map[string]any{drive}
 	}
 	res := runCode(t, w, "Week card", codeRun{Items: in, Nodes: nodes})
-	return sentCards(t, w, res.Out, nodes)
-}
-
-// sentCards returns the texts Send card sends for items, checking that
-// Telegram takes each.
-func sentCards(t *testing.T, w workflow, items []map[string]any, nodes map[string][]map[string]any) []string {
-	t.Helper()
-	send := w.node(t, "Send card")
-	var texts []string
-	for _, item := range items {
-		text, _ := evalExpr(t, send.Parameters["text"].(string), item, nodes).(string)
-		telegramHTML(t, send, text)
-		texts = append(texts, text)
-	}
-	return texts
+	return sentCards(t, w, "Send card", res.Out, nodes)
 }
 
 const weekHeader = "\U0001F5D3️ <b>Week 50 · Dec 07 – Dec 11</b>"
@@ -364,6 +350,12 @@ func TestTelegramWeekLooksUpTheDocxInDrive(t *testing.T) {
 	assert.True(t, find.AlwaysOutputData, "a week without its .docx still sends the card")
 }
 
+// gitEnv is the environment without the machine's Git settings, set per
+// command so parallel tests can share it.
+func gitEnv(extra ...string) []string {
+	return append(os.Environ(), append([]string{"GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_CONFIG_NOSYSTEM=1"}, extra...)...)
+}
+
 // git runs git with args in dir, as a test identity at the time at, and
 // returns its output.
 func git(t *testing.T, dir, at string, args ...string) string {
@@ -371,8 +363,7 @@ func git(t *testing.T, dir, at string, args ...string) string {
 	cmd := exec.Command("git", append([]string{"-c", "user.name=Dev", "-c", "user.email=dev@example.com",
 		"-c", "commit.gpgsign=false"}, args...)...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-		"GIT_AUTHOR_DATE="+at, "GIT_COMMITTER_DATE="+at)
+	cmd.Env = gitEnv("GIT_AUTHOR_DATE="+at, "GIT_COMMITTER_DATE="+at)
 	out, err := cmd.CombinedOutput()
 	require.NoError(t, err, string(out))
 	return strings.TrimSpace(string(out))
@@ -399,7 +390,7 @@ func statusCard(t *testing.T, dir string) []string {
 	nodes := withConfig(dir)
 	command, _ := evalExpr(t, w.node(t, "Last commit").Parameters["command"].(string), map[string]any{"command": "status"}, nodes).(string)
 	cmd := exec.Command("sh", "-c", command)
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+	cmd.Env = gitEnv()
 	var stdout, stderr strings.Builder
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	require.NoError(t, cmd.Run(), stderr.String())
@@ -408,7 +399,7 @@ func statusCard(t *testing.T, dir string) []string {
 		Nodes: nodes,
 		Now:   "2026-12-07T06:45:00Z",
 	})
-	return sentCards(t, w, res.Out, nodes)
+	return sentCards(t, w, "Send card", res.Out, nodes)
 }
 
 // statusEvents writes Monday 2026-12-07's events: three Git events and a

@@ -108,8 +108,7 @@ func readLines(t *testing.T, path string) []string {
 // added reports whether the Added? node sends item from Add note on to Commit note.
 func added(t *testing.T, w workflow, item map[string]any) bool {
 	t.Helper()
-	cond := w.node(t, "Added?").Parameters["conditions"].(map[string]any)["conditions"].([]any)[0].(map[string]any)
-	return evalExpr(t, cond["leftValue"].(string), item, nil) == true
+	return ifTrue(t, w, "Added?", item, nil)
 }
 
 func TestAddRefusalRepliesWithoutGit(t *testing.T) {
