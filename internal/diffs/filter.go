@@ -27,7 +27,9 @@ var skipPatterns = []struct {
 	reason   string
 	patterns []string
 }{
-	{SkipSecretFile, []string{".env*", "*.pem", "*.key", "*.p12", "*secret*", "*credential*", "*secret*/**", "*credential*/**", "*.tfvars"}},
+	{SkipSecretFile, []string{".env*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*secret*", "*credential*",
+		"*secret*/**", "*credential*/**", "*.tfvars", "*.tfvars.json", "id_rsa*", "id_ed25519*", "id_ecdsa*", "id_dsa*",
+		".npmrc", ".netrc", ".pypirc"}},
 	{SkipConfig, []string{"config/**", "deploy/**", "k8s/**"}},
 	{SkipLockFile, []string{"*.lock", "go.sum", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "*.lockb"}},
 	{SkipVendored, []string{"vendor/**", "node_modules/**"}},
