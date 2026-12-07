@@ -54,10 +54,9 @@ func languageOf(p string) (syntax, bool) {
 	return s, ok
 }
 
-// stripComments returns hunks without their comment-only lines, trailing
-// comments cut from code lines and hunks left empty dropped, and how many
-// comment-only lines it left out. Hunks of a file of an unknown language are
-// returned as they are.
+// stripComments returns hunks without comment-only lines, trailing comments
+// or empty hunks, and how many comment-only lines it left out. Hunks of an
+// unknown language are returned as they are.
 func stripComments(p string, hunks []string) ([]string, int) {
 	s, ok := languageOf(p)
 	if !ok {

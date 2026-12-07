@@ -25,7 +25,7 @@ func Run(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := runError(ctx, cmd.Run(), stderr.String(), args); err != nil {
+	if err := runError(ctx, cmd, cmd.Run()); err != nil {
 		return "", err
 	}
 	return strings.TrimRight(stdout.String(), "\r\n"), nil
@@ -60,23 +60,28 @@ func Lines(ctx context.Context, each func(line string) bool, args ...string) err
 		return nil
 	}
 	_, _ = io.Copy(io.Discard, out)
-	return runError(ctx, cmd.Wait(), stderr.String(), args)
+	return runError(ctx, cmd, cmd.Wait())
 }
 
-// runError returns git's failure as an error naming its args, with the
-// context's error when stopped and else git's message, or nil.
-func runError(ctx context.Context, err error, stderr string, args []string) error {
+// runError returns the failure err of cmd, which writes its stderr to a
+// bytes.Buffer, naming its args: the context's error when stopped, else
+// git's message; nil without a failure.
+func runError(ctx context.Context, cmd *exec.Cmd, err error) error {
 	if err == nil {
 		return nil
 	}
+	args := strings.Join(cmd.Args[1:], " ")
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return fmt.Errorf("git %s: %w", strings.Join(args, " "), ctxErr)
+		return fmt.Errorf("git %s: %w", args, ctxErr)
 	}
-	msg := strings.TrimSpace(stderr)
+	msg := ""
+	if b, ok := cmd.Stderr.(*bytes.Buffer); ok {
+		msg = strings.TrimSpace(b.String())
+	}
 	if msg == "" {
-		return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		return fmt.Errorf("git %s: %w", args, err)
 	}
-	return fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, msg)
+	return fmt.Errorf("git %s: %w: %s", args, err, msg)
 }
 
 // ConfigText returns the value of key in the config file content text, and

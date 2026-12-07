@@ -42,8 +42,8 @@ type Daily struct {
 
 	Events  []event.Event  // the day's events, set by collect
 	Diffs   []diffs.Record // the day's commit changes, set by collect
-	Found   Result        // the changes and notes, set by lookup
-	Summary Summary       // the day's report, set by summarize
+	Found   Result         // the changes and notes, set by lookup
+	Summary Summary        // the day's report, set by summarize
 }
 
 // stage is one named step of a daily run. The run goes on past a failed

@@ -34,9 +34,8 @@ func changesContext(rs []diffs.Record) string {
 const minQuote = 20
 
 // quoted returns the problems of an answer that quotes the records rs: a
-// changed line of at least minQuote characters, without its leading and
-// trailing space, or a file path that has a folder or an extension, standing
-// on its own.
+// trimmed changed line of minQuote characters or more, or a file path with a
+// folder or an extension, standing on its own.
 func quoted(answer []byte, rs []diffs.Record) []string {
 	text := string(answer)
 	var problems []string

@@ -22,10 +22,9 @@ func Encode(r Record) []byte {
 	return b.Bytes()
 }
 
-// Decode returns the records of a diffs file in order, skipping lines that
-// are not records of version 1 with a repo and a SHA. A later record of the
-// same repo and SHA replaces the earlier one in its place. It refuses a
-// record of a newer version.
+// Decode returns the version 1 records of a diffs file in order, a later one
+// of a repo and SHA replacing the earlier in its place. It refuses a newer
+// version.
 func Decode(b []byte) ([]Record, error) {
 	var out []Record
 	for line := range strings.Lines(string(b)) {

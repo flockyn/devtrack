@@ -12,16 +12,15 @@ import (
 
 // Capturer records commits' changes in its mode.
 type Capturer struct {
-	Mode     string // off, stats or lines
+	Mode     string   // off, stats or lines
 	MaxLines int      // changed lines kept per commit; more falls back to stats
 	Exclude  []string // path globs whose lines are never kept, besides the defaults
 	Strict   bool     // a file with a secret keeps no lines, rather than masking it
 }
 
-// Capture returns the record of the commit sha in the repository at dir,
-// or nil when its mode is off or the commit is a merge. It reads the commit
-// with one git call, stopped once the changed lines pass MaxLines; then, or
-// when time runs out after the line counts were read, it records stats.
+// Capture returns the record of the commit sha in the repository at dir, or
+// nil when its mode is off or the commit is a merge. Past MaxLines, or out of
+// time after the line counts, it records stats.
 func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error) {
 	if c.Mode != ModeStats && c.Mode != ModeLines {
 		return nil, nil

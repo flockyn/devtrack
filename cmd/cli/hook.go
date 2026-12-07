@@ -12,7 +12,6 @@ import (
 
 	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/config"
-	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
@@ -93,14 +92,9 @@ func recordHook(cmd *cobra.Command, paths platform.Paths, args []string) error {
 	if err := s.Append(ctx, evs...); err != nil {
 		return err
 	}
-	return recordDiff(ctx, s, c, dir, evs)
-}
-
-// recordDiff appends the record of the changes of the commit evs record to
-// the store, if any, capturing it within diffBudget.
-func recordDiff(ctx context.Context, s *store.Store, c collector.Capturer, dir string, evs []event.Event) error {
-	dctx, cancel := context.WithTimeout(ctx, diffBudget)
-	defer cancel()
+	// The commit's changes, if recorded, are captured within diffBudget.
+	dctx, cancelDiff := context.WithTimeout(ctx, diffBudget)
+	defer cancelDiff()
 	r, err := c.Diff(dctx, dir, evs)
 	if err != nil || r == nil {
 		return err
