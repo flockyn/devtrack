@@ -12,7 +12,7 @@ question.
 | `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day, the entry count, the entries and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
 | `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
 | `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
-| `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file, `/status` sends the last log repo commit and today's event count, and a button press on the VPN question goes to the decision workflow. |
+| `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file as a card: the week, the entry count, each day's entries and the link of the week's `.docx` in the Drive folder; `/status` sends a dashboard card: today's events by kind (checkouts left out), the log repo's last commit, when today's report was committed (`docs: <today>`) and the fallback run's time; and a button press on the VPN question goes to the decision workflow. |
 
 ## What n8n needs
 
@@ -46,7 +46,7 @@ Each workflow starts with a Config node that reads these environment variables:
 | `DEVTRACK_DAILY_URL` | fallback, telegram | The daily webhook's production URL, such as `https://n8n.example.com/webhook/devtrack/daily`. The decision URL is its sibling. |
 | `DEVTRACK_LLM_URL` | daily | An OpenAI-compatible chat completions endpoint, such as `https://llm.example.com/v1/chat/completions`. |
 | `DEVTRACK_LLM_MODEL` | daily | The model name to ask. |
-| `DEVTRACK_DRIVE_FOLDER_ID` | daily | The Drive folder that holds the `.docx` copies. |
+| `DEVTRACK_DRIVE_FOLDER_ID` | daily, telegram | The Drive folder that holds the `.docx` copies. |
 | `DEVTRACK_BIN` | daily | Path of the `devtrack` binary (default `devtrack`). |
 
 Set the n8n instance's time zone (`GENERIC_TIMEZONE`) to the workstation's too: the fallback schedule runs at 20:00 in
@@ -60,7 +60,7 @@ Create these in n8n, then pick them in the nodes that use them after the import:
 |---|---|---|
 | `telegramApi` | daily, decision, telegram | The bot's token. Telegram gives updates to one reader only: do not run `devtrack bot` with the same token. |
 | `httpHeaderAuth` | daily (Ask LLM, Ask again) | Header `Authorization`, value `Bearer <api key>`; any value for a local model that needs none. |
-| `googleDriveOAuth2Api` | daily (Find in Drive, Update in Drive, Upload to Drive) | A Google OAuth client with Drive access. |
+| `googleDriveOAuth2Api` | daily (Find in Drive, Update in Drive, Upload to Drive), telegram (Find week in Drive) | A Google OAuth client with Drive access; the same credential in both. |
 
 ## Import
 
@@ -108,10 +108,11 @@ fixture days. Where n8n cannot do the same:
   goldmark; a day heading inside an HTML block or a block quote may be taken for a real one.
 - **The LLM** is any OpenAI-compatible chat completions endpoint, called with up to three tries. The answer checks and
   the one retry with the problems are the same; the wording of an LLM error differs.
-- **Telegram** gets the section as a card, split between lines into messages of up to 4096 characters; a single
-  line longer than that is not split. Markdown links, `**bold**` and `` `code` `` are kept; other Markdown is sent
-  as written. `/today` runs the summary again instead of replying with a preview, and
-  `/status` shows only the last log repo commit and today's event count. The VPN question names the day, not the
+- **Telegram** gets the section as a card, split between lines into messages of up to 4096 characters; the `/week`
+  card is split between days, or between lines of a day too long alone. A single line longer than that is not
+  split. Markdown links, `**bold**` and `` `code` `` are kept; other Markdown is sent as written. The `/week` card
+  leaves out days without entries. `/today` runs the summary again instead of replying with a preview, and
+  `/status` sends a dashboard card where local mode sends plain text. The VPN question names the day, not the
   host, and is sent on the first poll.
 - **Concurrency.** The daily and Telegram workflows share one clone; two runs at the same moment may hit Git's index
   lock, and the later one fails and reports it.
