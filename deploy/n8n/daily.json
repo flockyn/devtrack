@@ -523,9 +523,10 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ $('Check answer').first().json.section }}{{ $('Check answer').first().json.fallback ? '\\n(Plain list: the LLM answer was not used: ' + $('Check answer').first().json.problems.join('; ') + ')' : '' }}{{ $json.id ? '\\nDrive: ' + ($json.webViewLink || $json.name || $json.id) : '\\nThe Drive upload failed.' }}",
+        "text": "={{ ($('Check answer').first().json.section + ($('Check answer').first().json.fallback ? '\\n(Plain list: the LLM answer was not used: ' + $('Check answer').first().json.problems.join('; ') + ')' : '') + ($json.id ? '\\nDrive: ' + ($json.webViewLink || $json.name || $json.id) : '\\nThe Drive upload failed.')).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "parse_mode": "HTML"
         }
       },
       "id": "b461712f-e4f5-4f44-a6b4-1eb0ec712a1a",

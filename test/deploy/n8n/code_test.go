@@ -176,7 +176,7 @@ const $ = (name) => {
 };
 const run = (src) => new Function('$json', '$', 'return (' + src + ');')(input.item, $);
 const text = input.expr.slice(1);
-const lone = /^\{\{([\s\S]*?)\}\}$/.exec(text);
+const lone = /^\{\{((?:(?!\}\})[\s\S])*)\}\}$/.exec(text);
 const value = lone ? run(lone[1]) : text.replace(/\{\{([\s\S]*?)\}\}/g, (_, src) => String(run(src)));
 process.stdout.write(JSON.stringify({ value }));
 `
