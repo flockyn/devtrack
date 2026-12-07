@@ -294,24 +294,24 @@ func (s syntax) strip(line string, st *state) (string, bool) {
 			continue
 		}
 		statement := rest == line && st.depth == 0 && !st.cont
-		i, marker, closer, str := s.next(rest, statement)
+		i, m := s.next(rest, statement)
 		if i < 0 {
 			s.track(rest, st)
 			code.WriteString(rest)
 			break
 		}
 		s.track(rest[:i], st)
-		if str {
-			code.WriteString(rest[:i+len(marker)])
-			rest, st.close, st.str = rest[i+len(marker):], closer, true
+		if m.str {
+			code.WriteString(rest[:i+len(m.open)])
+			rest, st.close, st.str = rest[i+len(m.open):], m.close, true
 			continue
 		}
 		code.WriteString(rest[:i])
 		comment = true
-		if closer == "" {
+		if m.close == "" {
 			break
 		}
-		rest, st.close = rest[i+len(marker):], closer
+		rest, st.close = rest[i+len(m.open):], m.close
 	}
 	got := strings.TrimRight(code.String(), " \t")
 	switch {
@@ -351,10 +351,17 @@ func (s syntax) track(code string, st *state) {
 	}
 }
 
+// marker is a comment's or string block's marker, the close marker of a
+// block, and whether the block is a string.
+type marker struct {
+	open, close string
+	str         bool
+}
+
 // next returns where the first comment or string block in text outside
-// strings starts, its marker, its close marker for a block, and whether it
-// is a string block. statement tells whether text starts a statement.
-func (s syntax) next(text string, statement bool) (int, string, string, bool) {
+// strings starts, and its marker. statement tells whether text starts a
+// statement.
+func (s syntax) next(text string, statement bool) (int, marker) {
 	first := len(text) - len(strings.TrimLeft(text, " \t"))
 	var quote byte
 	for i := 0; i < len(text); i++ {
@@ -370,18 +377,18 @@ func (s syntax) next(text string, statement bool) (int, string, string, bool) {
 		}
 		for _, b := range s.blocks {
 			if strings.HasPrefix(text[i:], b[0]) {
-				return i, b[0], b[1], s.docstring && !(statement && i == first)
+				return i, marker{b[0], b[1], s.docstring && (!statement || i != first)}
 			}
 		}
 		for _, m := range s.line {
 			if strings.HasPrefix(text[i:], m) && (m != "#" || i == 0 || text[i-1] == ' ' || text[i-1] == '\t') &&
-				!(s.attribute && strings.HasPrefix(text[i:], "#[")) {
-				return i, m, "", false
+				(!s.attribute || !strings.HasPrefix(text[i:], "#[")) {
+				return i, marker{open: m}
 			}
 		}
 		if strings.IndexByte(s.quotes, c) >= 0 {
 			quote = c
 		}
 	}
-	return -1, "", "", false
+	return -1, marker{}
 }
