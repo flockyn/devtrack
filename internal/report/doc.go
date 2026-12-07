@@ -58,7 +58,10 @@
 // every hand-written line (a line of the current section that is not in the
 // plain list and holds none of its URLs, compared without list marker and
 // extra spaces), keep every URL of the plain list and add no URL that is in
-// neither section. A hand-written line stays under its parent, the nearest
+// neither section. It must use no heading or label but Done, Blockers and
+// Next, unless the current section has it by hand, add Blockers only when
+// the plain list or the current section has blockers, and keep the meta line
+// of each Done item of the plain list, word for word, after an item's title. A hand-written line stays under its parent, the nearest
 // less indented line above it, when the answer has that parent, and is not
 // indented without one. A hand-written line whose parent is gone becomes a
 // top-level bullet at the top of the section before the prompt sees it.

@@ -42,7 +42,8 @@ func TestDailyCommitsTheEventsAndTheReportOnce(t *testing.T) {
 	h.EXPECT().Owns(mock.Anything).Return(true)
 	h.EXPECT().Changes(mock.Anything, day, mock.Anything).
 		Return([]host.Change{{Number: 7, Title: "Fix login", State: "merged", URL: changeURL}}, nil)
-	answer := "## Tuesday - Dec_01\n\n- Reviewed the backlog\n- Fixed the login\n    - [app#7](" + changeURL + ") merged\n"
+	answer := "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **Fixed the login** · app · merged · [#7](" + changeURL + ") · 10:00\n" +
+		"    - Fixed signing in.\n- **Reviewed the backlog**\n"
 	model := llms.NewMockLLM(t)
 	model.EXPECT().Complete(mock.Anything, "Merge it.", mock.Anything).Return(answer, nil)
 	format, err := report.LoadFormat(report.FormatWeeklyDays, nil)

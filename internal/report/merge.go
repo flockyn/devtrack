@@ -33,6 +33,77 @@ func Validate(answer, old, plain []byte) []string {
 			problems = append(problems, "unknown URL: "+u)
 		}
 	}
+	problems = append(problems, sectionLabels(answer, old, plain)...)
+	return append(problems, metaLines(answer, plain)...)
+}
+
+// The section labels of the stand-up layout.
+const (
+	labelDone     = "✅ Done"
+	labelBlockers = "🚧 Blockers"
+	labelNext     = "➡️ Next"
+)
+
+// labelPattern matches a line that is only bold text, a section label.
+var labelPattern = regexp.MustCompile(`^\*\*(.+?)\*\*:?\s*$`)
+
+// sectionLabels returns the problems of answer's headings and labels: only
+// Done, Blockers and Next, or a hand-written one of old, and Blockers only
+// when plain or old has blockers.
+func sectionLabels(answer, old, plain []byte) []string {
+	var problems []string
+	kept := map[string]bool{}
+	for _, line := range handWritten(old, plain) {
+		kept[normalize(line)] = true
+	}
+	for _, h := range headings(answer)[min(1, len(headings(answer))):] {
+		line := firstLine(answer[h.start:])
+		if !kept[normalize(line)] {
+			problems = append(problems, fmt.Sprintf("section heading other than Done, Blockers and Next: %q", line))
+		}
+	}
+	for _, line := range lines(answer) {
+		m := labelPattern.FindStringSubmatch(line)
+		switch {
+		case m == nil || kept[normalize(line)]:
+		case m[1] == labelBlockers && !hasBlockers(plain) && !hasBlockers(old):
+			problems = append(problems, "Blockers section without blockers in the data or the current section")
+		case m[1] != labelDone && m[1] != labelBlockers && m[1] != labelNext:
+			problems = append(problems, fmt.Sprintf("section heading other than Done, Blockers and Next: %q", line))
+		}
+	}
+	return problems
+}
+
+// hasBlockers reports whether section has a Blockers label, of this layout
+// or the earlier "**Blockers**:".
+func hasBlockers(section []byte) bool {
+	for _, line := range lines(section) {
+		if m := labelPattern.FindStringSubmatch(line); m != nil && strings.HasSuffix(m[1], "Blockers") {
+			return true
+		}
+	}
+	return false
+}
+
+// itemPattern matches a Done item, "- **title** · meta", with its meta.
+var itemPattern = regexp.MustCompile(`^[-*+] \*\*.+?\*\* · (.+)$`)
+
+// metaLines returns the problems of the meta lines of plain's Done items
+// that answer has not kept as an item's meta, word for word.
+func metaLines(answer, plain []byte) []string {
+	have := map[string]bool{}
+	for _, line := range lines(answer) {
+		if m := itemPattern.FindStringSubmatch(line); m != nil {
+			have[m[1]] = true
+		}
+	}
+	var problems []string
+	for _, line := range lines(plain) {
+		if m := itemPattern.FindStringSubmatch(line); m != nil && !have[m[1]] {
+			problems = append(problems, fmt.Sprintf("meta line changed or missing: %q", m[1]))
+		}
+	}
 	return problems
 }
 

@@ -45,20 +45,69 @@ func TestValidateNeedsTheDayHeading(t *testing.T) {
 }
 
 func TestValidateReportsDroppedHandWrittenLines(t *testing.T) {
-	dropped := "## Friday - Dec_05\n\n" +
-		"- Review onboarding docs\n" +
-		"- [payment-service#104](https://git.example.com/acme/payment-service/-/merge_requests/104) merged\n" +
-		"- [ticket](https://help.example.com/t/7)\n"
+	dropped := strings.Replace(goodFriday, "- Called the bank about the sandbox\n", "", 1)
 
 	assert.Equal(t, []string{`hand-written line missing: "- Called the bank about   the sandbox"`},
 		Validate([]byte(dropped), []byte(oldFriday), []byte(plainFriday)))
 }
 
 func TestValidateReportsMissingDataLinks(t *testing.T) {
-	noLink := "## Friday - Dec_05\n\n- Review onboarding docs\n- payment-service#104 merged\n"
+	url := "https://git.example.com/acme/payment-service/-/merge_requests/104"
+	noLink := strings.Replace(plainFriday, "[#104]("+url+")", "#104", 1)
 
-	assert.Equal(t, []string{"link from the data missing: https://git.example.com/acme/payment-service/-/merge_requests/104"},
+	assert.Equal(t, []string{"link from the data missing: " + url,
+		`meta line changed or missing: "payment-service · merged · [#104](` + url + `)"`},
 		Validate([]byte(noLink), nil, []byte(plainFriday)))
+}
+
+const (
+	plainMonday = "## Monday - Dec_07\n\n**✅ Done**\n\n" +
+		"- **Referral rewards** · API Gateway · merged, checks passing · [#474](https://git.example.com/acme/api/-/merge_requests/474) · 09:12–11:40\n" +
+		"    - feat: add rewards for partners\n" +
+		"- **Sprint planning** · meeting · 10:00–11:00\n\n" +
+		"**➡️ Next**\n\n- Follow up on the release reviews\n"
+	standupMonday = "## Monday - Dec_07\n\n**✅ Done**\n\n" +
+		"- **Referral rewards for partners** · API Gateway · merged, checks passing · [#474](https://git.example.com/acme/api/-/merge_requests/474) · 09:12–11:40\n" +
+		"    - Added rewards for partners whose referral link brought in a sign-up.\n" +
+		"- **Sprint planning** · meeting · 10:00–11:00\n\n" +
+		"**➡️ Next**\n\n- Follow up on the release reviews.\n"
+)
+
+func TestValidateAcceptsAStandUpAnswer(t *testing.T) {
+	assert.Empty(t, Validate([]byte(standupMonday), nil, []byte(plainMonday)))
+}
+
+func TestValidateReportsAnotherSectionHeading(t *testing.T) {
+	heading := standupMonday + "\n### Notes\n\n- Pairing\n"
+	label := strings.Replace(standupMonday, "**➡️ Next**", "**Highlights**", 1)
+	kept := "## Monday - Dec_07\n\n**Highlights**\n\n- Pairing\n"
+
+	assert.Equal(t, []string{`section heading other than Done, Blockers and Next: "### Notes"`},
+		Validate([]byte(heading), nil, []byte(plainMonday)))
+	assert.Equal(t, []string{`section heading other than Done, Blockers and Next: "**Highlights**"`},
+		Validate([]byte(label), nil, []byte(plainMonday)))
+	assert.Empty(t, Validate([]byte(standupMonday+"\n**Highlights**\n\n- Pairing\n"), []byte(kept), []byte(plainMonday)),
+		"a hand-written label")
+}
+
+func TestValidateReportsABlockersSectionWithoutBlockers(t *testing.T) {
+	blockers := strings.Replace(standupMonday, "**➡️ Next**", "**🚧 Blockers**\n\n- Waiting on QA\n\n**➡️ Next**", 1)
+	old := "## Monday - Dec_07\n\n**🚧 Blockers**\n\n- Waiting on QA\n"
+
+	assert.Equal(t, []string{"Blockers section without blockers in the data or the current section"},
+		Validate([]byte(blockers), nil, []byte(plainMonday)))
+	assert.Empty(t, Validate([]byte(blockers), []byte(old), []byte(plainMonday)), "blockers in the current section")
+}
+
+func TestValidateReportsAChangedMetaLine(t *testing.T) {
+	changed := strings.Replace(standupMonday, "merged, checks passing", "merged", 1)
+	dropped := strings.Replace(standupMonday, " · meeting · 10:00–11:00", "", 1)
+
+	assert.Equal(t, []string{`meta line changed or missing: "API Gateway · merged, checks passing · ` +
+		`[#474](https://git.example.com/acme/api/-/merge_requests/474) · 09:12–11:40"`},
+		Validate([]byte(changed), nil, []byte(plainMonday)))
+	assert.Equal(t, []string{`meta line changed or missing: "meeting · 10:00–11:00"`},
+		Validate([]byte(dropped), nil, []byte(plainMonday)))
 }
 
 func TestValidateReportsUnknownURLs(t *testing.T) {

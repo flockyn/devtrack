@@ -67,6 +67,14 @@ var (
 		return data(p) + "- [docs](https://example.com/unknown)\n", nil
 	}
 	failing answer = func(string) (string, error) { return "", errors.New("llm: 503 Service Unavailable") }
+	// extraHeading adds a section heading of its own.
+	extraHeading answer = func(p string) (string, error) { return data(p) + "\n### Notes\n\n- Pairing\n", nil }
+	// inventedBlockers adds a Blockers section the data does not have.
+	inventedBlockers answer = func(p string) (string, error) {
+		return data(p) + "\n**🚧 Blockers**\n\n- Waiting on QA\n", nil
+	}
+	// changedMeta drops a request's checks from its meta line.
+	changedMeta answer = func(p string) (string, error) { return strings.Replace(data(p), ", checks passing", "", 1), nil }
 )
 
 // reportCase is a day merged by local mode and by the n8n workflow.
@@ -302,6 +310,10 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			local: requests, changes: "changes.input.json", answers: []answer{unknownURL, keepAll}},
 		{name: "requests kept by the fallback", format: "weekly-days", day: "2026-12-03",
 			local: requests, changes: "changes.input.json", answers: []answer{failing}, fallback: true},
+		{name: "an extra heading asked again", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{extraHeading, dataOnly}},
+		{name: "an invented Blockers section and a changed meta line fall back", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "changes.input.json", answers: []answer{inventedBlockers, changedMeta}, fallback: true},
 		{name: "checkouts left out", format: "weekly-days", day: "2026-12-04",
 			local: []string{"checkouts.input.jsonl"}, answers: []answer{dataOnly}},
 	}
