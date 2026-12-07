@@ -127,6 +127,9 @@ func validatePipeline(ps *problems, p Pipeline) {
 			ps.add("pipeline.remote.webhook", "%v", err)
 		}
 	}
+	if p.Remote.Trigger != TriggerWebhook && p.Remote.Trigger != TriggerPush {
+		ps.add("pipeline.remote.trigger", "%q is not a trigger; use %s or %s", p.Remote.Trigger, TriggerWebhook, TriggerPush)
+	}
 	if err := p.Remote.Secret.check(); err != nil {
 		ps.add("pipeline.remote.secret", "%v", err)
 	}

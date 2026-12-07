@@ -2,8 +2,8 @@
 
 In remote mode (`[pipeline] mode = "remote"`) the workstation collects the day's events, looks up its merge and pull
 requests, and pushes the events, the requests it found (`events/YYYY/MM/DD.changes.json`) and `.devtrack/` to the log
-repository. It then calls a webhook, and these n8n
-workflows make the report there: the same section local mode makes, committed to the same file, then sent to Telegram
+repository. It then calls a webhook, or the log repo's host calls one on the push (`[pipeline.remote] trigger =
+"push"`), and these n8n workflows make the report there: the same section local mode makes, committed to the same file, then sent to Telegram
 and Google Drive. n8n also owns the Telegram bot in remote mode: `/add`, `/today`, `/week`, `/status` and the VPN
 question.
 
@@ -11,6 +11,7 @@ question.
 |---|---|---|
 | `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events and its merge and pull requests, asks the LLM to merge the day into its section, checks the answer (one retry, then the plain-list fallback), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day, the entry count, the entries and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
 | `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
+| `github.json` | DevTrack GitHub push | Webhook `POST /webhook/devtrack/github`, the log repo's push webhook. Checks GitHub's `X-Hub-Signature-256` with `DEVTRACK_GITHUB_SECRET` (401 without a valid one), answers a `ping` with 200, and on a push to the default branch takes the days whose `events/YYYY/MM/DD.jsonl` the push's `chore: events through <day>` commits added or changed. It runs the daily summary for each, oldest first, through the daily webhook with a signed request, six minutes apart, so each day sends its own Telegram card. The workflows' own commits (`docs: <day>`, remote notes) start nothing. A day run this way counts as the day's webhook for the fallback. |
 | `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
 | `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file as a card: the week, the entry count, each day's entries and the link of the week's `.docx` in the Drive folder; `/status` sends a dashboard card: today's events by kind, read as the report reads them (edited and removed notes applied, checkouts left out), the log repo's last commit, when today's report was committed (`docs: <today>`) and the fallback run's time; and a button press on the VPN question goes to the decision workflow. |
 
@@ -40,10 +41,11 @@ Each workflow starts with a Config node that reads these environment variables:
 | Variable | Used by | Value |
 |---|---|---|
 | `DEVTRACK_WEBHOOK_SECRET` | all | The shared secret; the same value as `secret` in the workstation's `[pipeline.remote]`. Requests without a valid signature get 401, and so does every request while it is empty. |
+| `DEVTRACK_GITHUB_SECRET` | github | The log repo webhook's secret on GitHub. Deliveries without a valid `X-Hub-Signature-256` get 401, and so does every delivery while it is empty. |
 | `DEVTRACK_LOG_REPO` | daily, telegram | Path of the log repo clone (default `/data/worklog`). |
 | `DEVTRACK_TIMEZONE` | all | The workstation's time zone, such as `Asia/Jakarta`, for "today" and the day of `/add` notes; falls back to `GENERIC_TIMEZONE`, then UTC. |
 | `DEVTRACK_TELEGRAM_CHAT_ID` | daily, decision, telegram | The chat the bot sends to and answers. |
-| `DEVTRACK_DAILY_URL` | fallback, telegram | The daily webhook's production URL, such as `https://n8n.example.com/webhook/devtrack/daily`. The decision URL is its sibling. |
+| `DEVTRACK_DAILY_URL` | fallback, github, telegram | The daily webhook's production URL, such as `https://n8n.example.com/webhook/devtrack/daily`. The decision URL is its sibling. |
 | `DEVTRACK_LLM_URL` | daily | An OpenAI-compatible chat completions endpoint, such as `https://llm.example.com/v1/chat/completions`. |
 | `DEVTRACK_LLM_MODEL` | daily | The model name to ask. |
 | `DEVTRACK_DRIVE_FOLDER_ID` | daily, telegram | The Drive folder that holds the `.docx` copies. |
@@ -65,11 +67,12 @@ Create these in n8n, then pick them in the nodes that use them after the import:
 ## Import
 
 1. In n8n, **Workflows > Import from File**, once per file, or from the command line:
-   `n8n import:workflow --input=deploy/n8n/daily.json` (and the same for the other three).
+   `n8n import:workflow --input=deploy/n8n/daily.json` (and the same for the other four).
 2. Open each workflow, pick the credentials in the nodes that show a warning, and save.
-3. Activate all four. The webhook URLs are then:
+3. Activate all five. The webhook URLs are then:
    - `https://n8n.example.com/webhook/devtrack/daily` (`POST`, from `devtrack daily`)
    - `https://n8n.example.com/webhook/devtrack/decision` (`GET` polls from `devtrack daily`, `POST` from the Telegram workflow)
+   - `https://n8n.example.com/webhook/devtrack/github` (`POST` from the log repo's host, with `trigger = "push"`)
 4. On the workstation, point remote mode at them and set the same secret:
 
    ```toml
@@ -80,6 +83,27 @@ Create these in n8n, then pick them in the nodes that use them after the import:
    webhook = "https://n8n.example.com/webhook/devtrack/daily"
    secret  = "env:DEVTRACK_WEBHOOK_SECRET"
    ```
+
+### Start the report from the log repo's push
+
+With `trigger = "push"` in the workstation's `[pipeline.remote]`, `devtrack daily` only pushes, and the log repo's
+host starts the report. That leaves the workstation one network dependency, the log repo, and a later push that
+carries work done after a day's run makes that day's report again. On GitHub, in the log repo's **Settings >
+Webhooks > Add webhook**:
+
+- **Payload URL**: `https://n8n.example.com/webhook/devtrack/github`
+- **Content type**: `application/json`
+- **Secret**: the value of `DEVTRACK_GITHUB_SECRET`
+- **Which events**: **Just the push event**
+
+GitHub sends a `ping` when the webhook is saved; a green check on it in **Recent Deliveries** shows that n8n took it.
+Another host works if it sends GitHub's push payload and `X-Hub-Signature-256` header.
+
+GitHub lists at most 20 commits in a push's payload, so a push of more `chore: events through` commits, such as a
+backlog of runs whose pushes failed, may leave out days changed only in the later ones, without a notice. `/today`
+makes today's report again; an earlier day's is made again by the next push that changes its events. devtrack commits
+only when the events changed, so this is rare. The workflow sends no Telegram note for it, since it holds no Telegram
+credential.
 
 ## Signatures
 
@@ -115,7 +139,9 @@ fixture days. Where n8n cannot do the same:
   `/status` sends a dashboard card where local mode sends plain text. The VPN question names the day, not the
   host, and is sent on the first poll.
 - **Concurrency.** The daily and Telegram workflows share one clone; two runs at the same moment may hit Git's index
-  lock, and the later one fails and reports it.
+  lock, and the later one fails and reports it. The GitHub push workflow starts the days of one push six minutes
+  apart, longer than a day's run with its LLM retries usually takes. That is a pause, not a lock: runs from other
+  sources (another push, `/today`, the fallback) are not serialised with them or with each other.
 
 ## Tests
 

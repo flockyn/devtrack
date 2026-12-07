@@ -65,6 +65,12 @@ func TestParseAppliesDefaults(t *testing.T) {
 	assert.Equal(t, &want, cfg)
 }
 
+func TestParseDefaultsTheRemoteTriggerToTheWebhook(t *testing.T) {
+	cfg, err := Parse("config", []byte("version = 1\n[pipeline]\nmode = \"remote\"\n[pipeline.remote]\nwebhook = \"https://n8n.example.com/hook\"\n"))
+	require.NoError(t, err)
+	assert.Equal(t, TriggerWebhook, cfg.Pipeline.Remote.Trigger)
+}
+
 func TestParseDailyFormatDefaultsItsFilename(t *testing.T) {
 	cfg, err := Parse("config", []byte("version = 1\n[report]\nformat = \"daily\"\n"))
 	require.NoError(t, err)

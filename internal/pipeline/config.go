@@ -199,9 +199,9 @@ func NewArchiver(cfg *config.Config, repo *logrepo.Repo, s *store.Store) (*archi
 	return a, nil
 }
 
-// UseRemote makes a remote mode run call the pipeline.remote webhook and
-// ask through its decision endpoint, the sibling path "decision" of the
-// webhook, instead of any output. It leaves a local mode run alone.
+// UseRemote makes a remote mode run call the pipeline.remote webhook (or leave
+// it to the push with trigger "push") and ask through its decision endpoint,
+// instead of any output. It leaves a local mode run alone.
 func (d *Daily) UseRemote(cfg *config.Config) error {
 	if cfg.Pipeline.Mode != config.ModeRemote {
 		return nil
@@ -212,6 +212,7 @@ func (d *Daily) UseRemote(cfg *config.Config) error {
 	}
 	c := remote.Client{Webhook: cfg.Pipeline.Remote.Webhook, Secret: secret}
 	d.Notify = c.Notify
+	d.PushStarts = cfg.Pipeline.Remote.Trigger == config.TriggerPush
 	d.Lookup.Asker = remote.Decisions{Client: c, Day: d.Day, Every: time.Minute}
 	return nil
 }

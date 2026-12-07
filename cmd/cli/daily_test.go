@@ -139,6 +139,23 @@ func TestDailyInRemoteModeCommitsTheEventsAndTheSettingsThenCallsTheWebhook(t *t
 	assert.Contains(t, string(n.Received()[0]), `"day":"2026-12-01"`)
 }
 
+func TestDailyInRemoteModeCallsTheWebhookOnlyWithTheWebhookTrigger(t *testing.T) {
+	for trigger, calls := range map[string]int{"": 1, "trigger = 'webhook'\n": 1, "trigger = 'push'\n": 0} {
+		t.Run(trigger, func(t *testing.T) {
+			n := fixtures.NewN8n(t, webhook.SignatureHeader, func(b []byte) string { return webhook.Sign("secret", b) })
+			remote := useLogRepo(t, "[pipeline]\nmode = 'remote'\n[pipeline.remote]\nwebhook = '"+n.Webhook()+"'\nsecret = 'secret'\n"+trigger)
+			_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+			require.NoError(t, err)
+
+			_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+
+			require.NoError(t, err)
+			assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"), "pushed")
+			assert.Len(t, n.Received(), calls)
+		})
+	}
+}
+
 func TestDailySendsTheDaysSectionToTelegram(t *testing.T) {
 	tg := fixtures.NewTelegram(t, "123456:test-token")
 	useLogRepo(t, "[[outputs]]\ntype = 'telegram'\ntoken = '123456:test-token'\nchat_id = 42\nbase_url = '"+tg.URL+"'\n")

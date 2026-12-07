@@ -148,6 +148,7 @@ Used in remote mode only.
 |---|---|---|
 | `webhook` | none | The n8n daily webhook, such as `https://n8n.example.com/webhook/devtrack/daily`. Required in remote mode. VPN decisions are polled from its sibling path, `.../devtrack/decision`. |
 | `secret` | none | *Secret.* Signs every request in the `X-DevTrack-Signature` header. |
+| `trigger` | `"webhook"` | What starts the report after the push. `webhook`: `devtrack daily` calls the webhook. `push`: it skips the call, and the log repo's push webhook starts the report in n8n. Use `push` when your machine may reach the log repo but not n8n at run time (a VPN's DNS, a captive portal, a firewall), or when you want a later push of late work to make that day's report again. It needs the repo webhook set up as in the [n8n README](https://github.com/flockyn/devtrack/blob/main/deploy/n8n/README.md#start-the-report-from-the-log-repos-push). `webhook` is still required: VPN decisions use its sibling path. |
 
 ### `[archive]`
 

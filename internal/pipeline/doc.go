@@ -22,10 +22,12 @@
 // them with the settings and the report file in one commit, "docs: <day>",
 // then pushes. In remote mode the push commits and pushes the days and the
 // settings alone, then the webhook stage calls the remote webhook with the
-// day (see package remote), and no output runs. [Daily.UseOutputs] adds the [[outputs]] sections that have
+// day (see package remote), and no output runs. With pipeline.remote.trigger
+// "push" the webhook stage is skipped and logged as such: the log repo's push
+// webhook starts the report in n8n instead. [Daily.UseOutputs] adds the [[outputs]] sections that have
 // a plugin, logging the others as not supported yet, and makes the first one
 // that is an output.Asker the lookup's. [Daily.UseRemote] then, in remote
-// mode only, sets the webhook call and makes the lookup ask through the
+// mode only, sets the webhook call, or the push trigger, and makes the lookup ask through the
 // decision endpoint, the sibling path "decision" of the webhook URL, instead.
 //
 // The archive stage comes last in either mode: with [Daily.Archive] set, it
