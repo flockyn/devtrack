@@ -1,7 +1,9 @@
 package n8n_test
 
 import (
+	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -279,6 +281,61 @@ func TestTelegramWeekSaysWhenThereIsNoReport(t *testing.T) {
 	for name, text := range map[string]string{"no file": "", "empty days": empty, "blank file": "\n"} {
 		texts := weekCard(t, weekDir(t, text), map[string]any{"id": "f1"})
 		assert.Equal(t, []string{weekHeader + "\nNo report yet this week."}, texts, name)
+	}
+}
+
+func TestTelegramWeekSplitsALongWeekBetweenDays(t *testing.T) {
+	t.Parallel()
+	days := []struct{ heading, label string }{
+		{"Monday - Dec_07", "Monday, Dec 07"}, {"Tuesday - Dec_08", "Tuesday, Dec 08"},
+		{"Wednesday - Dec_09", "Wednesday, Dec 09"}, {"Thursday - Dec_10", "Thursday, Dec 10"},
+		{"Friday - Dec_11", "Friday, Dec 11"},
+	}
+	var text, bullets strings.Builder
+	var blocks []string // the card's block of each day
+	for d, day := range days {
+		n := 12
+		if d == len(days)-1 {
+			n = 45 // too long for one message alone
+		}
+		text.WriteString("## " + day.heading + "\n\n")
+		block := "<b>" + day.label + "</b>"
+		for i := range n {
+			line := fmt.Sprintf("Entry %d.%02d: fixed a_b & <c> in [#%d](https://git.example.com/mr/%d) ", d, i, i, i)
+			text.WriteString("- " + line + strings.Repeat("x", 100-len(line)) + "\n")
+			bullet := fmt.Sprintf("• Entry %d.%02d: fixed a_b &amp; &lt;c&gt; in <a href=\"https://git.example.com/mr/%d\">#%d</a> ", d, i, i, i) +
+				strings.Repeat("x", 100-len(line))
+			block += "\n" + bullet
+			bullets.WriteString(bullet + "\n")
+		}
+		text.WriteString("\n")
+		blocks = append(blocks, block)
+	}
+	require.Greater(t, text.Len(), 6000)
+
+	texts := weekCard(t, weekDir(t, text.String()), map[string]any{"id": "f1"})
+
+	require.GreaterOrEqual(t, len(texts), 3)
+	assert.True(t, strings.HasPrefix(texts[0], weekHeader+"\n93 entries over 5 days\n\n<b>Monday, Dec 07</b>\n"), texts[0])
+	assert.True(t, strings.HasSuffix(texts[len(texts)-1], "\n\n\U0001F4C4 2026_W50_Dec_07-Dec_11"))
+	for _, block := range blocks[:len(blocks)-1] {
+		n := 0
+		for _, text := range texts {
+			if strings.Contains(text, block) {
+				n++
+			}
+		}
+		assert.Equal(t, 1, n, "a day that fits is not split: %.30s", block)
+	}
+	var got strings.Builder
+	for _, line := range strings.Split(strings.Join(texts, "\n"), "\n") {
+		if strings.HasPrefix(line, "• ") {
+			got.WriteString(line + "\n")
+		}
+	}
+	assert.Equal(t, bullets.String(), got.String(), "every bullet once, in order, whole")
+	for _, text := range texts {
+		assert.Equal(t, text, strings.Trim(text, "\n"), "no part starts or ends with a blank line")
 	}
 }
 
