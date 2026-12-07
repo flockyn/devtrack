@@ -12,12 +12,17 @@ import (
 
 	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
 )
 
 // hookBudget is the longest a hook run may take.
 var hookBudget = 2 * time.Second
+
+// diffBudget is the longest the capture of a commit's changes may take,
+// within hookBudget.
+var diffBudget = time.Second
 
 // hookLogLimit is the size past which the hook error log starts over.
 const hookLogLimit = 1 << 20
@@ -84,7 +89,23 @@ func recordHook(cmd *cobra.Command, paths platform.Paths, args []string) error {
 	if err != nil || len(evs) == 0 {
 		return err
 	}
-	return store.New(paths, c.Loc).Append(ctx, evs...)
+	s := store.New(paths, c.Loc)
+	if err := s.Append(ctx, evs...); err != nil {
+		return err
+	}
+	return recordDiff(ctx, s, c, dir, evs)
+}
+
+// recordDiff appends the record of the changes of the commit evs record to
+// the store, if any, capturing it within diffBudget.
+func recordDiff(ctx context.Context, s *store.Store, c collector.Capturer, dir string, evs []event.Event) error {
+	dctx, cancel := context.WithTimeout(ctx, diffBudget)
+	defer cancel()
+	r, err := c.Diff(dctx, dir, evs)
+	if err != nil || r == nil {
+		return err
+	}
+	return s.AppendDiffs(ctx, evs[0].FileTime(), *r)
 }
 
 // newCapturer returns the capturer for the scope, redaction and zone in cfg.
@@ -103,7 +124,8 @@ func newCapturer(cfg *config.Config) (collector.Capturer, error) {
 			Home:       env.Home,
 			FoldCase:   env.FoldsCase(),
 		},
-		Loc: loc,
+		Loc:   loc,
+		Diffs: cfg.Diffs,
 	}
 	c.Redact, err = configRedactor(cfg)
 	return c, err

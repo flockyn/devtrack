@@ -29,6 +29,17 @@
 // name and carry the origin URL (for pre-push, the pushed-to URL) without
 // credentials; [Redactor] masks the subject, the branch and the ref.
 //
+// # Commit changes
+//
+// [Capturer.Diff] returns the record of the changes (see package diffs) of
+// the commit Capture recorded, or of an amend's rewrite, in the
+// repository's diff mode, with why that mode applied; nothing for a merge,
+// a rebase or a repository whose mode is off. [Scope.DiffMode] picks the
+// mode: the override with the longest folder pattern matching the
+// repository, else the first override of its origin's host, compared
+// without case and port, else diffs.mode. The capture costs one more git
+// call.
+//
 // A repository is in scope when it is under a root and matches no exclude
 // pattern. Exclude patterns are globs in which "**" matches any number of
 // folders; a pattern matching a parent folder excludes everything below it.

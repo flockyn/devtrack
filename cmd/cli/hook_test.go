@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/store"
@@ -23,10 +24,16 @@ import (
 // into it. It returns the store.
 func useHookRepo(t testing.TB) *store.Store {
 	t.Helper()
+	return useHookRepoWith(t, "")
+}
+
+// useHookRepoWith is useHookRepo with extra config at the end of the file.
+func useHookRepoWith(t testing.TB, extra string) *store.Store {
+	t.Helper()
 	fixtures.IsolateGit(t)
 	t.Setenv("GIT_COMMITTER_DATE", "2026-12-01T09:30:00+07:00")
 	root := t.TempDir()
-	s := useNotes(t, "identities = [\"test@example.com\"]\n[collect]\nroots = ["+strconv.Quote(root)+"]\n")
+	s := useNotes(t, "identities = [\"test@example.com\"]\n[collect]\nroots = ["+strconv.Quote(root)+"]\n"+extra)
 	repo := filepath.Join(root, "app")
 	fixtures.Git(t, root, "init", "-q", "-b", "main", repo)
 	fixtures.Git(t, repo, "commit", "-q", "--allow-empty", "-m", "Fix login redirect")
@@ -59,6 +66,67 @@ func TestHookRecordsCommit(t *testing.T) {
 	assert.Equal(t, "app", evs[0].Repo)
 	assert.Equal(t, "Fix login redirect", evs[0].Subject)
 	assert.Empty(t, hookLog(t))
+}
+
+// commitLoginFile commits a new file in the current repository.
+func commitLoginFile(t *testing.T) {
+	t.Helper()
+	require.NoError(t, os.WriteFile("login.go", []byte("package login\n"), 0o644))
+	fixtures.Git(t, ".", "add", "login.go")
+	fixtures.Git(t, ".", "commit", "-q", "-m", "Add login", "-m", "The login page.")
+}
+
+// diffsOf returns the records of the store's day date.
+func diffsOf(t *testing.T, s *store.Store, date string) []diffs.Record {
+	t.Helper()
+	d, err := time.ParseInLocation(time.DateOnly, date, jakarta)
+	require.NoError(t, err)
+	rs, err := s.Diffs(context.Background(), d.Add(12*time.Hour))
+	require.NoError(t, err)
+	return rs
+}
+
+func TestHookRecordsTheCommitsChanges(t *testing.T) {
+	s := useHookRepoWith(t, "[diffs]\nmode = \"lines\"\n")
+	commitLoginFile(t)
+
+	_, err := run(t, "dev", "hook", "post-commit")
+	require.NoError(t, err)
+
+	rs := diffsOf(t, s, "2026-12-01")
+	require.Len(t, rs, 1)
+	assert.Equal(t, "app", rs[0].Repo)
+	assert.Equal(t, "lines", rs[0].Mode)
+	assert.Equal(t, "The login page.", rs[0].Body)
+	require.Len(t, rs[0].Files, 1)
+	assert.Equal(t, []string{"@@ -0,0 +1 @@", "+package login"}, rs[0].Files[0].Hunks)
+	assert.Empty(t, hookLog(t))
+}
+
+func TestHookWithDiffsOffRecordsNoChanges(t *testing.T) {
+	s := useHookRepo(t)
+	commitLoginFile(t)
+
+	_, err := run(t, "dev", "hook", "post-commit")
+	require.NoError(t, err)
+
+	assert.Len(t, day(t, s, "2026-12-01"), 1)
+	assert.Empty(t, diffsOf(t, s, "2026-12-01"))
+}
+
+func TestHookOutOfTimeForChangesStillRecordsTheCommit(t *testing.T) {
+	s := useHookRepoWith(t, "[diffs]\nmode = \"lines\"\n")
+	commitLoginFile(t)
+	old := diffBudget
+	diffBudget = time.Nanosecond
+	t.Cleanup(func() { diffBudget = old })
+
+	_, err := run(t, "dev", "hook", "post-commit")
+	require.NoError(t, err)
+
+	assert.Len(t, day(t, s, "2026-12-01"), 1)
+	assert.Empty(t, diffsOf(t, s, "2026-12-01"))
+	assert.Contains(t, hookLog(t), "post-commit: ")
 }
 
 func TestHookReadsPushedRefs(t *testing.T) {
