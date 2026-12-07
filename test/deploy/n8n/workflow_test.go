@@ -16,10 +16,11 @@ const (
 	dailyFile    = "daily.json"
 	decisionFile = "decision.json"
 	fallbackFile = "fallback.json"
+	githubFile   = "github.json"
 	telegramFile = "telegram.json"
 )
 
-var workflowFiles = []string{dailyFile, decisionFile, fallbackFile, telegramFile}
+var workflowFiles = []string{dailyFile, decisionFile, fallbackFile, githubFile, telegramFile}
 
 // workflow is the part of an n8n workflow export the tests read.
 type workflow struct {

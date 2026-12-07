@@ -57,7 +57,7 @@ func TestWebhookPathsMatchRemoteMode(t *testing.T) {
 
 func TestWebhooksRespondFromTheWorkflow(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{dailyFile, decisionFile} {
+	for _, name := range []string{dailyFile, decisionFile, githubFile} {
 		w := load(t, name)
 		for _, n := range w.ofType("n8n-nodes-base.webhook") {
 			assert.Equal(t, "responseNode", n.Parameters["responseMode"], n.Name)

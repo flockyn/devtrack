@@ -20,7 +20,7 @@ var header = strings.ToLower(webhook.SignatureHeader)
 // config is the Config node's output for the tests.
 func config(dir string) map[string]any {
 	return map[string]any{
-		"secret": secret, "logRepo": dir, "timezone": "Asia/Jakarta", "chatId": "1001",
+		"secret": secret, "githubSecret": githubSecret, "logRepo": dir, "timezone": "Asia/Jakarta", "chatId": "1001",
 		"dailyUrl": "https://n8n.example.com/webhook/devtrack/daily",
 	}
 }
@@ -111,6 +111,7 @@ func TestRequestsAreCheckedBeforeAnswering(t *testing.T) {
 	for file, flows := range map[string]map[string]string{
 		dailyFile:    {http.MethodPost: "Check signature"},
 		decisionFile: {http.MethodPost: "Check signature", http.MethodGet: "Check poll signature"},
+		githubFile:   {http.MethodPost: "Check GitHub signature"},
 	} {
 		w := load(t, file)
 		for method, check := range flows {

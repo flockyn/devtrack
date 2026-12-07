@@ -183,7 +183,7 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			}
 		}
 	}
-	for what, want := range map[string]int{"report helpers": 3, "card formatting": 2, "event folding": 2, "signature check": 2, "request signing": 3} {
+	for what, want := range map[string]int{"report helpers": 3, "card formatting": 2, "event folding": 2, "signature check": 2, "request signing": 4} {
 		require.Len(t, copies[what], want, what)
 		for _, c := range copies[what][1:] {
 			assert.Equal(t, copies[what][0], c, what)

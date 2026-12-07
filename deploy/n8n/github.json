@@ -1,0 +1,297 @@
+{
+  "name": "DevTrack GitHub push",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "devtrack/github",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "c6b0f063-49ea-45f1-bb61-a0c2bec7f604",
+      "name": "GitHub webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "835427d9-34d8-485c-a4c1-567c57591db1"
+    },
+    {
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "47364897-984c-42db-9984-f716b25b959b",
+              "name": "config.githubSecret",
+              "value": "={{ $env.DEVTRACK_GITHUB_SECRET }}",
+              "type": "string"
+            },
+            {
+              "id": "5061400a-f3b8-4eef-919e-3600aae4de71",
+              "name": "config.secret",
+              "value": "={{ $env.DEVTRACK_WEBHOOK_SECRET }}",
+              "type": "string"
+            },
+            {
+              "id": "06f88b96-e80f-4769-9400-3cd0f57da6ea",
+              "name": "config.timezone",
+              "value": "={{ $env.DEVTRACK_TIMEZONE || $env.GENERIC_TIMEZONE || 'UTC' }}",
+              "type": "string"
+            },
+            {
+              "id": "cca1b579-89d5-40f1-81a3-fed495cca10d",
+              "name": "config.dailyUrl",
+              "value": "={{ $env.DEVTRACK_DAILY_URL || 'https://n8n.example.com/webhook/devtrack/daily' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {
+          "includeBinary": true,
+          "dotNotation": true
+        }
+      },
+      "id": "a85cd5e2-53fe-449b-98e7-f3fcc9da7a7d",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Checks the X-Hub-Signature-256 header GitHub sends: \"sha256=\" and the hex\n// HMAC-SHA256 of the raw body, keyed with the repo webhook's secret. A request\n// without a valid signature, or with no secret set here, gets 401.\nconst crypto = require('crypto');\nconst item = $input.first();\nconst secret = String(item.json.config.githubSecret || '');\nconst headers = item.json.headers || {};\nconst header = String(headers['x-hub-signature-256'] || '');\nconst raw = item.binary && item.binary.data\n  ? await this.helpers.getBinaryDataBuffer(0, 'data')\n  : Buffer.alloc(0);\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst signed = secret !== '' && header.length === want.length &&\n  crypto.timingSafeEqual(Buffer.from(header), Buffer.from(want));\nif (!signed) {\n  return [{ json: { status: 401, reply: { error: 'bad signature' } } }];\n}\nlet payload;\ntry {\n  payload = JSON.parse(raw.toString('utf8'));\n} catch (e) {\n  return [{ json: { status: 400, reply: { error: 'the body is not JSON; set the content type to application/json' } } }];\n}\nreturn [{ json: { status: 200, reply: { ok: true }, event: String(headers['x-github-event'] || ''), payload } }];\n"
+      },
+      "id": "d22b35f6-f0fc-4bcd-9806-91c4d196e63b",
+      "name": "Check GitHub signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json.reply) }}",
+        "options": {
+          "responseCode": "={{ $json.status }}"
+        }
+      },
+      "id": "3e2d4fad-5b1b-4354-91c9-b725c8d02600",
+      "name": "Answer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Lists the days a push to the default branch changed, oldest first: the\n// events/YYYY/MM/DD.jsonl files that devtrack's \"chore: events through\"\n// commits added or changed. Anything else, a ping included, runs nothing.\nconst { status, event, payload } = $input.first().json;\nif (status !== 200 || event !== 'push') return [];\nconst branch = payload.repository && payload.repository.default_branch;\nif (!branch || payload.ref !== `refs/heads/${branch}`) return [];\nconst days = new Set();\nfor (const c of payload.commits || []) {\n  if (!String(c.message || '').startsWith('chore: events through ')) continue;\n  for (const file of [...(c.added || []), ...(c.modified || [])]) {\n    const m = /^events\\/(\\d{4})\\/(\\d{2})\\/(\\d{2})\\.jsonl$/.exec(file);\n    if (m) days.add(`${m[1]}-${m[2]}-${m[3]}`);\n  }\n}\nreturn [...days].sort().map((day) => ({ json: { request: { day } } }));\n"
+      },
+      "id": "5962ee65-2451-4286-8cfd-083b682551e1",
+      "name": "Days pushed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "9de9179c-f8de-4415-aa6f-5d8b7b620802",
+      "name": "Each day",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Signs a request to DevTrack's own webhooks the way devtrack does: the body\n// is JSON with \"v\": 1 and the day (today in the configured zone unless\n// given), and X-DevTrack-Signature is \"sha256=\" and the hex HMAC-SHA256 of\n// it. A request with target \"decision\" goes to the decision endpoint, the\n// daily webhook's sibling path.\nconst crypto = require('crypto');\nconst { secret, timezone, dailyUrl } = $('Config').first().json.config;\nconst { target, ...fields } = $input.first().json.request || {};\nconst today = new Intl.DateTimeFormat('en-CA', {\n  timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',\n}).format(new Date());\nconst body = JSON.stringify({ v: 1, day: fields.day || today, ...fields });\nconst signature = 'sha256=' + crypto.createHmac('sha256', String(secret || '')).update(body).digest('hex');\nconst url = target === 'decision' ? new URL('decision', dailyUrl).toString() : dailyUrl;\nreturn [{ json: { body, signature, url } }];\n"
+      },
+      "id": "2529b2e3-ce00-469f-b8ff-eeeedb58b90a",
+      "name": "Sign request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-DevTrack-Signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "8a4272fa-c0fb-4f02-b7d9-46800ab9be13",
+      "name": "Run the daily summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 2,
+        "unit": "minutes"
+      },
+      "id": "4de8e867-865c-4117-9528-8b70beb05feb",
+      "name": "Let the day finish",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        180
+      ],
+      "webhookId": "d675c1b8-5a56-494d-bfaa-8ff9ab012b51"
+    }
+  ],
+  "connections": {
+    "GitHub webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Check GitHub signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check GitHub signature": {
+      "main": [
+        [
+          {
+            "node": "Answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer": {
+      "main": [
+        [
+          {
+            "node": "Days pushed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Days pushed": {
+      "main": [
+        [
+          {
+            "node": "Each day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Each day": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Sign request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign request": {
+      "main": [
+        [
+          {
+            "node": "Run the daily summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run the daily summary": {
+      "main": [
+        [
+          {
+            "node": "Let the day finish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Let the day finish": {
+      "main": [
+        [
+          {
+            "node": "Each day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
