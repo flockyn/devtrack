@@ -342,6 +342,8 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			diffs: "diffs.input.jsonl", answers: []answer{quotesChanges, titled}},
 		{name: "an answer quoting the changes twice falls back", format: "weekly-days", day: "2026-12-01", local: local,
 			remote: remote, diffs: "diffs.input.jsonl", answers: []answer{quotesChanges, quotesChanges}, fallback: true},
+		{name: "a kept hand-written line naming a changed path", format: "weekly-days", day: "2026-12-01", local: local,
+			remote: remote, diffs: "diffs.input.jsonl", existing: "report.input.md", answers: []answer{keepAll}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -13,6 +13,7 @@ Notes written by hand above the first day stay as they are.
 - Call with the vendor about the sandbox
     - [vendor notes](https://docs.example.com/vendor/sandbox)
 -   odd   spacing   is   kept  
+- Walked the vendor through go.sum
 
 ```sh
 ## Friday - Dec_04
