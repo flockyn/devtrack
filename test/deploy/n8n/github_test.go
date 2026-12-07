@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/webhook"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // githubSecret is the repo webhook's secret in the tests.
@@ -32,14 +33,14 @@ func commit(message string, added, modified []string) map[string]any {
 	return map[string]any{"message": message, "added": added, "modified": modified, "removed": []string{}}
 }
 
-// push is a push event's body for ref of a repo whose default branch is main.
+// push is GitHub's push event of the fixture, to ref of a repo whose default
+// branch is main, with commits in place of the fixture's.
 func push(t *testing.T, ref string, commits ...map[string]any) string {
 	t.Helper()
-	b, err := json.Marshal(map[string]any{
-		"ref":        ref,
-		"repository": map[string]any{"full_name": "acme/worklog", "default_branch": "main"},
-		"commits":    commits,
-	})
+	var event map[string]any
+	require.NoError(t, json.Unmarshal(fixtures.GitHub(t, "push.json"), &event))
+	event["ref"], event["commits"] = ref, commits
+	b, err := json.Marshal(event)
 	require.NoError(t, err)
 	return string(b)
 }
@@ -98,6 +99,12 @@ func TestGitHubPushRunsTheDaysItsEventCommitsChanged(t *testing.T) {
 		commit("chore: events through 2026-12-02", nil, []string{"events/2026/12/02.jsonl"}),
 	)
 	assert.Equal(t, []string{"2026-12-01", "2026-12-02"}, daysPushed(t, "push", body), "both days, oldest first")
+}
+
+func TestGitHubRunsTheDaysOfGitHubsPushPayload(t *testing.T) {
+	t.Parallel()
+	body := string(fixtures.GitHub(t, "push.json"))
+	assert.Equal(t, []string{"2026-12-01", "2026-12-02"}, daysPushed(t, "push", body), "the events commit's days, not the docs commit's")
 }
 
 func TestGitHubRunsNothingWithoutAnEventsCommitOfTheDefaultBranch(t *testing.T) {

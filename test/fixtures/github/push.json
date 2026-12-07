@@ -1,0 +1,114 @@
+{
+  "ref": "refs/heads/main",
+  "before": "0000000000000000000000000000000000aaa001",
+  "after": "0000000000000000000000000000000000aaa003",
+  "repository": {
+    "id": 2001,
+    "node_id": "R_kgDOAAAH0Q",
+    "name": "worklog",
+    "full_name": "acme/worklog",
+    "private": true,
+    "owner": {
+      "name": "acme",
+      "email": null,
+      "login": "acme",
+      "id": 9,
+      "type": "Organization",
+      "html_url": "https://github.example.com/acme"
+    },
+    "html_url": "https://github.example.com/acme/worklog",
+    "url": "https://github.example.com/acme/worklog",
+    "clone_url": "https://github.example.com/acme/worklog.git",
+    "ssh_url": "git@github.example.com:acme/worklog.git",
+    "default_branch": "main",
+    "master_branch": "main"
+  },
+  "pusher": {
+    "name": "jdoe",
+    "email": "jdoe@example.com"
+  },
+  "sender": {
+    "login": "jdoe",
+    "id": 7,
+    "type": "User",
+    "html_url": "https://github.example.com/jdoe"
+  },
+  "created": false,
+  "deleted": false,
+  "forced": false,
+  "base_ref": null,
+  "compare": "https://github.example.com/acme/worklog/compare/0000000000aa...0000000000aa",
+  "commits": [
+    {
+      "id": "0000000000000000000000000000000000aaa002",
+      "tree_id": "0000000000000000000000000000000000bbb002",
+      "distinct": true,
+      "message": "chore: events through 2026-12-02",
+      "timestamp": "2026-12-02T18:00:00+07:00",
+      "url": "https://github.example.com/acme/worklog/commit/0000000000000000000000000000000000aaa002",
+      "author": {
+        "name": "Jane Doe",
+        "email": "jdoe@example.com",
+        "username": "jdoe"
+      },
+      "committer": {
+        "name": "Jane Doe",
+        "email": "jdoe@example.com",
+        "username": "jdoe"
+      },
+      "added": [
+        "events/2026/12/02.jsonl",
+        "events/2026/12/02.changes.json"
+      ],
+      "removed": [],
+      "modified": [
+        ".devtrack/report.toml",
+        "events/2026/12/01.jsonl"
+      ]
+    },
+    {
+      "id": "0000000000000000000000000000000000aaa003",
+      "tree_id": "0000000000000000000000000000000000bbb003",
+      "distinct": true,
+      "message": "docs: 2026-12-01",
+      "timestamp": "2026-12-02T18:01:00+07:00",
+      "url": "https://github.example.com/acme/worklog/commit/0000000000000000000000000000000000aaa003",
+      "author": {
+        "name": "DevTrack n8n",
+        "email": "n8n@example.com"
+      },
+      "committer": {
+        "name": "DevTrack n8n",
+        "email": "n8n@example.com"
+      },
+      "added": [],
+      "removed": [],
+      "modified": [
+        "logs/2026/2026_W49_Nov_30-Dec_04.md",
+        "events/2026/12/01.generated.md"
+      ]
+    }
+  ],
+  "head_commit": {
+    "id": "0000000000000000000000000000000000aaa003",
+    "tree_id": "0000000000000000000000000000000000bbb003",
+    "distinct": true,
+    "message": "docs: 2026-12-01",
+    "timestamp": "2026-12-02T18:01:00+07:00",
+    "url": "https://github.example.com/acme/worklog/commit/0000000000000000000000000000000000aaa003",
+    "author": {
+      "name": "DevTrack n8n",
+      "email": "n8n@example.com"
+    },
+    "committer": {
+      "name": "DevTrack n8n",
+      "email": "n8n@example.com"
+    },
+    "added": [],
+    "removed": [],
+    "modified": [
+      "logs/2026/2026_W49_Nov_30-Dec_04.md",
+      "events/2026/12/01.generated.md"
+    ]
+  }
+}
