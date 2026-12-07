@@ -49,7 +49,7 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 		r.Why = "ran out of time reading the changed lines"
 		r.stats()
 	case c.Mode == ModeLines:
-		r.lines(c.Strict)
+		r.lines(dir, c.Strict)
 	}
 	if c.Redact != nil {
 		r.redact(c.Redact)
@@ -96,7 +96,7 @@ func (r *Record) stats() {
 // lines filters the lines of a lines record: it skips the deleted files that
 // were generated, leaves comments out and masks secrets, skipping a file
 // with a secret when strict.
-func (r *Record) lines(strict bool) {
+func (r *Record) lines(dir string, strict bool) {
 	for i := range r.Files {
 		f := &r.Files[i]
 		if f.Skipped == "" && generatedHunks(f.Hunks) {
@@ -107,7 +107,7 @@ func (r *Record) lines(strict bool) {
 		}
 		var n int
 		var found bool
-		f.Hunks, n = stripComments(f.Path, f.Hunks)
+		f.Hunks, n = stripComments(f.Path, f.Hunks, fileLines(dir, f.Path))
 		f.Hunks, found = maskHunks(f.Hunks)
 		f.Comments = &n
 		if strict && found {

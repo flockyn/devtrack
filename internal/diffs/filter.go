@@ -122,6 +122,23 @@ func generatedFile(dir, p string) bool {
 	return false
 }
 
+// maxFileSize is the largest working-tree file read to follow its comments.
+const maxFileSize = 4 << 20
+
+// fileLines returns the lines of the file at the slash path p under dir, or
+// nil when it can't be read or is too large.
+func fileLines(dir, p string) []string {
+	name := filepath.Join(dir, filepath.FromSlash(p))
+	if fi, err := os.Lstat(name); err != nil || !fi.Mode().IsRegular() || fi.Size() > maxFileSize {
+		return nil
+	}
+	b, err := os.ReadFile(name)
+	if err != nil {
+		return nil
+	}
+	return strings.Split(string(b), "\n")
+}
+
 // generatedHunks reports whether hunks start at the file's first line with
 // a generated marker in their first lines, as a deleted file's do.
 func generatedHunks(hunks []string) bool {

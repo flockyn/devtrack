@@ -33,15 +33,19 @@
 // lines are not counted towards MaxLines.
 //
 // In a file of a known language, by its extension or name, comment-only
-// lines are left out and counted in the file's comments: "//", "/* … */"
-// and docblock lines starting with "*" in C-like languages and CSS, "#" in
-// shell, Ruby, YAML, TOML and the like, "#" and docstrings in Python, "--"
-// and "/* … */" in SQL, Lua and Haskell, and "<!-- … -->" in HTML and XML.
-// A code line keeps its code without a trailing comment; markers inside
-// string literals are not comments, and "#" starts one only at the line's
-// start or after a space. A hunk left without lines is dropped. Block
-// comments are followed within a hunk only, as no context lines are read;
-// files of an unknown language keep their lines.
+// lines are left out and counted in the file's comments: "//" and "/* … */"
+// in C-like languages and CSS, "#" in shell, Ruby, YAML, TOML and the like,
+// "#" and docstrings in Python, "--" and "/* … */" in SQL, Lua and Haskell,
+// and "<!-- … -->" in HTML and XML. A code line keeps its code without a
+// trailing comment; markers inside string literals are not comments, "#"
+// starts one only at the line's start or after a space, and a Python
+// triple-quoted string is a docstring only where a statement starts.
+// Block comments are followed through the whole file when the working
+// tree holds the commit's added lines where the hunks say; the old file is
+// that file with the hunks undone. Otherwise a hunk side past the first
+// line may start inside a block comment, so its lines count as comments
+// until a block's end. A hunk left without lines is dropped; files of an
+// unknown language keep their lines.
 //
 // Each kept line, hunk header and the body then go through the secret
 // filter, which replaces each match with [Redacted]: tokens and keys of
