@@ -130,6 +130,30 @@ func TestReportCardCountsOneEntry(t *testing.T) {
 	assert.True(t, strings.HasSuffix(texts[0], " \u00b7 \U0001F517 Drive"), "no link without webViewLink: %s", texts[0])
 }
 
+func TestDailyStatusMessages(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	nodes := map[string][]map[string]any{"Once a day": {{"day": "2026-12-07", "fallback": false, "rerun": false}}}
+	for _, c := range []struct {
+		node string
+		item map[string]any
+		want string
+	}{
+		{"No activity", map[string]any{"empty": true}, "\U0001F4ED <b>No activity</b> \u00b7 Monday, Dec 07\nNo Git activity today."},
+		{"Report failure", map[string]any{"error": map[string]any{"message": "no <b> & a_b"}},
+			"\u274c <b>Summary failed</b> \u00b7 Monday, Dec 07\nno &lt;b&gt; &amp; a_b"},
+		{"Report failure", map[string]any{"error": "git: exit 1"}, "\u274c <b>Summary failed</b> \u00b7 Monday, Dec 07\ngit: exit 1"},
+	} {
+		n := w.node(t, c.node)
+		text, _ := evalExpr(t, n.Parameters["text"].(string), c.item, nodes).(string)
+		telegramHTML(t, n, text)
+		assert.Equal(t, c.want, text, c.node)
+	}
+}
+
+// cards are daily's messages that send HTML of their own.
+var cards = map[string]bool{"Send report": true, "No activity": true, "Report failure": true}
+
 // escapeHTML ends each sendMessage text: it escapes the whole message, so
 // Telegram's HTML parse mode reads none of it as markup.
 const escapeHTML = ".replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')"
@@ -151,8 +175,8 @@ func TestTelegramMessagesAreEscapedHTML(t *testing.T) {
 				continue
 			}
 			found[file] = append(found[file], n.Name)
-			if file == dailyFile && n.Name == "Send report" {
-				continue // sends Report card's messages, which TestReportCard* check
+			if file == dailyFile && cards[n.Name] {
+				continue // sends HTML, which TestReportCard* and TestDailyStatusMessages check
 			}
 			fields, _ := n.Parameters["additionalFields"].(map[string]any)
 			assert.Equal(t, "HTML", fields["parse_mode"], "%s: %s", file, n.Name)
