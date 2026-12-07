@@ -43,6 +43,19 @@
 // comments are followed within a hunk only, as no context lines are read;
 // files of an unknown language keep their lines.
 //
+// Each kept line, hunk header and the body then go through the secret
+// filter, which replaces each match with [Redacted]: tokens and keys of
+// common providers (AWS, GitHub, GitLab, Slack, Stripe, Google, OpenAI and
+// Anthropic, npm, Telegram, SendGrid), JWTs, private key blocks (their lines
+// between BEGIN and END whole), the user and password of a connection string,
+// a quoted value assigned to a name of a password, secret, token, key or
+// credential, the value of such an upper-case environment variable, email
+// addresses, phone numbers written with a country code or in the US
+// layout, IP addresses and host names under common top-level domains. Email
+// addresses and host names of RFC 2606's example domains, documentation,
+// loopback and unspecified IP addresses are left alone. With Strict, a file
+// with any match keeps no lines and is skipped as "secret".
+//
 // # Records
 //
 // A [Record] is one JSON line of a day's diffs file:

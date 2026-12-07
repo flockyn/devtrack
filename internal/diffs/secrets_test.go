@@ -1,0 +1,117 @@
+package diffs
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// Sample secrets are built from parts so the source holds none whole.
+var (
+	ghToken     = "gh" + "p_" + strings.Repeat("Ab3", 12)
+	ghPAT       = "github" + "_pat_" + strings.Repeat("x9Y", 10)
+	glToken     = "gl" + "pat-" + strings.Repeat("Zq7", 7)
+	awsKey      = "AK" + "IA" + strings.Repeat("Q7", 8)
+	slackToken  = "xo" + "xb-" + strings.Repeat("1234-", 3) + "abcdef"
+	stripeKey   = "sk" + "_live_" + strings.Repeat("Pq4", 8)
+	googleKey   = "AI" + "za" + strings.Repeat("Sy-x_", 7)
+	openaiKey   = "sk" + "-proj-" + strings.Repeat("Hj8", 10)
+	jwt         = "ey" + "JhbGciOiJIUzI1NiJ9." + "ey" + "JzdWIiOiIxMjM0NTY3ODkwIn0." + "dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+	privateKey  = "-----BEGIN " + "RSA PRIVATE KEY-----"
+	keyBody     = strings.Repeat("MIIEowIBAAKCAQEA", 4)
+	privateEnd  = "-----END " + "RSA PRIVATE KEY-----"
+	dbURL       = "postgres://app:" + "hunter2" + "@db.example.com:5432/shop"
+	passwordSet = `password = "` + "s3cr3t-value" + `"`
+	envToken    = "API_TOKEN=" + "abc123def456"
+)
+
+func TestMaskSecretsMasksEachKind(t *testing.T) {
+	tests := map[string]struct{ line, want string }{
+		"GitHub token":        {"token: " + ghToken, "token: «redacted»"},
+		"GitHub fine-grained": {"t := " + ghPAT, "t := «redacted»"},
+		"GitLab token":        {"t := " + glToken, "t := «redacted»"},
+		"AWS key":             {"id = " + awsKey, "id = «redacted»"},
+		"Slack token":         {"hook(" + slackToken + ")", "hook(«redacted»)"},
+		"Stripe key":          {"Stripe(" + stripeKey + ")", "Stripe(«redacted»)"},
+		"Google key":          {"key=" + googleKey, "key=«redacted»"},
+		"OpenAI key":          {"use " + openaiKey, "use «redacted»"},
+		"JWT":                 {"Bearer " + jwt, "Bearer «redacted»"},
+		"private key":         {privateKey, "«redacted»"},
+		"connection string":   {`dsn := "` + dbURL + `"`, `dsn := "postgres://«redacted»@db.example.com:5432/shop"`},
+		"password":            {passwordSet, `password = "«redacted»"`},
+		"secret in a map":     {`"client_secret": "` + "abc123xyz" + `",`, `"client_secret": "«redacted»",`},
+		"env assignment":      {envToken, "API_TOKEN=«redacted»"},
+		"email":               {"owner := \"jane.doe@acme.io\"", "owner := \"«redacted»\""},
+		"phone":               {"call +62 812-3456-7890 now", "call «redacted» now"},
+		"US phone":            {"tel: (415) 555-0132", "tel: «redacted»"},
+		"IPv4":                {"addr := \"10.20.30.40:8080\"", "addr := \"«redacted»:8080\""},
+		"IPv6":                {"ip 2a00:1450:4001:0829:0000:0000:0000:200e", "ip «redacted»"},
+		"hostname":            {`url := "https://api.acme.io/v1"`, `url := "https://«redacted»/v1"`},
+		"internal host":       {"host: billing.corp", "host: «redacted»"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, found := maskSecrets(tt.line)
+			assert.Equal(t, tt.want, got)
+			assert.True(t, found)
+		})
+	}
+}
+
+func TestMaskSecretsLeavesOrdinaryCodeAlone(t *testing.T) {
+	for _, line := range []string{
+		"if s.token == nil {",
+		"token := s.renew(ctx)",
+		"return fmt.Sprintf(\"%s:%d\", host, port)",
+		"password := r.FormValue(\"password\")",
+		"user.email = form.email",
+		"const version = \"1.2.3\"",
+		"url := \"https://api.example.com/v1\"",
+		"from := \"noreply@example.com\"",
+		"listen(\"127.0.0.1:8080\")",
+		"addr := \"192.0.2.10\"",
+		"System.Net.Http",
+		"var timeout = 30 * time.Second",
+		"total := 1234567890",
+	} {
+		got, found := maskSecrets(line)
+		assert.Equal(t, line, got)
+		assert.False(t, found, line)
+	}
+}
+
+func TestMaskHunksMasksAPrivateKeyBlock(t *testing.T) {
+	hunks := []string{"@@ -0,0 +1,3 @@", "+" + privateKey, "+" + keyBody, "+" + privateEnd}
+	got, found := maskHunks(hunks)
+	assert.True(t, found)
+	assert.Equal(t, []string{"@@ -0,0 +1,3 @@", "+«redacted»", "+«redacted»", "+«redacted»"}, got)
+}
+
+func TestCaptureMasksSecretsInLinesAndBody(t *testing.T) {
+	dir := newRepo(t)
+	sha := commit(t, dir, map[string]string{"client.go": "package client\n\nvar dsn = \"" + dbURL + "\"\n"},
+		"feat: connect", "Ask jane.doe@acme.io for access.")
+
+	r := capture(t, Capturer{Mode: ModeLines, MaxLines: 400}, dir, sha)
+
+	require.NotNil(t, r)
+	assert.Equal(t, "Ask «redacted» for access.", r.Body)
+	assert.Contains(t, r.Files[0].Hunks, "+var dsn = \"postgres://«redacted»@db.example.com:5432/shop\"")
+}
+
+func TestCaptureStrictDropsTheHunksOfAFileWithASecret(t *testing.T) {
+	dir := newRepo(t)
+	sha := commit(t, dir, map[string]string{
+		"client.go":  "package client\n\nvar dsn = \"" + dbURL + "\"\n",
+		"session.go": sessionV2,
+	}, "feat: connect")
+
+	r := capture(t, Capturer{Mode: ModeLines, MaxLines: 400, Strict: true}, dir, sha)
+
+	require.NotNil(t, r)
+	require.Len(t, r.Files, 2)
+	assert.Equal(t, File{Path: "client.go", Add: 3, Skipped: "secret"}, r.Files[0])
+	assert.NotEmpty(t, r.Files[1].Hunks)
+}

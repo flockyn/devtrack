@@ -15,6 +15,7 @@ type Capturer struct {
 	Mode     string // off, stats or lines
 	MaxLines int      // changed lines kept per commit; more falls back to stats
 	Exclude  []string // path globs whose lines are never kept, besides the defaults
+	Strict   bool     // a file with a secret keeps no lines, rather than masking it
 }
 
 // Capture returns the record of the commit sha in the repository at dir,
@@ -38,7 +39,8 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 	case err != nil && !p.counted:
 		return nil, err
 	}
-	r := &Record{V: Version, SHA: short(sha), Mode: c.Mode, Body: strings.TrimSpace(p.body), Files: p.files}
+	body, _ := maskSecrets(strings.TrimSpace(p.body))
+	r := &Record{V: Version, SHA: short(sha), Mode: c.Mode, Body: body, Files: p.files}
 	switch {
 	case p.over:
 		r.Why = fmt.Sprintf("more than %d changed lines", c.MaxLines)
@@ -47,7 +49,7 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 		r.Why = "ran out of time reading the changed lines"
 		r.stats()
 	case c.Mode == ModeLines:
-		r.lines()
+		r.lines(c.Strict)
 	}
 	return r, nil
 }
@@ -66,18 +68,25 @@ func (r *Record) stats() {
 	}
 }
 
-// lines marks every file of a lines record whose lines were kept, after
-// skipping the deleted files that were generated.
-func (r *Record) lines() {
+// lines filters the lines of a lines record: it skips the deleted files that
+// were generated, leaves comments out and masks secrets, skipping a file
+// with a secret when strict.
+func (r *Record) lines(strict bool) {
 	for i := range r.Files {
 		f := &r.Files[i]
 		if f.Skipped == "" && generatedHunks(f.Hunks) {
 			f.Skipped, f.Hunks = SkipGenerated, nil
 		}
-		if f.Skipped == "" {
-			var n int
-			f.Hunks, n = stripComments(f.Path, f.Hunks)
-			f.Comments = &n
+		if f.Skipped != "" {
+			continue
+		}
+		var n int
+		var found bool
+		f.Hunks, n = stripComments(f.Path, f.Hunks)
+		f.Hunks, found = maskHunks(f.Hunks)
+		f.Comments = &n
+		if strict && found {
+			f.Skipped, f.Hunks, f.Comments = SkipSecret, nil, nil
 		}
 	}
 }

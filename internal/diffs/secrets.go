@@ -1,0 +1,134 @@
+package diffs
+
+import (
+	"net/netip"
+	"regexp"
+	"strings"
+)
+
+// Redacted replaces each secret the filter finds.
+const Redacted = "«redacted»"
+
+// SkipSecret is why a file keeps no lines in strict mode: it held a secret.
+const SkipSecret = "secret"
+
+// secret is a pattern of the secret filter. Group 1, when the pattern has
+// it, is kept before the mask, and group 2 after it; keep, when set, tells
+// a match that is no secret.
+type secret struct {
+	re   *regexp.Regexp
+	keep func(match string) bool
+}
+
+var secrets = []secret{
+	// Tokens and keys of common providers, JWTs and private key blocks.
+	{re: regexp.MustCompile(`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`)},
+	{re: regexp.MustCompile(`\bgh[pousr]_[A-Za-z0-9]{30,}\b`)},
+	{re: regexp.MustCompile(`\bgithub_pat_[A-Za-z0-9_]{22,}\b`)},
+	{re: regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`)},
+	{re: regexp.MustCompile(`\bxox[abposr]-[A-Za-z0-9-]{10,}`)},
+	{re: regexp.MustCompile(`\b[rsp]k_(?:live|test)_[A-Za-z0-9]{16,}\b`)},
+	{re: regexp.MustCompile(`\bAIza[0-9A-Za-z_-]{35}`)},
+	{re: regexp.MustCompile(`\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}`)},
+	{re: regexp.MustCompile(`\bnpm_[A-Za-z0-9]{36}\b`)},
+	{re: regexp.MustCompile(`\b\d{8,10}:AA[A-Za-z0-9_-]{33}\b`)},
+	{re: regexp.MustCompile(`\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}\b`)},
+	{re: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`)},
+	{re: regexp.MustCompile(`-----(?:BEGIN|END) [A-Z ]*PRIVATE KEY(?: BLOCK)?-----`)},
+	// The user and password of a connection string.
+	{re: regexp.MustCompile(`(\b[a-z][a-z0-9+.-]*://)[^\s/:@'"]+:[^\s/@'"]+(@)`)},
+	// A quoted value assigned to a name of a password, secret, token or key.
+	{re: regexp.MustCompile(`(?i)(\b[\w.-]*(?:password|passwd|pwd|secret|token|api_?key|access_?key|auth_?key|credential)[\w.-]*["']?\s*(?::=|=>|=|:)\s*["'])[^"'\s]{3,}(["'])`)},
+	// An unquoted value of such an environment variable.
+	{re: regexp.MustCompile(`^(\s*(?:export\s+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*\s*=\s*)[^\s"'$]\S*()$`)},
+	// Email addresses, phone numbers, IP addresses and host names, but for
+	// the example and local ones.
+	{re: regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b`), keep: exampleEmail},
+	{re: regexp.MustCompile(`\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}\b`)},
+	{re: regexp.MustCompile(`\(\d{3}\) ?\d{3}[ .-]\d{4}\b`)},
+	{re: regexp.MustCompile(`\b\d{3}[.-]\d{3}[.-]\d{4}\b`)},
+	{re: regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`), keep: exampleIP},
+	{re: regexp.MustCompile(`\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b`), keep: exampleIP},
+	{re: regexp.MustCompile(`\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|app|cloud|ai|co|info|biz|tech|xyz|site|online|internal|local|lan|corp|intranet|(?:co|com|ac|or|go|net|org)\.[a-z]{2})\b`), keep: exampleHost},
+}
+
+// maskSecrets returns line with each secret masked, and whether it found any.
+func maskSecrets(line string) (string, bool) {
+	found := false
+	for _, s := range secrets {
+		line = s.re.ReplaceAllStringFunc(line, func(match string) string {
+			if s.keep != nil && s.keep(match) {
+				return match
+			}
+			found = true
+			m := s.re.FindStringSubmatch(match)
+			if len(m) < 3 {
+				return Redacted
+			}
+			return m[1] + Redacted + m[2]
+		})
+	}
+	return line, found
+}
+
+// maskHunks returns hunks with their secrets masked, and whether it found
+// any. The lines between a private key block's start and end are masked
+// whole.
+func maskHunks(hunks []string) ([]string, bool) {
+	if len(hunks) == 0 {
+		return nil, false
+	}
+	out := make([]string, len(hunks))
+	found := false
+	inKey := map[byte]bool{}
+	for i, h := range hunks {
+		if h == "" || h[0] != '+' && h[0] != '-' {
+			inKey = map[byte]bool{}
+			masked, f := maskSecrets(h)
+			out[i], found = masked, found || f
+			continue
+		}
+		side, text := h[0], h[1:]
+		begin := strings.Contains(text, "-----BEGIN ") && strings.Contains(text, "PRIVATE KEY")
+		end := strings.Contains(text, "-----END ") && strings.Contains(text, "PRIVATE KEY")
+		if inKey[side] || begin {
+			out[i], found = h[:1]+Redacted, true
+			inKey[side] = !end
+			continue
+		}
+		masked, f := maskSecrets(text)
+		out[i], found = h[:1]+masked, found || f
+	}
+	return out, found
+}
+
+// exampleEmail reports whether the address is at an example domain.
+func exampleEmail(addr string) bool {
+	_, domain, _ := strings.Cut(addr, "@")
+	return exampleHost(strings.ToLower(domain))
+}
+
+// exampleHost reports whether host is an example domain, RFC 2606's.
+func exampleHost(host string) bool {
+	for _, d := range []string{"example.com", "example.net", "example.org"} {
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+// exampleIP reports whether s is no IP address, or one for documentation,
+// a loopback or the unspecified address.
+func exampleIP(s string) bool {
+	ip, err := netip.ParseAddr(s)
+	if err != nil {
+		return true
+	}
+	for _, p := range []string{"192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32"} {
+		if netip.MustParsePrefix(p).Contains(ip) {
+			return true
+		}
+	}
+	return ip.IsLoopback() || ip.IsUnspecified()
+}
