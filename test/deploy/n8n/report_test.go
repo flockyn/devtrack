@@ -561,3 +561,24 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 		})
 	}
 }
+
+// TestCheckAnswerAcceptsTheLabelsOfThePlainList checks an answer whose
+// headings and labels all come from the plain list, as Validate does.
+func TestCheckAnswerAcceptsTheLabelsOfThePlainList(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	plain := "## Friday - Dec_04\n\n### Work\n\n- Review onboarding docs\n\n**Blockers**:\n\n- VPN down\n"
+	nodes := withConfig(t.TempDir())
+	nodes["Load day"] = []map[string]any{{
+		"day": "2026-12-04", "path": "logs/report.md", "generated": "events/2026/12/04.generated.md",
+		"doc": "# Week\n", "plain": plain, "old": nil, "user": "Data:\n\n" + plain,
+	}}
+
+	res := runCode(t, w, "Check answer", codeRun{Items: []map[string]any{llmReply(plain, nil)}, Nodes: nodes})
+
+	require.Empty(t, report.Validate([]byte(plain), nil, []byte(plain)))
+	require.Len(t, res.Out, 1)
+	assert.Equal(t, false, res.Out[0]["retry"])
+	assert.Equal(t, false, res.Out[0]["fallback"])
+	assert.Equal(t, plain, res.Out[0]["section"])
+}

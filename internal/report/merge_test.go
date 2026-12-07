@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -88,6 +89,27 @@ func TestValidateReportsAnotherSectionHeading(t *testing.T) {
 		Validate([]byte(label), nil, []byte(plainMonday)))
 	assert.Empty(t, Validate([]byte(standupMonday+"\n**Highlights**\n\n- Pairing\n"), []byte(kept), []byte(plainMonday)),
 		"a hand-written label")
+}
+
+// labelledDay is a day template of its own with "### Work" and "**Blockers**:".
+const labelledDay = "## {{.Heading}}\n\n### Work\n\n{{range .Done}}- {{.Title}}\n{{end}}" +
+	"{{with .Blockers}}\n**Blockers**:\n\n{{range .}}- {{.}}\n{{end}}{{end}}"
+
+func TestMergeAcceptsTheHeadingsAndLabelsOfACustomDayTemplate(t *testing.T) {
+	f, err := LoadFormat(FormatWeeklyDays, fstest.MapFS{"weekly-days/day.md.tmpl": {Data: []byte(labelledDay)}})
+	require.NoError(t, err)
+	day := Day{Date: date(2025, 12, 5), Work: []Entry{{Text: "Review onboarding docs"}}, Blockers: []Entry{{Text: "VPN down"}}}
+	plain, err := f.RenderDay(day)
+	require.NoError(t, err)
+	model := mocks.NewMockLLM(t)
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.Anything).Return(string(plain), nil).Once()
+
+	got, err := Merger{Format: f, LLM: model, Prompt: "the rules"}.Merge(t.Context(), Current{}, day)
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Problems)
+	assert.False(t, got.Fallback)
+	assert.Equal(t, "## Friday - Dec_05\n\n### Work\n\n- Review onboarding docs\n\n**Blockers**:\n\n- VPN down\n", string(got.Section))
 }
 
 func TestValidateReportsABlockersSectionWithoutBlockers(t *testing.T) {

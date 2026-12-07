@@ -48,12 +48,12 @@ const (
 var labelPattern = regexp.MustCompile(`^\*\*(.+?)\*\*:?\s*$`)
 
 // sectionLabels returns the problems of answer's headings and labels: only
-// Done, Blockers and Next, or a hand-written one of old, and Blockers only
-// when plain or old has blockers.
+// Done, Blockers and Next, one of plain or a hand-written one of old, and
+// Blockers only when plain or old has blockers.
 func sectionLabels(answer, old, plain []byte) []string {
 	got := headings(answer)
 	var problems []string
-	kept := map[string]bool{}
+	kept := lineSet(plain)
 	for _, line := range handWritten(old, plain) {
 		kept[normalize(line)] = true
 	}
