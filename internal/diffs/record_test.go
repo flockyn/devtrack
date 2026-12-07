@@ -18,6 +18,11 @@ func TestEncodeWritesOneLineWithoutEscapingHTML(t *testing.T) {
 		`{"path":"go.sum","add":4,"del":1,"skipped":"lock file"}]}`+"\n", string(Encode(r)))
 }
 
+func TestEncodeWritesNoFilesAsAnEmptyList(t *testing.T) {
+	assert.Equal(t, `{"v":1,"repo":"api","sha":"9b07d4e","mode":"stats","body":"","files":[]}`+"\n",
+		string(Encode(Record{V: 1, Repo: "api", SHA: "9b07d4e", Mode: ModeStats})))
+}
+
 func TestDecodeKeepsTheLastRecordOfACommitInItsPlace(t *testing.T) {
 	text := `{"v":1,"repo":"api","sha":"aaaaaaa","mode":"stats","body":"first","files":[]}
 not json

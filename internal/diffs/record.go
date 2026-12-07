@@ -9,8 +9,12 @@ import (
 	"github.com/flockyn/devtrack/internal/event"
 )
 
-// Encode returns r as one JSON line, leaving <, > and & as they are.
+// Encode returns r as one JSON line, leaving <, > and & as they are, and
+// no files as an empty list.
 func Encode(r Record) []byte {
+	if r.Files == nil {
+		r.Files = []File{}
+	}
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
