@@ -204,12 +204,13 @@ func (l Lookup) ask(ctx context.Context, t Target) (answered context.Context, an
 	}
 }
 
-// pushedBranches returns the distinct branches in evs that have a remote, in order.
+// pushedBranches returns the distinct branches in evs that have a remote, in
+// order, leaving out checkouts.
 func pushedBranches(evs []event.Event) []host.Branch {
 	var out []host.Branch
 	for _, e := range evs {
 		b := host.Branch{Remote: e.Remote, Name: e.Branch}
-		if b.Remote != "" && b.Name != "" && !slices.Contains(out, b) {
+		if e.Type != event.Checkout && b.Remote != "" && b.Name != "" && !slices.Contains(out, b) {
 			out = append(out, b)
 		}
 	}

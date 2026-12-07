@@ -379,6 +379,18 @@ func TestLookupHandsEachHostOnlyItsOwnBranches(t *testing.T) {
 	assert.Equal(t, []host.Change{{Number: 1}, {Number: 2}}, got.Changes)
 }
 
+func TestLookupLeavesOutBranchesOnlyCheckedOut(t *testing.T) {
+	evs := append(dayEvents(), event.Event{Type: event.Checkout, Remote: remote, Branch: "main"})
+	gitlab := owning(t)
+	gitlab.EXPECT().Changes(mock.Anything, day, []host.Branch{{Remote: remote, Name: "feature"}, {Remote: remote, Name: "fix"}}).
+		Return(nil, nil)
+	l := pipeline.Lookup{Hosts: []pipeline.Target{{Host: gitlab}}}
+
+	_, err := l.Run(context.Background(), day, evs)
+
+	require.NoError(t, err)
+}
+
 // logged records the lines l logs.
 func logged(l *pipeline.Lookup) *[]string {
 	lines := &[]string{}
