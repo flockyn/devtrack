@@ -265,6 +265,16 @@ func TestTelegramWeekShowsEachDayCompactly(t *testing.T) {
 		"📄 2026_W50_Dec_07-Dec_11 · 🔗 <a href=\"https://drive.example/f1\">Drive</a>"}, texts)
 }
 
+func TestTelegramWeekShowsTheLinesAboveDone(t *testing.T) {
+	t.Parallel()
+	text := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n## Monday - Dec_07\n\n- Called the bank about the sandbox\n" +
+		"    - Twice\n\n**✅ Done**\n\n- **Checkout retry** · Shop · in progress · 10:02–16:10\n"
+	texts := weekCard(t, weekDir(t, text), map[string]any{})
+	assert.Equal(t, []string{weekHeader + "\n1 done over 1 day\n\n<b>Monday, Dec 07</b>\n" +
+		"• Called the bank about the sandbox\n    • Twice\n1. Checkout retry · 🟡 · 🕙 10:02–16:10\n" +
+		"\n📄 2026_W50_Dec_07-Dec_11"}, texts)
+}
+
 func TestTelegramWeekSendsTheWeekAsACard(t *testing.T) {
 	t.Parallel()
 	text := "# Weekly Activity Log - W50 (Dec_07 - Dec_11)\n\n" + cardSection +
