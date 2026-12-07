@@ -1,6 +1,7 @@
 package gitx
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
@@ -24,17 +25,58 @@ func Run(ctx context.Context, stdin io.Reader, args ...string) (string, error) {
 	cmd.Stdin = stdin
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), ctxErr)
-		}
-		msg := strings.TrimSpace(stderr.String())
-		if msg == "" {
-			return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
-		}
-		return "", fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, msg)
+	if err := runError(ctx, cmd.Run(), stderr.String(), args); err != nil {
+		return "", err
 	}
 	return strings.TrimRight(stdout.String(), "\r\n"), nil
+}
+
+// Lines runs git with args in the current directory and hands each line of
+// its output, without the line break, to each until each returns false, which
+// stops git. It returns git's error, or nil once stopped that way.
+func Lines(ctx context.Context, each func(line string) bool, args ...string) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.WaitDelay = waitDelay
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	stopped := false
+	sc := bufio.NewScanner(out)
+	sc.Buffer(make([]byte, 64*1024), 16<<20)
+	for !stopped && sc.Scan() {
+		stopped = !each(strings.TrimSuffix(sc.Text(), "\r"))
+	}
+	if stopped {
+		stop()
+		_ = cmd.Wait()
+		return nil
+	}
+	_, _ = io.Copy(io.Discard, out)
+	return runError(ctx, cmd.Wait(), stderr.String(), args)
+}
+
+// runError returns git's failure as an error naming its args, with the
+// context's error when stopped and else git's message, or nil.
+func runError(ctx context.Context, err error, stderr string, args []string) error {
+	if err == nil {
+		return nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("git %s: %w", strings.Join(args, " "), ctxErr)
+	}
+	msg := strings.TrimSpace(stderr)
+	if msg == "" {
+		return fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+	}
+	return fmt.Errorf("git %s: %w: %s", strings.Join(args, " "), err, msg)
 }
 
 // ConfigText returns the value of key in the config file content text, and
