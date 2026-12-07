@@ -379,7 +379,7 @@ func (m Merger) merge(ctx context.Context, old, plain []byte) Merged {
 			return Merged{Section: Fallback(old, plain), Fallback: true, Problems: []string{err.Error()}}
 		}
 		section := []byte(strings.TrimSpace(answer) + "\n")
-		problems = append(Validate(section, old, plain), quoted(section, m.changes)...)
+		problems = append(Validate(section, old, plain), quoted(section, old, m.changes)...)
 		if len(problems) == 0 {
 			return Merged{Section: section}
 		}

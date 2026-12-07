@@ -83,6 +83,20 @@ func TestMergeRejectsAnAnswerQuotingTheChanges(t *testing.T) {
 	assert.Equal(t, goodFriday, string(got.Section))
 }
 
+func TestMergeAcceptsAHandWrittenLineThatNamesAChangedPath(t *testing.T) {
+	byHand := func(s string) string {
+		return strings.NewReplacer("about   the sandbox", "about go.sum", "about the sandbox", "about go.sum").Replace(s)
+	}
+	model := mocks.NewMockLLM(t)
+	model.EXPECT().Complete(mock.Anything, "the rules", mock.Anything).Return(byHand(goodFriday), nil).Once()
+
+	got, err := newMerger(t, model).Merge(t.Context(), Current{Doc: []byte("# Week\n\n" + byHand(oldFriday))}, changedDay())
+
+	require.NoError(t, err)
+	assert.False(t, got.Fallback, got.Problems)
+	assert.Equal(t, byHand(goodFriday), string(got.Section))
+}
+
 func TestMergeWithoutAnLLMLeavesTheChangesOut(t *testing.T) {
 	m := newMerger(t, nil)
 	plain, err := m.Format.RenderDay(changedDay())
@@ -106,11 +120,11 @@ func TestQuotedFindsLongChangedLinesAndPaths(t *testing.T) {
 		"Fixed xinternal/pay/token.gox too": nil,
 	}
 	for answer, want := range tests {
-		assert.Equal(t, want, quoted([]byte(answer), rs), answer)
+		assert.Equal(t, want, quoted([]byte(answer), nil, rs), answer)
 	}
 }
 
 func TestQuotedLeavesPathsWithoutAFolderOrExtensionAlone(t *testing.T) {
 	rs := []diffs.Record{{V: 1, Repo: "app", SHA: "aaaaaaa", Files: []diffs.File{{Path: "Makefile"}, {Path: "app"}}}}
-	assert.Nil(t, quoted([]byte("Updated the app and its Makefile."), rs))
+	assert.Nil(t, quoted([]byte("Updated the app and its Makefile."), nil, rs))
 }

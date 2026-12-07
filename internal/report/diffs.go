@@ -34,9 +34,9 @@ const minQuote = 20
 
 // quoted returns the problems of an answer that quotes the records rs: a
 // trimmed changed line of minQuote characters or more, or a file path with a
-// folder or an extension, standing on its own.
-func quoted(answer []byte, rs []diffs.Record) []string {
-	text := string(answer)
+// folder or an extension, standing on its own, in a line old doesn't have.
+func quoted(answer, old []byte, rs []diffs.Record) []string {
+	text := added(answer, old)
 	var problems []string
 	add := func(p string) {
 		if !slices.Contains(problems, p) {
@@ -64,6 +64,18 @@ func quoted(answer []byte, rs []diffs.Record) []string {
 		}
 	}
 	return problems
+}
+
+// added returns the lines of answer that old doesn't have word for word.
+func added(answer, old []byte) string {
+	kept := lineSet(old)
+	var out []string
+	for _, line := range lines(answer) {
+		if !kept[normalize(line)] {
+			out = append(out, line)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // standsAlone reports whether text holds word with no path character
