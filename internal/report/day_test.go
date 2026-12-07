@@ -19,6 +19,18 @@ func TestDayView(t *testing.T) {
 	assert.False(t, Day{}.View().HasItems())
 }
 
+func TestDayViewKeepsTheBlockersAndNextStepsOfEarlierVersions(t *testing.T) {
+	v := Day{
+		Blockers: []Entry{{Text: "VPN down", Time: TimeRange{From: "13:00"}}},
+		Next:     []Entry{{Text: "Pair on token refresh", Time: TimeRange{"09:00", "10:00"}}, {Text: "Deploy"}},
+	}.View()
+
+	assert.Equal(t, []string{"VPN down [13:00]"}, v.Blockers)
+	assert.Equal(t, []string{"Pair on token refresh [09:00 - 10:00]", "Deploy"}, v.Next)
+	assert.Equal(t, []string{"VPN down · 13:00"}, v.BlockerLines)
+	assert.Equal(t, []string{"Pair on token refresh · 09:00–10:00", "Deploy"}, v.NextLines)
+}
+
 func TestTimeRangeString(t *testing.T) {
 	assert.Equal(t, "[09:00 - 12:00]", TimeRange{"09:00", "12:00"}.String())
 	assert.Equal(t, "[09:00]", TimeRange{From: "09:00"}.String())

@@ -5,12 +5,12 @@
 {{range .}}- **{{.Title}}**{{with .Meta}} · {{.}}{{end}}
 {{range .Lines}}    - {{.}}
 {{end}}{{end}}{{end}}
-{{- with .Blockers}}
+{{- with .BlockerLines}}
 **🚧 Blockers**
 
 {{range .}}- {{.}}
 {{end}}{{end}}
-{{- with .Next}}
+{{- with .NextLines}}
 **➡️ Next**
 
 {{range .}}- {{.}}

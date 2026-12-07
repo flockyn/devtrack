@@ -94,8 +94,11 @@ type DayView struct {
 	Work     []string   // top-level bullets in input order
 	Meetings []string   // meetings without a project, in time order
 	Tasks    []TaskView // repo tasks, with their changes, lines and meetings
-	Blockers []string   // each with its time after " · ", if any
-	Next     []string   // each with its time after " · ", if any
+	Blockers []string   // each with its time range in brackets, if any
+	Next     []string   // each with its time range in brackets, if any
+
+	BlockerLines []string // the blockers, each with its time after " · ", if any
+	NextLines    []string // the next steps, each with its time after " · ", if any
 }
 
 // Item is a Done item: a title, its meta (project, status, request links
@@ -126,8 +129,11 @@ func (d Day) View() DayView {
 		Day:      d,
 		Done:     doneItems(d),
 		Work:     entryStrings(d.Work),
-		Blockers: plainEntries(d.Blockers),
-		Next:     plainEntries(d.Next),
+		Blockers: entryStrings(d.Blockers),
+		Next:     entryStrings(d.Next),
+
+		BlockerLines: plainEntries(d.Blockers),
+		NextLines:    plainEntries(d.Next),
 	}
 	tasks := make([]TaskView, 0, len(d.Tasks))
 	repos := make([]string, 0, len(d.Tasks))

@@ -154,8 +154,9 @@ Markdown.
 
 A format of your own is a folder with `file.md.tmpl`, rendered with the fields above plus `.Heading` and `.Weekdays`
 (the day headings Monday to Friday), and `day.md.tmpl`, which must start with `## {{.Heading}}` and also gets `.Done`
-(each item with `.Title`, `.Meta` and `.Lines`), `.Blockers` and `.Next` (each text with its time after ` · `), the
-earlier layout's `.Work`, `.Meetings` and `.Tasks` (each with `.Title` and `.Lines`), `.HasItems` and the raw `.Day`.
+(each item with `.Title`, `.Meta` and `.Lines`), `.BlockerLines` and `.NextLines` (each text with its time after
+` · `), the earlier layout's `.Work`, `.Meetings`, `.Tasks` (each with `.Title` and `.Lines`), `.Blockers` and `.Next`
+(each text with its time in brackets), `.HasItems` and the raw `.Day`.
 
 ### Telegram cards
 
