@@ -112,9 +112,97 @@ The defaults are `logs/{{.ISOYear}}/{{.ISOYear}}_W{{.ISOWeek}}_{{.Monday}}-{{.Fr
 `logs/{{.ISOYear}}/{{.Date}}.md` for `daily`. Each day is one section that starts with `## <Weekday> - <Mon_DD>`,
 such as `## Tuesday - Dec_01`; DevTrack finds a day by that heading and replaces only that section.
 
+The built-in formats write each day as a stand-up update: what got done, what's blocking and what's next. Under
+**✅ Done** is one item per task, meeting and work entry, `- **<title>** · <meta>`, the meta being the project, the
+status in plain words, the request links and the time, joined by ` · `; a task's commit subjects, or the LLM's one
+sentence, are its sub-bullets. **🚧 Blockers** and **➡️ Next** follow only when the day has any:
+
+```markdown
+## Monday - Dec_07
+
+**✅ Done**
+
+- **Referral rewards for partners** · API Gateway · merged · [#474](https://git.example.com/acme/api/-/merge_requests/474) · 09:12–11:40
+    - Added rewards for partners whose referral link brought in a sign-up.
+- **Release drafts for three services** · waiting for review · [#27](https://git.example.com/acme/sms/-/merge_requests/27), [#79](https://git.example.com/acme/news/-/merge_requests/79), [#17](https://git.example.com/acme/bundle/-/merge_requests/17) · 15:20–16:45
+- **Sprint planning** · meeting · 10:00–11:00
+
+**➡️ Next**
+
+- Follow up on the release reviews.
+```
+
+| Meta part | Comes from |
+|---|---|
+| Project | the code host's project name (the GitLab project's name, the GitHub repository's name) the lookup found with the requests, else the repository's alias, else its folder name |
+| Status | `merged`, `waiting for review` (opened), `closed` or `in progress`, then `checks failing` or `checks passing` when the pipeline failed or passed |
+| Links | the merge and pull requests, as `[#474](url)` |
+| Time | a task's first to last Git event of the day (commit, merge, rewrite, push) in your time zone, or one time for a single event; a meeting's or work entry's own time |
+
+A meeting's meta is `meeting` and its time, a work entry's its time. A day with nothing keeps just its heading. Without
+an LLM, or when its answer is rejected twice, the plain list above is the section, with commit subjects as the
+sub-bullets. An answer is rejected when it drops a hand-written line or a link of the data, adds a URL, uses a heading
+or label other than Done, Blockers and Next, adds Blockers when there are none, or changes a meta line. A day in the
+earlier layout (`- Meetings`, `**Blockers**:`) is written in this layout the next time it is merged, its hand-written
+lines kept.
+
+`devtrack convert docx` lays such a report out as a document: a title block (`Weekly report · W50` and
+`Dec 07 – Dec 11`, or `Daily report` and the date), each day as a heading such as `Monday, Dec 07`, the Done,
+Blockers and Next labels, and each Done item as its title in bold, its meta line in smaller grey text and its sentence
+below, links as hyperlinks. Days with nothing in them are left out; a day in the earlier layout converts as plain
+Markdown.
+
 A format of your own is a folder with `file.md.tmpl`, rendered with the fields above plus `.Heading` and `.Weekdays`
-(the day headings Monday to Friday), and `day.md.tmpl`, which must start with `## {{.Heading}}` and also gets `.Work`,
-`.Meetings`, `.Tasks` (each with `.Title` and `.Lines`), `.Blockers`, `.Next`, `.HasItems` and the raw `.Day`.
+(the day headings Monday to Friday), and `day.md.tmpl`, which must start with `## {{.Heading}}` and also gets `.Done`
+(each item with `.Title`, `.Meta` and `.Lines`), `.Blockers` and `.Next` (each text with its time after ` · `), the
+earlier layout's `.Work`, `.Meetings` and `.Tasks` (each with `.Title` and `.Lines`), `.HasItems` and the raw `.Day`.
+
+### Telegram cards
+
+In remote mode the n8n workflows send the day's section to Telegram as a card:
+
+```text
+🗓️ Monday, Dec 07 · 3 done
+
+✅ Done
+
+1. Referral rewards for partners
+📦 API Gateway · 🟢 merged · 🔗 #474 · 🕙 09:12–11:40
+💬 Added rewards for partners whose referral link brought in a sign-up.
+
+2. Release drafts for three services
+🟡 waiting for review · 🔗 #27 · 🔗 #79 · 🔗 #17 · 🕙 15:20–16:45
+
+3. Sprint planning
+👥 meeting · 🕙 10:00–11:00
+
+➡️ Next
+• Follow up on the release reviews.
+
+📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive
+```
+
+🟢 is merged, 🟡 waiting for review or in progress, 🔴 checks failing or closed. When the plain list was used, a line
+under the header says why. `/week` shows each day compactly, its numbered titles with the status emoji, the request
+link when it has one and the time, then its blockers; the sentences stay in the daily cards and the `.docx`:
+
+```text
+🗓️ Week 50 · Dec 07 – Dec 11
+4 done over 2 days
+
+Monday, Dec 07
+1. Referral rewards for partners · 🟢 #474 · 🕙 09:12–11:40
+2. Release drafts for three services · 🟡 · 🕙 15:20–16:45
+3. Sprint planning · 👥 · 🕙 10:00–11:00
+
+Tuesday, Dec 08
+1. Checkout retry · 🟡 · 🕙 10:02–16:10
+🚧 Waiting for the payment sandbox key.
+
+📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive
+```
+
+A day in the earlier layout shows as bullets in both.
 
 ### `.devtrack/`
 

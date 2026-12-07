@@ -7,10 +7,10 @@ next. Add those as manual entries; they go into the same day's section of the re
 
 | Kind | Prefix | Lands in the report |
 |---|---|---|
-| `work` | none | as a top-level bullet, with its time range |
-| `meeting` | `@` | under **Meetings**, or under a repository's task when it has a project |
-| `blocker` | `!` | under **Blockers** |
-| `next` | `>` | under **Next steps** |
+| `work` | none | under **✅ Done**, with its project and time range |
+| `meeting` | `@` | under **✅ Done**, marked `meeting`, with its project and time range |
+| `blocker` | `!` | under **🚧 Blockers** |
+| `next` | `>` | under **➡️ Next** |
 
 ## One line per entry
 
