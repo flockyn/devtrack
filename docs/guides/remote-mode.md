@@ -59,7 +59,8 @@ there. The few places where n8n's report can differ are listed in the n8n README
    }
    ```
 
-   The events themselves are not in the body; n8n reads them from the log repo.
+   The events themselves are not in the body; n8n reads them from the log repo. With `trigger = "push"` it skips
+   this POST, and the log repo's push webhook starts step 3 instead.
 3. n8n pulls the log repo, merges the day into the report file, commits it as `docs: <day>`, and sends the section to
    Telegram and a `.docx` copy to Google Drive.
 
