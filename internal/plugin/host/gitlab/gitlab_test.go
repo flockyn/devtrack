@@ -303,6 +303,8 @@ func filterMergeRequests(t *testing.T, all []map[string]any, query url.Values) [
 	assert.Equal(t, "all", query.Get("scope"))
 	after, err := time.Parse(time.RFC3339, query.Get("updated_after"))
 	require.NoError(t, err)
+	before, err := time.Parse(time.RFC3339, query.Get("updated_before"))
+	require.NoError(t, err)
 	id := func(v any) string {
 		u, _ := v.(map[string]any)
 		return fmt.Sprint(u["id"])
@@ -312,12 +314,7 @@ func filterMergeRequests(t *testing.T, all []map[string]any, query url.Values) [
 		updated, err := time.Parse(time.RFC3339, m["updated_at"].(string))
 		require.NoError(t, err)
 		reviewers, _ := m["reviewers"].([]any)
-		match := !updated.Before(after)
-		if query.Has("updated_before") {
-			before, err := time.Parse(time.RFC3339, query.Get("updated_before"))
-			require.NoError(t, err)
-			match = match && updated.Before(before)
-		}
+		match := host.Day{Start: after, End: before}.Holds(&updated)
 		switch {
 		case query.Has("author_id"):
 			match = match && id(m["author"]) == query.Get("author_id")

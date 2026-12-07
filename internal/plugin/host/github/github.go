@@ -107,6 +107,7 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 	within := w.Start.Format(time.RFC3339) + ".." + w.End.Add(-time.Second).Format(time.RFC3339)
 	reviews := "is:pr reviewed-by:@me updated:" + within
 	var out []host.Change
+	dropped := map[string]bool{} // fetched with no role, outside the review search
 	for _, q := range []string{
 		"is:pr author:@me created:" + within, "is:pr involves:@me closed:" + within, "is:pr involves:@me merged:" + within, reviews,
 	} {
@@ -115,7 +116,7 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 			return nil, err
 		}
 		for _, it := range found {
-			if slices.ContainsFunc(out, func(c host.Change) bool { return c.URL == it.HTMLURL }) {
+			if (dropped[it.HTMLURL] && q != reviews) || slices.ContainsFunc(out, func(c host.Change) bool { return c.URL == it.HTMLURL }) {
 				continue
 			}
 			c, err := l.change(ctx, it, q == reviews)
@@ -124,6 +125,8 @@ func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
 			}
 			if c.Role != "" {
 				out = append(out, c)
+			} else {
+				dropped[it.HTMLURL] = true
 			}
 		}
 	}
@@ -182,36 +185,29 @@ func (l mine) change(ctx context.Context, it searchItem, reviewing bool) (host.C
 		return host.Change{}, err
 	}
 	var c host.Change
-	authored := l.is(&pr.User) && l.w.Holds(&pr.CreatedAt)
-	merged := l.w.Holds(pr.MergedAt) && l.is(pr.MergedBy)
-	var closed bool
-	if !authored && !merged && pr.MergedAt == nil && l.w.Holds(pr.ClosedAt) {
-		var err error
+	var closed, reviewed bool
+	var err error
+	if pr.MergedAt == nil && l.w.Holds(pr.ClosedAt) {
 		if closed, err = l.closedBy(ctx, pulls); err != nil {
 			return c, err
 		}
 	}
 	switch {
-	case authored:
+	case l.is(&pr.User) && l.w.Holds(&pr.CreatedAt):
 		c.Role = host.RoleAuthor
-	case merged:
-		_, approved, err := l.review(ctx, pulls)
-		if err != nil {
-			return c, err
-		}
-		c.Role, c.Approved = host.RoleMerger, approved
+	case l.w.Holds(pr.MergedAt) && l.is(pr.MergedBy):
+		c.Role = host.RoleMerger
+		_, c.Approved, err = l.review(ctx, pulls)
 	case closed:
 		c.Role = host.RoleCloser
 	case reviewing:
-		reviewed, approved, err := l.review(ctx, pulls)
-		if err != nil || !reviewed {
-			return c, err
+		if reviewed, c.Approved, err = l.review(ctx, pulls); reviewed {
+			c.Role = host.RoleReviewer
 		}
-		c.Role, c.Approved = host.RoleReviewer, approved
-	default:
-		return c, nil
 	}
-	var err error
+	if err != nil || c.Role == "" {
+		return host.Change{}, err
+	}
 	if c.Pipeline, err = l.h.checks(ctx, repo, pr.Head.SHA); err != nil {
 		return host.Change{}, err
 	}

@@ -140,25 +140,23 @@ type mine struct {
 // they had none. The notes of a request they review or merged tell an approval.
 func (l mine) change(ctx context.Context, mr mergeRequest, reviewing bool) (host.Change, error) {
 	var c host.Change
+	var reviewed bool
+	var err error
 	switch {
 	case mr.Author.ID == l.me && l.w.Holds(&mr.CreatedAt):
 		c.Role = host.RoleAuthor
 	case l.w.Holds(mr.MergedAt) && (mr.MergeUser.ID == l.me || mr.MergedBy.ID == l.me):
-		_, approved, err := l.review(ctx, mr)
-		if err != nil {
-			return c, err
-		}
-		c.Role, c.Approved = host.RoleMerger, approved
+		c.Role = host.RoleMerger
+		_, c.Approved, err = l.review(ctx, mr)
 	case l.w.Holds(mr.ClosedAt) && mr.ClosedBy.ID == l.me:
 		c.Role = host.RoleCloser
 	case reviewing:
-		reviewed, approved, err := l.review(ctx, mr)
-		if err != nil || !reviewed {
-			return c, err
+		if reviewed, c.Approved, err = l.review(ctx, mr); reviewed {
+			c.Role = host.RoleReviewer
 		}
-		c.Role, c.Approved = host.RoleReviewer, approved
-	default:
-		return c, nil
+	}
+	if err != nil || c.Role == "" {
+		return host.Change{}, err
 	}
 	path := "/projects/" + strconv.Itoa(mr.ProjectID) + "/merge_requests/" + strconv.Itoa(mr.IID)
 	var full mergeRequest
@@ -178,6 +176,9 @@ const (
 	requestedChangesNote = "requested changes"
 )
 
+// reviewNotes are the system notes that count as a review.
+var reviewNotes = []string{approvedNote, requestedChangesNote}
+
 // review reports whether the user left a note, an approval or a request for
 // changes on mr within the day, and whether they approved it.
 func (l mine) review(ctx context.Context, mr mergeRequest) (reviewed, approved bool, err error) {
@@ -188,7 +189,7 @@ func (l mine) review(ctx context.Context, mr mergeRequest) (reviewed, approved b
 			continue
 		}
 		approved = approved || (n.System && n.Body == approvedNote)
-		reviewed = reviewed || !n.System || n.Body == approvedNote || n.Body == requestedChangesNote
+		reviewed = reviewed || !n.System || slices.Contains(reviewNotes, n.Body)
 	}
 	return reviewed, approved, err
 }
