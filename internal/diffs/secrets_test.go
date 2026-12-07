@@ -181,6 +181,18 @@ func TestCaptureMasksSecretsInLinesAndBody(t *testing.T) {
 	assert.Contains(t, r.Files[0].Hunks, "+var dsn = \"postgres://«redacted»@db.example.com:5432/shop\"")
 }
 
+func TestCaptureMasksSecretsInPaths(t *testing.T) {
+	dir := newRepo(t)
+	sha := commit(t, dir, map[string]string{"clients/jane.doe@acme.io/notes.go": "package notes\n"}, "add")
+
+	r := capture(t, Capturer{Mode: ModeLines, MaxLines: 400}, dir, sha)
+
+	require.NotNil(t, r)
+	require.Len(t, r.Files, 1)
+	assert.Equal(t, "clients/«redacted»/notes.go", r.Files[0].Path)
+	assert.Equal(t, []string{"@@ -0,0 +1 @@", "+package notes"}, r.Files[0].Hunks)
+}
+
 func TestCaptureStrictDropsTheHunksOfAFileWithASecret(t *testing.T) {
 	dir := newRepo(t)
 	sha := commit(t, dir, map[string]string{

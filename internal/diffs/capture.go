@@ -51,6 +51,9 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 	case c.Mode == ModeLines:
 		r.lines(dir, c.Strict)
 	}
+	for i := range r.Files {
+		r.Files[i].Path, _ = maskSecrets(r.Files[i].Path)
+	}
 	if c.Redact != nil {
 		r.redact(c.Redact)
 	}
