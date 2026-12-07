@@ -1,0 +1,190 @@
+package diffs
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/flockyn/devtrack/internal/gitx"
+)
+
+// Capturer records commits' changes in its mode.
+type Capturer struct {
+	Mode     string // off, stats or lines
+	MaxLines int    // changed lines kept per commit; more falls back to stats
+}
+
+// Capture returns the record of the commit sha in the repository at dir,
+// or nil when its mode is off or the commit is a merge. It reads the commit
+// with one git call, stopped once the changed lines pass MaxLines; then, or
+// when time runs out after the line counts were read, it records stats.
+func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error) {
+	if c.Mode != ModeStats && c.Mode != ModeLines {
+		return nil, nil
+	}
+	args := []string{"-C", dir, "-c", "core.quotepath=off", "show", "--no-color", "--no-ext-diff",
+		"--no-textconv", "--no-renames", "--format=%P%x00%b%x00", "--numstat"}
+	if c.Mode == ModeLines {
+		args = append(args, "--patch", "--unified=0")
+	}
+	p := &parser{max: c.MaxLines}
+	err := gitx.Lines(ctx, p.line, append(args, sha, "--")...)
+	switch {
+	case p.merge:
+		return nil, nil
+	case err != nil && !p.counted:
+		return nil, err
+	}
+	r := &Record{V: Version, SHA: short(sha), Mode: c.Mode, Body: strings.TrimSpace(p.body), Files: p.files}
+	switch {
+	case p.over:
+		r.Why = fmt.Sprintf("more than %d changed lines", c.MaxLines)
+		r.stats()
+	case err != nil:
+		r.Why = "ran out of time reading the changed lines"
+		r.stats()
+	case c.Mode == ModeLines:
+		r.lines()
+	}
+	return r, nil
+}
+
+// short abbreviates a SHA to 7 characters.
+func short(sha string) string {
+	return sha[:min(len(sha), 7)]
+}
+
+// stats turns r into a stats record: no lines.
+func (r *Record) stats() {
+	r.Mode = ModeStats
+	for i := range r.Files {
+		r.Files[i].Hunks = nil
+		r.Files[i].Comments = nil
+	}
+}
+
+// lines marks every file of a lines record whose lines were kept.
+func (r *Record) lines() {
+	for i := range r.Files {
+		if r.Files[i].Skipped == "" {
+			r.Files[i].Comments = new(int)
+		}
+	}
+}
+
+// parser reads git show's output: the parents and body, then a numstat
+// line per file, then each file's patch.
+type parser struct {
+	max int
+
+	header  strings.Builder
+	body    string
+	merge   bool
+	inBody  bool // still reading the header
+	started bool
+	files   []File
+	counted bool // the numstat lines were all read
+	file    int  // the file of the patch being read
+	add     int  // the lines left in the hunk being read
+	del     int
+	changed int
+	over    bool
+}
+
+var (
+	numstatLine = regexp.MustCompile(`^(\d+|-)\t(\d+|-)\t(.+)$`)
+	hunkHeader  = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
+)
+
+// line reads one line of output and reports whether to read on.
+func (p *parser) line(s string) bool {
+	switch {
+	case !p.started || p.inBody:
+		return p.headerLine(s)
+	case p.add > 0 || p.del > 0:
+		return p.changedLine(s)
+	case strings.HasPrefix(s, "diff --git "):
+		p.counted = true
+		p.file++
+	case strings.HasPrefix(s, "@@ "):
+		p.hunk(s)
+	case !p.counted:
+		p.numstat(s)
+	}
+	return true
+}
+
+// headerLine reads a line of the parents and body, up to the second NUL.
+func (p *parser) headerLine(s string) bool {
+	p.started, p.inBody = true, true
+	p.header.WriteString(s + "\n")
+	parts := strings.SplitN(p.header.String(), "\x00", 3)
+	if len(parts) < 3 {
+		return true
+	}
+	p.inBody, p.file = false, -1
+	p.merge = strings.Contains(strings.TrimSpace(parts[0]), " ")
+	p.body = parts[1]
+	return !p.merge
+}
+
+// numstat reads a file's line counts.
+func (p *parser) numstat(s string) {
+	m := numstatLine.FindStringSubmatch(s)
+	if m == nil {
+		if s == "" && len(p.files) > 0 {
+			p.counted = true
+		}
+		return
+	}
+	add, _ := strconv.Atoi(m[1])
+	del, _ := strconv.Atoi(m[2])
+	p.files = append(p.files, File{Path: unquote(m[3]), Add: add, Del: del})
+}
+
+// hunk starts a hunk of the current file.
+func (p *parser) hunk(s string) {
+	m := hunkHeader.FindStringSubmatch(s)
+	if m == nil || p.file < 0 || p.file >= len(p.files) {
+		return
+	}
+	p.del, p.add = count(m[1]), count(m[2])
+	f := &p.files[p.file]
+	f.Hunks = append(f.Hunks, s)
+}
+
+// count reads a hunk header's line count, which is 1 when left out.
+func count(s string) int {
+	if s == "" {
+		return 1
+	}
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
+// changedLine reads a line of the hunk and stops once past max.
+func (p *parser) changedLine(s string) bool {
+	switch {
+	case strings.HasPrefix(s, "+"):
+		p.add--
+	case strings.HasPrefix(s, "-"):
+		p.del--
+	default:
+		return true
+	}
+	f := &p.files[p.file]
+	f.Hunks = append(f.Hunks, s)
+	p.changed++
+	p.over = p.changed > p.max
+	return !p.over
+}
+
+// unquote returns a path git quoted, or path as it is.
+func unquote(path string) string {
+	if u, err := strconv.Unquote(path); err == nil && strings.HasPrefix(path, `"`) {
+		return u
+	}
+	return path
+}
