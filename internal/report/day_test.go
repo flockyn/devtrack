@@ -41,8 +41,8 @@ func TestSortedByTimeKeepsUntimedLast(t *testing.T) {
 // passing and one in progress, a meeting, a work entry and a next step.
 func standupDay() Day {
 	return Day{
-		Date: date(2026, 12, 7),
-		Work: []Entry{{Text: "Reviewed the release notes", Time: TimeRange{From: "13:00"}}},
+		Date:     date(2026, 12, 7),
+		Work:     []Entry{{Text: "Reviewed the release notes", Time: TimeRange{From: "13:00"}}},
 		Meetings: []Entry{{Text: "Sprint planning", Time: TimeRange{"10:00", "11:00"}}},
 		Tasks: []Task{
 			{
