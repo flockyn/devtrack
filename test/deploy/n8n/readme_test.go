@@ -40,3 +40,10 @@ func TestReadmeCoversTheSetup(t *testing.T) {
 	assert.Contains(t, readme, "https://n8n.example.com/webhook/devtrack/decision")
 	assert.Contains(t, readme, "devtrack convert docx")
 }
+
+func TestReadmeStatesTheDaysAPushMayMiss(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(deployDir(t), "README.md"))
+	require.NoError(t, err)
+	assert.Contains(t, string(b), "GitHub lists at most 20 commits", "days in later commits are not run")
+}

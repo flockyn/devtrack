@@ -99,6 +99,12 @@ Webhooks > Add webhook**:
 GitHub sends a `ping` when the webhook is saved; a green check on it in **Recent Deliveries** shows that n8n took it.
 Another host works if it sends GitHub's push payload and `X-Hub-Signature-256` header.
 
+GitHub lists at most 20 commits in a push's payload, so a push of more `chore: events through` commits, such as a
+backlog of runs whose pushes failed, may leave out days changed only in the later ones, without a notice. `/today`
+makes today's report again; an earlier day's is made again by the next push that changes its events. devtrack commits
+only when the events changed, so this is rare. The workflow sends no Telegram note for it, since it holds no Telegram
+credential.
+
 ## Signatures
 
 Every request carries `X-DevTrack-Signature: sha256=<hex>`, the HMAC-SHA256 of the raw body keyed with the shared
