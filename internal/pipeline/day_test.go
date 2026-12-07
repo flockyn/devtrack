@@ -247,6 +247,28 @@ func TestBuildDaySaysEachStatusInPlainWords(t *testing.T) {
 	}
 }
 
+func TestBuildDayGroupsTheUsersOwnRequestsByRepoOrProject(t *testing.T) {
+	api := "git@git.example.com:acme/api.git"
+	evs := []event.Event{{Type: event.Push, Time: day, Repo: "api", Remote: api, Branch: "feat/a"}}
+	changes := []host.Change{
+		{Number: 3, Title: "Release 2.4", State: "opened", URL: "https://git.example.com/acme/api/-/merge_requests/3", Project: "API Gateway",
+			Branch: host.Branch{Remote: "https://git.example.com/acme/api.git", Name: "release/2.4"}, Role: host.RoleAuthor},
+		{Number: 9, Title: "Partner sign-up", State: "opened", URL: "https://git.example.com/acme/shop/-/merge_requests/9", Project: "Shop",
+			Branch: host.Branch{Remote: "https://git.example.com/acme/shop.git", Name: "feat/partners"}, Role: host.RoleReviewer},
+	}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "api", Project: "API Gateway", Title: "Release 2.4", Time: midnight, Changes: []report.Change{
+			{Number: 3, URL: "https://git.example.com/acme/api/-/merge_requests/3", State: "waiting for review"},
+		}},
+		{Project: "Shop", Title: "Partner sign-up", Changes: []report.Change{
+			{Number: 9, URL: "https://git.example.com/acme/shop/-/merge_requests/9", State: "reviewed"},
+		}},
+	}, got.Tasks)
+}
+
 func TestBuildDayShowsARequestTheUserOnlyReviewedAsReviewed(t *testing.T) {
 	for _, tt := range []struct {
 		role     string

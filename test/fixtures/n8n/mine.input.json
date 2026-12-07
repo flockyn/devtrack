@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "day": "2026-12-03",
+  "changes": [
+    {
+      "repo": "app",
+      "remote": "ssh://git@GitLab.example.com:2222/team/app.git",
+      "branch": "feature/login",
+      "number": 12,
+      "title": "Add login form",
+      "state": "merged",
+      "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
+      "pipeline": "success",
+      "project": "Shop App"
+    },
+    {
+      "repo": "",
+      "remote": "https://gitlab.example.com/team/app.git",
+      "branch": "release/2.4",
+      "number": 30,
+      "title": "Release 2.4",
+      "state": "opened",
+      "url": "https://gitlab.example.com/team/app/-/merge_requests/30",
+      "pipeline": "running",
+      "project": "Shop App",
+      "role": "author"
+    },
+    {
+      "repo": "",
+      "remote": "https://gitlab.example.com/team/payments.git",
+      "branch": "feature/refunds",
+      "number": 41,
+      "title": "Refunds",
+      "state": "merged",
+      "url": "https://gitlab.example.com/team/payments/-/merge_requests/41",
+      "pipeline": "success",
+      "project": "Payments",
+      "role": "merger"
+    },
+    {
+      "repo": "",
+      "remote": "https://gitlab.example.com/team/shop.git",
+      "branch": "feature/partners",
+      "number": 8,
+      "title": "Partner sign-up",
+      "state": "opened",
+      "url": "https://gitlab.example.com/team/shop/-/merge_requests/8",
+      "pipeline": "failed",
+      "project": "Shop",
+      "role": "reviewer"
+    },
+    {
+      "repo": "web",
+      "remote": "https://github.example.com/team/web.git",
+      "branch": "fix/menu",
+      "number": 9,
+      "title": "Fix the menu",
+      "state": "open",
+      "url": "https://github.example.com/team/web/pull/9",
+      "pipeline": "",
+      "project": "web",
+      "role": "reviewer",
+      "approved": true
+    }
+  ]
+}
