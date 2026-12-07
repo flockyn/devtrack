@@ -263,6 +263,21 @@ func TestDailyInRemoteModeCallsTheWebhookAfterThePush(t *testing.T) {
 	assert.Regexp(t, `push: done in \S+\nwebhook: done in \S+\n$`, log.String())
 }
 
+func TestDailyInRemoteModeSkipsTheWebhookWhenThePushStartsTheReport(t *testing.T) {
+	d, log, pushed := newDaily(t)
+	d.Mode = config.ModeRemote
+	d.PushStarts = true
+	d.Notify = func(context.Context, remotemode.Payload) error {
+		t.Error("called the webhook")
+		return nil
+	}
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Len(t, *pushed, 1)
+	assert.Regexp(t, `push: done in \S+\nwebhook: skipped, the log repo's push starts the report\n$`, log.String())
+}
+
 func TestDailyInRemoteModeLeavesCheckoutsOutOfTheWebhook(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.Mode = config.ModeRemote

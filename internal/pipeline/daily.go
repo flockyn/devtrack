@@ -30,6 +30,8 @@ type Daily struct {
 	Lookup Lookup
 	Push   func(ctx context.Context, through time.Time) error // syncs the log repo; nil skips it
 	Notify func(ctx context.Context, p remote.Payload) error  // calls the remote webhook; nil skips it
+	// PushStarts skips the webhook stage: the log repo's push starts the report.
+	PushStarts bool
 	// Archive archives a finished year once due; nil skips it.
 	Archive func(ctx context.Context, now time.Time) (archive.Plan, error)
 	Log     io.Writer
@@ -43,22 +45,24 @@ type Daily struct {
 }
 
 // stage is one named step of a daily run. The run goes on past a failed
-// optional stage, and leaves out a stage whose skip says so.
+// optional stage, and leaves out a stage whose skip says so, or whose why
+// gives a reason, which it logs.
 type stage struct {
 	name     string
 	run      func(d *Daily, ctx context.Context) error
 	optional bool
 	skip     func(d *Daily) bool
+	why      func(d *Daily) string
 }
 
 var stages = []stage{
-	{"collect", (*Daily).collect, false, nil},
-	{"lookup", (*Daily).lookup, true, nil},
-	{"push", (*Daily).push, false, func(d *Daily) bool { return d.Push == nil }},
-	{"summarize", (*Daily).summarize, true, (*Daily).remote},
-	{"webhook", (*Daily).notify, false, func(d *Daily) bool { return d.Notify == nil }},
-	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return d.remote() || len(d.Outputs) == 0 }},
-	{"archive", (*Daily).archive, true, func(d *Daily) bool { return d.Archive == nil }},
+	{"collect", (*Daily).collect, false, nil, nil},
+	{"lookup", (*Daily).lookup, true, nil, nil},
+	{"push", (*Daily).push, false, func(d *Daily) bool { return d.Push == nil }, nil},
+	{"summarize", (*Daily).summarize, true, (*Daily).remote, nil},
+	{"webhook", (*Daily).notify, false, func(d *Daily) bool { return d.Notify == nil }, (*Daily).pushStarts},
+	{"outputs", (*Daily).publish, false, func(d *Daily) bool { return d.remote() || len(d.Outputs) == 0 }, nil},
+	{"archive", (*Daily).archive, true, func(d *Daily) bool { return d.Archive == nil }, nil},
 }
 
 // Run runs the stages in order, logging each with its duration, and stops
@@ -90,6 +94,12 @@ func (d *Daily) run(ctx context.Context) error {
 		if s.skip != nil && s.skip(d) {
 			continue
 		}
+		if s.why != nil {
+			if why := s.why(d); why != "" {
+				d.logf(s.name, "skipped, %s", why)
+				continue
+			}
+		}
 		start := time.Now()
 		err := s.run(d, ctx)
 		took := time.Since(start).Round(time.Millisecond)
@@ -109,6 +119,15 @@ func (d *Daily) run(ctx context.Context) error {
 // remote reports whether the run is in remote mode, which ends at the webhook.
 func (d *Daily) remote() bool {
 	return d.Mode == config.ModeRemote
+}
+
+// pushStarts gives why the webhook stage is left out when the log repo's
+// push starts the report, or "".
+func (d *Daily) pushStarts() string {
+	if d.PushStarts {
+		return "the log repo's push starts the report"
+	}
+	return ""
 }
 
 // collect reads the day's events from the store, leaving out the checkouts
