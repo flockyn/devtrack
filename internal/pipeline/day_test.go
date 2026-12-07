@@ -5,12 +5,16 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/report"
 )
+
+// midnight is the time of a task whose events are all at day's midnight.
+var midnight = report.TimeRange{From: "00:00"}
 
 func TestBuildDay(t *testing.T) {
 	at := func(h int) time.Time { return day.Add(time.Duration(h) * time.Hour) }
@@ -42,10 +46,10 @@ func TestBuildDay(t *testing.T) {
 		Blockers: []report.Entry{{Text: "No DB access"}},
 		Next:     []report.Entry{{Text: "Pair on tokens"}},
 		Tasks: []report.Task{
-			{Repo: "payment-service", Lines: []string{"Tokenization retry", "Add retry for token refresh"}, Changes: []report.Change{
+			{Repo: "payment-service", Time: report.TimeRange{From: "09:00", To: "10:00"}, Lines: []string{"Tokenization retry", "Add retry for token refresh"}, Changes: []report.Change{
 				{Number: 104, URL: "https://git.example.com/acme/payment-service/-/merge_requests/104", State: "opened, checks failed"},
 			}},
-			{Repo: "web-app", Lines: []string{"Fix the login redirect"}, Changes: []report.Change{
+			{Repo: "web-app", Time: report.TimeRange{From: "11:00"}, Lines: []string{"Fix the login redirect"}, Changes: []report.Change{
 				{Branch: "fix/login", State: "in progress"},
 			}},
 			{Title: "Docs", Changes: []report.Change{
@@ -68,7 +72,7 @@ func TestBuildDayIgnoresCheckouts(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, nil)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "app", Lines: []string{"Add the x"}, Changes: []report.Change{{Branch: "feat/x", State: "in progress"}}},
+		{Repo: "app", Time: report.TimeRange{From: "10:00"}, Lines: []string{"Add the x"}, Changes: []report.Change{{Branch: "feat/x", State: "in progress"}}},
 	}, got.Tasks)
 }
 
@@ -86,7 +90,7 @@ func TestBuildDayPutsAChangeUnderTheRepoItWasLookedUpFor(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Lines: []string{"Invoices", "Add invoices"}, Changes: []report.Change{
+		{Repo: "api", Time: midnight, Lines: []string{"Invoices", "Add invoices"}, Changes: []report.Change{
 			{Number: 474, URL: "https://git.example.com/acme/backend/api/-/merge_requests/474", State: "merged"},
 		}},
 	}, got.Tasks)
@@ -101,7 +105,7 @@ func TestBuildDayMatchesAChangeWithoutARemoteByItsURL(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Lines: []string{"Invoices"}, Changes: []report.Change{
+		{Repo: "api", Time: midnight, Lines: []string{"Invoices"}, Changes: []report.Change{
 			{Number: 5, URL: "https://git.example.com/acme/api/-/merge_requests/5", State: "opened"},
 		}},
 	}, got.Tasks)
@@ -119,7 +123,7 @@ func TestBuildDayKeepsAChangeOfARepoWithoutEventsApart(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Changes: []report.Change{{Branch: "feature/invoice", State: "in progress"}}},
+		{Repo: "api", Time: midnight, Changes: []report.Change{{Branch: "feature/invoice", State: "in progress"}}},
 		{Title: "Wiki pages", Changes: []report.Change{
 			{Number: 9, URL: "https://git.example.com/acme/wiki/-/merge_requests/9", State: "merged"},
 		}},
@@ -138,7 +142,7 @@ func TestBuildDayMatchesAChangeWhoseRemoteNoRepoHasByItsURL(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Lines: []string{"Invoices"}, Changes: []report.Change{
+		{Repo: "api", Time: midnight, Lines: []string{"Invoices"}, Changes: []report.Change{
 			{Number: 6, URL: "https://git.example.com/acme/api/-/merge_requests/6", State: "opened"},
 		}},
 	}, got.Tasks)
@@ -159,9 +163,43 @@ func TestBuildDayPutsAChangeUnderTheRepoOfTheFirstEventWithItsRemote(t *testing.
 	got := pipeline.BuildDay(day, evs, changes)
 
 	assert.Equal(t, []report.Task{
-		{Repo: "api", Changes: []report.Change{{Branch: "main", State: "in progress"}, {Branch: "fix/y", State: "in progress"}}},
-		{Repo: "api-hotfix", Lines: []string{"Hotfix"}, Changes: []report.Change{
+		{Repo: "api", Time: midnight, Changes: []report.Change{{Branch: "main", State: "in progress"}, {Branch: "fix/y", State: "in progress"}}},
+		{Repo: "api-hotfix", Time: midnight, Lines: []string{"Hotfix"}, Changes: []report.Change{
 			{Number: 1, URL: "https://git.example.com/acme/api/-/merge_requests/1", State: "opened"},
 		}},
 	}, got.Tasks)
+}
+
+func TestBuildDayTimesATaskFromItsFirstToItsLastGitEvent(t *testing.T) {
+	jakarta, err := time.LoadLocation("Asia/Jakarta")
+	require.NoError(t, err)
+	monday := time.Date(2026, 12, 7, 0, 0, 0, 0, jakarta)
+	utc := func(s string) time.Time {
+		at, err := time.Parse(time.RFC3339, s)
+		require.NoError(t, err)
+		return at
+	}
+	api, web, ops := "git@git.example.com:acme/api.git", "git@git.example.com:acme/web.git", "git@git.example.com:acme/ops.git"
+	evs := []event.Event{
+		{Type: event.Commit, Time: utc("2026-12-07T02:12:00Z"), Repo: "api", Remote: api, Branch: "feat/a", Subject: "Add a"},
+		{Type: event.Note, Time: utc("2026-12-07T03:00:00Z"), Kind: "work", Text: "Review"},
+		{Type: event.Merge, Time: utc("2026-12-07T03:30:00Z"), Repo: "api", Remote: api, Branch: "main"},
+		{Type: event.Rewrite, Time: utc("2026-12-07T04:00:00Z"), Repo: "api", Remote: api, Branch: "feat/a"},
+		{Type: event.Push, Time: utc("2026-12-07T05:40:00+01:00"), Repo: "api", Remote: api, Branch: "feat/a"},
+		{Type: event.Commit, Time: utc("2026-12-07T08:20:00Z"), Repo: "web", Remote: web, Branch: "fix/b", Subject: "Fix b"},
+		{Type: event.Commit, Time: utc("2026-12-06T17:30:00Z"), Repo: "ops", Remote: ops, Branch: "main", Subject: "Raise c"},
+		{Type: event.Push, Time: utc("2026-12-07T16:50:00Z"), Repo: "ops", Remote: ops, Branch: "main"},
+	}
+
+	got := pipeline.BuildDay(monday, evs, nil)
+
+	times := map[string]report.TimeRange{}
+	for _, task := range got.Tasks {
+		times[task.Repo] = task.Time
+	}
+	assert.Equal(t, map[string]report.TimeRange{
+		"api": {From: "09:12", To: "11:40"}, // several events, in another zone too
+		"web": {From: "15:20"},              // one event
+		"ops": {From: "00:30", To: "23:50"}, // from just after to just before the zone's midnight
+	}, times)
 }

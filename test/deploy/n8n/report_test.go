@@ -356,7 +356,7 @@ func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
 	assert.Equal(t, "logs/2026/2026_W49_Nov_30-Dec_04.md", out["path"])
 	assert.Equal(t, "events/2026/12/01.generated.md", out["generated"])
 	assert.Equal(t, string(fixtures.V1(t, "devtrack/prompt.md")), out["system"])
-	assert.Equal(t, "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **shop** · shop · in progress\n    - Add login form\n"+
+	assert.Equal(t, "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **shop** · shop · in progress · 09:30–11:45\n    - Add login form\n"+
 		"- **Add login form** · merged, checks passed · [#12](https://gitlab.example.com/team/app/-/merge_requests/12)\n"+
 		"- **Fix the header** · open · [#7](https://github.example.com/team/web/pull/7)\n", out["plain"])
 }
@@ -378,7 +378,7 @@ func TestLoadDayIgnoresCheckouts(t *testing.T) {
 	dir := logRepo(t, c, settings(t, "weekly-days"), "")
 	res := runCode(t, w, "Load day", loadDay(dir, c.day))
 	require.Len(t, res.Out, 1)
-	assert.Equal(t, "## Friday - Dec_04\n\n**✅ Done**\n\n- **app** · app · in progress\n    - Add the x\n", res.Out[0]["plain"])
+	assert.Equal(t, "## Friday - Dec_04\n\n**✅ Done**\n\n- **app** · app · in progress · 09:30\n    - Add the x\n", res.Out[0]["plain"])
 	assert.EqualValues(t, 1, res.Out[0]["events"])
 }
 

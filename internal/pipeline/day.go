@@ -36,7 +36,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 		owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
 	}
 	for _, r := range repos {
-		t := report.Task{Repo: r.name}
+		t := report.Task{Repo: r.name, Time: r.clock(day.Location())}
 		var titles []string
 		for i, c := range changes {
 			if owner[i] == r {
@@ -107,12 +107,30 @@ type repoWork struct {
 	remotes  []string // host and path, such as "git.example.com/acme/app"
 	branches []string
 	subjects []string
+	first    time.Time // the earliest Git event
+	last     time.Time // the latest Git event
 }
 
 func (r *repoWork) add(e event.Event) {
 	r.remotes = appendNew(r.remotes, remoteKey(e.Remote))
 	r.branches = appendNew(r.branches, e.Branch)
 	r.subjects = appendNew(r.subjects, e.Subject)
+	if r.first.IsZero() || e.Time.Before(r.first) {
+		r.first = e.Time
+	}
+	if e.Time.After(r.last) {
+		r.last = e.Time
+	}
+}
+
+// clock returns the time from the repo's first to its last Git event in
+// loc, with one end only when both fall in the same minute.
+func (r *repoWork) clock(loc *time.Location) report.TimeRange {
+	from, to := r.first.In(loc).Format("15:04"), r.last.In(loc).Format("15:04")
+	if from == to {
+		to = ""
+	}
+	return report.TimeRange{From: from, To: to}
 }
 
 // owns reports whether the web URL of a request is in one of the repo's remotes.
