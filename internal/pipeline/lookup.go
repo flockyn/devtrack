@@ -3,7 +3,6 @@ package pipeline
 import (
 	"context"
 	"fmt"
-	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -86,18 +85,22 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 		if err != nil {
 			return res, err
 		}
-		l.nameByAlias(changes, evs)
 		res.Changes = append(res.Changes, changes...)
 		res.Looked = append(res.Looked, own...)
 	}
+	l.nameByAlias(res.Changes, evs)
 	return res, nil
 }
 
 // nameByAlias names each change of a repo with an alias after that alias.
 func (l Lookup) nameByAlias(changes []host.Change, evs []event.Event) {
+	aliases := map[string]bool{}
+	for _, a := range l.Aliases {
+		aliases[a] = true
+	}
 	repos := repoOfRemote(evs)
 	for i, c := range changes {
-		if r := repos[c.Branch.Remote]; r != "" && slices.Contains(slices.Collect(maps.Values(l.Aliases)), r) {
+		if r := repos[c.Branch.Remote]; aliases[r] {
 			changes[i].Project = r
 		}
 	}

@@ -454,7 +454,10 @@ func itemTitle(line string) string {
 // its title and that body lacks, so the lines below it keep their parent. It
 // reports whether it replaced any.
 func renew(body []string, plain []byte, stale func(int) bool) bool {
-	have := lineSet([]byte(strings.Join(body, "\n")))
+	have := map[string]bool{}
+	for _, line := range body {
+		have[normalize(line)] = true
+	}
 	items := map[string]string{}
 	for _, line := range lines(plain) {
 		if t := itemTitle(line); t != "" && !have[normalize(line)] && items[t] == "" {
