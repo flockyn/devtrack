@@ -1,0 +1,5 @@
+{"v":1,"repo":"app","sha":"0123456","mode":"stats","body":"first capture","files":[]}
+not a record
+{"v":0,"repo":"app","sha":"fffffff","mode":"stats","body":"","files":[]}
+{"v":1,"repo":"app","sha":"0123456","mode":"lines","body":"Send users back to the page they asked for <after> signing in & out.","files":[{"path":"internal/web/login.go","add":3,"del":1,"comments":1,"hunks":["@@ -40 +40,3 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {","-\thttp.Redirect(w, r, \"/\", http.StatusFound)","+\tnext := safeNext(r.FormValue(\"next\"))","+\thttp.Redirect(w, r, next, http.StatusFound)"]},{"path":"go.sum","add":2,"del":0,"skipped":"lock file"},{"path":"README.md","add":1,"del":0,"skipped":"docs"}],"why":"diffs.mode"}
+{"v":1,"repo":"web","sha":"89abcde","mode":"stats","body":"","files":null}
