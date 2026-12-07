@@ -168,3 +168,16 @@ func TestGitHubPostsASignedRunOfThePushedDay(t *testing.T) {
 	check := runCode(t, load(t, dailyFile), "Check signature", signedPost(body, out["signature"].(string)))
 	require.Equal(t, float64(200), check.Out[0]["status"], "the daily workflow accepts it")
 }
+
+func TestFallbackSkipsADayThePushReported(t *testing.T) {
+	t.Parallel()
+	daily := load(t, dailyFile)
+	out := signRequest(t, load(t, githubFile), map[string]any{"request": map[string]any{"day": "2026-12-01"}}, "2026-12-01T11:00:00Z")
+	check := runCode(t, daily, "Check signature", signedPost(out["body"].(string), out["signature"].(string)))
+	require.Equal(t, float64(200), check.Out[0]["status"])
+
+	run := onceADay(t, daily, check.Out[0]["payload"].(map[string]any), map[string]any{})
+	require.Len(t, run.Out, 1, "the push runs the day")
+	fallback := map[string]any{"v": 1, "day": "2026-12-01", "fallback": true}
+	assert.Empty(t, onceADay(t, daily, fallback, run.StaticData).Out, "no fallback after the push")
+}
