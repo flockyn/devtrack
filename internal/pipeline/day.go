@@ -12,9 +12,9 @@ import (
 	"github.com/flockyn/devtrack/internal/report"
 )
 
-// BuildDay turns the day's events and the changes found for them into the
-// data of the day's report section. Checkouts, which older versions
-// recorded, are left out.
+// BuildDay turns the day's events, less checkouts, and their changes into the
+// day's report data: a repo's branches without a request are in progress,
+// and a request the user only reviewed is a task of its own.
 func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Day {
 	d := report.Day{Date: day}
 	var repos []*repoWork
@@ -34,20 +34,23 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 	names := repoOfRemote(evs)
 	owner := make([]*repoWork, len(changes))
 	for i, c := range changes {
-		owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
+		if c.Role != host.RoleReviewer {
+			owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
+		}
 	}
 	for _, r := range repos {
 		t := report.Task{Repo: r.name, Time: r.clock(day.Location())}
-		var titles []string
+		var titles, requested []string
 		for i, c := range changes {
 			if owner[i] == r {
 				t.Changes = append(t.Changes, change(c))
 				titles = appendNew(titles, c.Title)
+				requested = appendNew(requested, c.Branch.Name)
 				t.Project = cmp.Or(t.Project, c.Project)
 			}
 		}
-		if len(t.Changes) == 0 {
-			for _, b := range r.branches {
+		for _, b := range r.branches {
+			if !slices.Contains(requested, b) {
 				t.Changes = append(t.Changes, report.Change{Branch: b, State: "in progress"})
 			}
 		}

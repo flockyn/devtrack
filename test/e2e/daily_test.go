@@ -41,7 +41,8 @@ func TestDailyCommitsTheEventsAndTheReportOnce(t *testing.T) {
 	h := hosts.NewMockHost(t)
 	h.EXPECT().Owns(mock.Anything).Return(true)
 	h.EXPECT().Changes(mock.Anything, day, mock.Anything).
-		Return([]host.Change{{Number: 7, Title: "Fix login", State: "merged", URL: changeURL}}, nil)
+		Return([]host.Change{{Number: 7, Title: "Fix login", State: "merged", URL: changeURL,
+			Branch: host.Branch{Remote: "git@git.example.com:acme/app.git", Name: "login"}}}, nil)
 	answer := "## Tuesday - Dec_01\n\n**✅ Done**\n\n- **Fixed the login** · app · merged · [#7](" + changeURL + ") · 10:00\n" +
 		"    - Fixed signing in.\n- **Reviewed the backlog**\n"
 	model := llms.NewMockLLM(t)

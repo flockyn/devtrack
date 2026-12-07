@@ -34,7 +34,8 @@ func TestBuildDay(t *testing.T) {
 	}
 	changes := []host.Change{
 		{Number: 104, Title: "Tokenization retry", State: "opened", Pipeline: "failed",
-			URL: "https://git.example.com/acme/payment-service/-/merge_requests/104"},
+			URL:    "https://git.example.com/acme/payment-service/-/merge_requests/104",
+			Branch: host.Branch{Remote: "git@git.example.com:acme/payment-service.git", Name: "feature/PAY-1"}},
 		{Number: 7, Title: "Docs", State: "merged", URL: "https://git.example.com/acme/payment-service-docs/-/merge_requests/7"},
 	}
 
@@ -101,7 +102,10 @@ func TestBuildDayMatchesAChangeWithoutARemoteByItsURL(t *testing.T) {
 	evs := []event.Event{
 		{Type: event.Push, Time: day, Repo: "api", Remote: "git@git.example.com:acme/api.git", Branch: "feature/invoice"},
 	}
-	changes := []host.Change{{Number: 5, Title: "Invoices", State: "opened", URL: "https://git.example.com/acme/api/-/merge_requests/5"}}
+	changes := []host.Change{{
+		Number: 5, Title: "Invoices", State: "opened", URL: "https://git.example.com/acme/api/-/merge_requests/5",
+		Branch: host.Branch{Name: "feature/invoice"},
+	}}
 
 	got := pipeline.BuildDay(day, evs, changes)
 
@@ -262,9 +266,33 @@ func TestBuildDayGroupsTheUsersOwnRequestsByRepoOrProject(t *testing.T) {
 	assert.Equal(t, []report.Task{
 		{Repo: "api", Project: "API Gateway", Title: "Release 2.4", Time: midnight, Changes: []report.Change{
 			{Number: 3, URL: "https://git.example.com/acme/api/-/merge_requests/3", State: "waiting for review"},
+			{Branch: "feat/a", State: "in progress"},
 		}},
 		{Project: "Shop", Title: "Partner sign-up", Changes: []report.Change{
 			{Number: 9, URL: "https://git.example.com/acme/shop/-/merge_requests/9", State: "reviewed"},
+		}},
+	}, got.Tasks)
+}
+
+func TestBuildDayKeepsAReviewApartFromTheUsersOwnWorkInItsRepo(t *testing.T) {
+	api := "git@git.example.com:acme/api.git"
+	evs := []event.Event{
+		{Type: event.Commit, Time: day, Repo: "api", Remote: api, Branch: "feat/checkout-retry", Subject: "feat: retry checkout"},
+	}
+	changes := []host.Change{{
+		Number: 9, Title: "Colleague's rate limit fix", State: "opened", URL: "https://git.example.com/acme/api/-/merge_requests/9",
+		Project: "API Gateway", Branch: host.Branch{Remote: "https://git.example.com/acme/api.git", Name: "fix/rate-limit"},
+		Role: host.RoleReviewer, Approved: true,
+	}}
+
+	got := pipeline.BuildDay(day, evs, changes)
+
+	assert.Equal(t, []report.Task{
+		{Repo: "api", Time: midnight, Lines: []string{"feat: retry checkout"}, Changes: []report.Change{
+			{Branch: "feat/checkout-retry", State: "in progress"},
+		}},
+		{Project: "API Gateway", Title: "Colleague's rate limit fix", Changes: []report.Change{
+			{Number: 9, URL: "https://git.example.com/acme/api/-/merge_requests/9", State: "approved"},
 		}},
 	}, got.Tasks)
 }

@@ -315,7 +315,8 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 		{name: "an invented Blockers section and a changed meta line fall back", format: "weekly-days", day: "2026-12-03",
 			local: requests, changes: "changes.input.json", answers: []answer{inventedBlockers, changedMeta}, fallback: true},
 		// The user's own requests: one under a repo with events by its URL, one by
-		// its recorded repo, and two of projects without events, one only reviewed.
+		// its recorded repo, two of projects without events, one only reviewed, and
+		// one approved in a repo with the user's own commits, kept apart from them.
 		{name: "the user's own requests", format: "weekly-days", day: "2026-12-03",
 			local: requests, changes: "mine.input.json", answers: []answer{dataOnly}},
 		{name: "checkouts left out", format: "weekly-days", day: "2026-12-04",
