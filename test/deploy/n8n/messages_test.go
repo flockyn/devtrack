@@ -153,6 +153,17 @@ func TestReportCardShowsTheBlockers(t *testing.T) {
 		"\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive"}, texts)
 }
 
+func TestReportCardTellsAProjectNamedLikeAStatusFromTheStatus(t *testing.T) {
+	t.Parallel()
+	section := "## Monday - Dec_07\n\n**✅ Done**\n\n- **Beta sign-up** · closed-beta · merged · 10:00\n" +
+		"- **Rate limits** · merged-api · in progress, checks passing · 11:00\n"
+	texts := reportCard(t, map[string]any{"section": section, "fallback": false}, map[string]any{"id": "f1"})
+	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 2 done\n\n✅ <b>Done</b>\n\n" +
+		"1. <b>Beta sign-up</b>\n📦 closed-beta · 🟢 merged · 🕙 10:00\n\n" +
+		"2. <b>Rate limits</b>\n📦 merged-api · 🟡 in progress, checks passing · 🕙 11:00\n" +
+		"\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive"}, texts)
+}
+
 func TestReportCardRendersASectionOfTheEarlierLayout(t *testing.T) {
 	t.Parallel()
 	texts := reportCard(t, map[string]any{"section": cardSection, "fallback": false}, map[string]any{"id": "f1"})
