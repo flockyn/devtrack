@@ -242,12 +242,21 @@ func llmReply(text string, err error) map[string]any {
 	return map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": text}}}}
 }
 
+// loadDay is Load day's run for day on the log repo at dir, as the workflow
+// hands it on: Pull log repo's result as its input, the day from Once a day.
+func loadDay(dir, day string) codeRun {
+	nodes := withConfig(dir)
+	nodes["Once a day"] = []map[string]any{{"day": day, "fallback": false, "rerun": false}}
+	return codeRun{Items: []map[string]any{{"exitCode": 0, "stdout": "", "stderr": ""}}, Nodes: nodes, Strict: true}
+}
+
 // remoteMode runs the daily workflow's report nodes on dir, asking the
 // answers in turn, and returns Check answer's last output and its prompts.
 func remoteMode(t *testing.T, w workflow, dir string, c reportCase) (map[string]any, []string) {
 	t.Helper()
-	nodes := withConfig(dir)
-	load := runCode(t, w, "Load day", codeRun{Items: []map[string]any{{"day": c.day}}, Nodes: nodes})
+	in := loadDay(dir, c.day)
+	nodes := in.Nodes
+	load := runCode(t, w, "Load day", in)
 	require.Len(t, load.Out, 1)
 	nodes["Load day"] = load.Out
 	prompt, _ := load.Out[0]["user"].(string)
@@ -323,10 +332,7 @@ func TestLoadDayUsesThePublishedPrompt(t *testing.T) {
 	s := settings(t, "weekly-days")
 	s["prompt.md"] = []byte("A prompt of the user's own.\n")
 	dir := logRepo(t, c, s, "")
-	res := runCode(t, w, "Load day", codeRun{
-		Items: []map[string]any{{"day": c.day}},
-		Nodes: withConfig(dir),
-	})
+	res := runCode(t, w, "Load day", loadDay(dir, c.day))
 	assert.Equal(t, "A prompt of the user's own.\n", res.Out[0]["system"])
 }
 
@@ -340,7 +346,7 @@ func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
 		writeFile(t, dir, ".devtrack/"+name, fixtures.V1(t, "devtrack/"+name))
 	}
 
-	res := runCode(t, w, "Load day", codeRun{Items: []map[string]any{{"day": "2026-12-01"}}, Nodes: withConfig(dir)})
+	res := runCode(t, w, "Load day", loadDay(dir, "2026-12-01"))
 
 	require.Len(t, res.Out, 1)
 	out := res.Out[0]
@@ -358,10 +364,7 @@ func TestLoadDayWithoutEventsMakesNoReport(t *testing.T) {
 	w := load(t, dailyFile)
 	c := reportCase{day: "2026-12-03"}
 	dir := logRepo(t, c, settings(t, "weekly-days"), "")
-	res := runCode(t, w, "Load day", codeRun{
-		Items: []map[string]any{{"day": c.day}},
-		Nodes: withConfig(dir),
-	})
+	res := runCode(t, w, "Load day", loadDay(dir, c.day))
 	require.Len(t, res.Out, 1)
 	assert.Equal(t, true, res.Out[0]["empty"])
 }
@@ -388,10 +391,7 @@ func TestLoadDayRefusesWhatItCannotRender(t *testing.T) {
 			s := maps.Clone(published)
 			change(s)
 			dir := logRepo(t, c, s, "")
-			res := tryCode(t, w, "Load day", codeRun{
-				Items: []map[string]any{{"day": c.day}},
-				Nodes: withConfig(dir),
-			})
+			res := tryCode(t, w, "Load day", loadDay(dir, c.day))
 			assert.NotEmpty(t, res.Error)
 		})
 	}
@@ -409,10 +409,7 @@ func TestLoadDayRefusesChangeRecordsItCannotRead(t *testing.T) {
 			c := reportCase{day: "2026-12-03", local: []string{"requests.input.jsonl"}}
 			dir := logRepo(t, c, settings(t, "weekly-days"), "")
 			writeFile(t, dir, "events/2026/12/03.changes.json", []byte(b))
-			res := tryCode(t, w, "Load day", codeRun{
-				Items: []map[string]any{{"day": c.day}},
-				Nodes: withConfig(dir),
-			})
+			res := tryCode(t, w, "Load day", loadDay(dir, c.day))
 			assert.Contains(t, res.Error, "change records")
 		})
 	}

@@ -16,12 +16,9 @@ import (
 // asks for exactly these in NODE_FUNCTION_ALLOW_BUILTIN.
 var builtins = []string{"crypto", "fs", "path"}
 
-// runner runs one Code node's JavaScript the way n8n does in "Run Once for
-// All Items" mode, with $input, $(name), $runIndex, $getWorkflowStaticData,
-// this.helpers.getBinaryDataBuffer and a require limited to the allowed
-// builtins. With "now" set, new Date() and Date.now() give that time. It reads
-// the run from stdin and writes the returned items and the static data to
-// stdout.
+// runner runs a Code node's JavaScript as n8n's "Run Once for All Items" mode
+// does, reading the codeRun from stdin and writing the returned items and the
+// static data to stdout.
 const runner = `
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 if (input.now) {
@@ -32,8 +29,14 @@ if (input.now) {
     static now() { return now; }
   };
 }
-const wrap = (items) => {
-  const all = (items || []).map((j, i) => ({ json: j, binary: (input.binary && input.binary[i]) ? { data: {} } : undefined }));
+const only = (j) => new Proxy(j, {
+  get: (o, k) => {
+    if (typeof k === 'string' && !(k in o) && k !== 'toJSON' && k !== 'then') throw new Error('reads ' + k + ' from $input, which its input does not carry');
+    return o[k];
+  },
+});
+const wrap = (items, strict) => {
+  const all = (items || []).map((j, i) => ({ json: strict ? only(j) : j, binary: (input.binary && input.binary[i]) ? { data: {} } : undefined }));
   return { first: () => all[0] };
 };
 const nodes = input.nodes || {};
@@ -47,7 +50,7 @@ const req = (m) => { if (!allowed.has(m)) throw new Error('module not allowed: '
 const self = { helpers: { getBinaryDataBuffer: async (i, prop) => Buffer.from(input.binary[i][prop], 'base64') } };
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const fn = new AsyncFunction('$input', '$', '$runIndex', '$getWorkflowStaticData', 'require', input.code);
-fn.call(self, wrap(input.items), $, input.runIndex || 0, () => staticData, req)
+fn.call(self, wrap(input.items, input.strict), $, input.runIndex || 0, () => staticData, req)
   .then((out) => process.stdout.write(JSON.stringify({ out: (out || []).map((o) => o.json), staticData })))
   .catch((e) => process.stdout.write(JSON.stringify({ error: String(e && e.stack || e) })));
 `
@@ -59,7 +62,8 @@ type codeRun struct {
 	Binary     []map[string][]byte         `json:"binary,omitempty"` // per item, by property
 	RunIndex   int                         `json:"runIndex"`
 	StaticData map[string]any              `json:"staticData,omitempty"`
-	Now        string                      `json:"now,omitempty"` // RFC 3339; empty: the real clock
+	Now        string                      `json:"now,omitempty"`    // RFC 3339; empty: the real clock
+	Strict     bool                        `json:"strict,omitempty"` // reading a field the items lack throws
 }
 
 // withConfig returns the Config node's output for a log repo at dir, as the
@@ -163,6 +167,29 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			assert.Equal(t, copies[what][0], c, what)
 		}
 	}
+}
+
+func TestCodeNodesReadOnlyWhatTheirInputCarries(t *testing.T) {
+	t.Parallel()
+	// An Execute Command node hands on the command's result alone, so a Code
+	// node after one must take anything else from the node that has it.
+	day := "2026-12-01"
+	dir := logRepo(t, reportCase{day: day, local: []string{"day.input.jsonl"}}, settings(t, "weekly-days"), "")
+	checked := 0
+	for _, file := range workflowFiles {
+		w := load(t, file)
+		for _, n := range w.ofType("n8n-nodes-base.code") {
+			for _, from := range w.prev(n.Name) {
+				if w.node(t, from).Type != "n8n-nodes-base.executeCommand" {
+					continue
+				}
+				checked++
+				res := tryCode(t, w, n.Name, loadDay(dir, day))
+				assert.Empty(t, res.Error, "%s: %s after %s", file, n.Name, from)
+			}
+		}
+	}
+	assert.Equal(t, 2, checked)
 }
 
 // exprRunner evaluates an n8n expression ("=" then text with {{ }} parts)

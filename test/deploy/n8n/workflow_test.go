@@ -99,6 +99,20 @@ func (w workflow) next(from string, out int) []string {
 	return names
 }
 
+// prev returns the names of the nodes whose main outputs connect to name.
+func (w workflow) prev(name string) []string {
+	var names []string
+	for from, outs := range w.Connections {
+		for _, out := range outs["main"] {
+			if slices.ContainsFunc(out, func(c connection) bool { return c.Node == name }) {
+				names = append(names, from)
+				break
+			}
+		}
+	}
+	return names
+}
+
 func TestWorkflowsAreImportable(t *testing.T) {
 	t.Parallel()
 	entries, err := os.ReadDir(deployDir(t))
