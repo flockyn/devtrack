@@ -16,6 +16,12 @@ const (
 	ModeRemote = "remote"
 )
 
+// Remote mode triggers: what starts the report after the push.
+const (
+	TriggerWebhook = "webhook" // devtrack daily calls the webhook
+	TriggerPush    = "push"    // the log repo's host calls n8n on the push
+)
+
 // Config is the whole config file.
 type Config struct {
 	Version    int       `toml:"version"`
@@ -79,6 +85,7 @@ type Pipeline struct {
 type Remote struct {
 	Webhook string `toml:"webhook"`
 	Secret  Secret `toml:"secret"`
+	Trigger string `toml:"trigger"` // webhook or push
 }
 
 // Archive controls the year-end archive.
@@ -101,7 +108,7 @@ func Default() Config {
 			WaitDeadline: "19:00",
 		},
 		Report:   Report{Format: report.FormatWeeklyDays, Prompt: "default"},
-		Pipeline: Pipeline{Mode: ModeLocal},
+		Pipeline: Pipeline{Mode: ModeLocal, Remote: Remote{Trigger: TriggerWebhook}},
 		Archive: Archive{
 			Enabled:         true,
 			Grace:           "7d",
