@@ -27,7 +27,7 @@ func (c Capturer) Capture(ctx context.Context, dir, sha string) (*Record, error)
 		return nil, nil
 	}
 	args := []string{"-C", dir, "-c", "core.quotepath=off", "show", "--no-color", "--no-ext-diff",
-		"--no-textconv", "--no-renames", "--format=%P%x00%b%x00", "--numstat"}
+		"--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--format=%P%x00%b%x00", "--numstat"}
 	if c.Mode == ModeLines {
 		args = append(args, "--patch", "--unified=0")
 	}
@@ -130,9 +130,11 @@ type parser struct {
 	body       string
 	merge      bool
 	files      []File
-	counted    bool // the numstat lines were all read
-	file       int  // the file of the patch being read
-	add        int  // the lines left in the hunk being read
+	counted    bool            // the numstat lines were all read
+	file       int             // the file of the patch section being read, or -1 when unknown
+	old        string          // the section's "---" path
+	used       map[string]bool // the paths whose section was read
+	add        int             // the lines left in the hunk being read
 	del        int
 	changed    int
 	over       bool
@@ -151,8 +153,11 @@ func (p *parser) line(s string) bool {
 	case p.add > 0 || p.del > 0:
 		return p.changedLine(s)
 	case strings.HasPrefix(s, "diff --git "):
-		p.counted = true
-		p.file++
+		p.counted, p.file, p.old = true, -1, ""
+	case p.counted && strings.HasPrefix(s, "--- "):
+		p.old = sectionPath(s[4:], "a/")
+	case p.counted && strings.HasPrefix(s, "+++ "):
+		p.section(sectionPath(s[4:], "b/"))
 	case strings.HasPrefix(s, "@@ "):
 		p.hunk(s)
 	case !p.counted:
@@ -197,13 +202,43 @@ func (p *parser) numstat(s string) {
 	p.files = append(p.files, f)
 }
 
+// section matches the patch section to its file by path, the new one or
+// the old for a deleted file. A path unknown or read before matches none.
+func (p *parser) section(path string) {
+	if path == "" {
+		path = p.old
+	}
+	if p.used == nil {
+		p.used = map[string]bool{}
+	}
+	for i, f := range p.files {
+		if path != "" && f.Path == path && !p.used[path] {
+			p.file, p.used[path] = i, true
+			return
+		}
+	}
+}
+
+// sectionPath returns the path of a "---" or "+++" line's rest without
+// prefix, or "" for /dev/null.
+func sectionPath(rest, prefix string) string {
+	path, ok := strings.CutPrefix(unquote(strings.TrimSuffix(rest, "\t")), prefix)
+	if !ok {
+		return ""
+	}
+	return path
+}
+
 // hunk starts a hunk of the current file.
 func (p *parser) hunk(s string) {
 	m := hunkHeader.FindStringSubmatch(s)
-	if m == nil || p.file < 0 || p.file >= len(p.files) {
+	if m == nil {
 		return
 	}
 	p.del, p.add = count(m[1]), count(m[2])
+	if p.file < 0 {
+		return
+	}
 	if f := &p.files[p.file]; f.Skipped == "" {
 		f.Hunks = append(f.Hunks, s)
 	}
@@ -226,6 +261,9 @@ func (p *parser) changedLine(s string) bool {
 	case strings.HasPrefix(s, "-"):
 		p.del--
 	default:
+		return true
+	}
+	if p.file < 0 {
 		return true
 	}
 	f := &p.files[p.file]

@@ -156,3 +156,42 @@ func TestCaptureOutOfTimeRecordsNothing(t *testing.T) {
 	assert.Nil(t, r)
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
+
+func TestCaptureMatchesEachSectionToItsFileAcrossATypeChange(t *testing.T) {
+	dir := newRepo(t)
+	pw := "db_pass" + "word: "
+	commit(t, dir, map[string]string{"a.go": "package a\n", "a.secret.yaml": pw + "old\n", "b.go": "package b\n"}, "add")
+	require.NoError(t, os.Remove(filepath.Join(dir, "a.go")))
+	if err := os.Symlink("b.go", filepath.Join(dir, "a.go")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	sha := commit(t, dir, map[string]string{"a.secret.yaml": pw + "new\nother: 1\n", "b.go": "package b\n\nvar x = 1\n"}, "swap")
+
+	r := capture(t, Capturer{Mode: ModeLines, MaxLines: 400}, dir, sha)
+
+	require.NotNil(t, r)
+	require.Len(t, r.Files, 3)
+	assert.Equal(t, "a.secret.yaml", r.Files[1].Path)
+	assert.Empty(t, r.Files[1].Hunks)
+	assert.Equal(t, "b.go", r.Files[2].Path)
+	assert.Equal(t, []string{"@@ -1,0 +2,2 @@ package b", "+", "+var x = 1"}, r.Files[2].Hunks)
+	for _, h := range r.Files[0].Hunks {
+		assert.NotContains(t, h, "word")
+	}
+}
+
+func TestCaptureKeepsEachFilesLinesAcrossARename(t *testing.T) {
+	dir := newRepo(t)
+	commit(t, dir, map[string]string{"old.go": "package a\n\nvar y = 2\n"}, "add")
+	fixtures.Git(t, dir, "mv", "old.go", "keys.secret.go")
+	sha := commit(t, dir, map[string]string{"z.go": "package z\n"}, "rename")
+
+	r := capture(t, Capturer{Mode: ModeLines, MaxLines: 400}, dir, sha)
+
+	require.NotNil(t, r)
+	require.Len(t, r.Files, 3)
+	assert.Equal(t, File{Path: "keys.secret.go", Add: 3, Skipped: SkipSecretFile}, r.Files[0])
+	assert.Equal(t, "old.go", r.Files[1].Path)
+	assert.Equal(t, []string{"@@ -1,3 +0,0 @@", "-package a", "-", "-var y = 2"}, r.Files[1].Hunks)
+	assert.Equal(t, []string{"@@ -0,0 +1 @@", "+package z"}, r.Files[2].Hunks)
+}
