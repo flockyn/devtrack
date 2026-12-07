@@ -37,6 +37,9 @@ func TestDailyUploadsTheDocxToDrive(t *testing.T) {
 	assert.Equal(t, []string{"Upload to Drive"}, w.next("In Drive?", 1))
 	assert.Equal(t, "update", w.node(t, "Update in Drive").Parameters["operation"])
 	assert.Equal(t, "upload", w.node(t, "Upload to Drive").Parameters["operation"])
+	// Drive answers with only id and name unless asked for more; the card links webViewLink.
+	assert.Equal(t, map[string]any{"fields": []any{"id", "name", "webViewLink"}}, w.node(t, "Update in Drive").Parameters["options"])
+	assert.Equal(t, map[string]any{"simplifyOutput": false}, w.node(t, "Upload to Drive").Parameters["options"])
 	assert.Equal(t, []string{"Report card"}, w.next("Update in Drive", 0))
 	assert.Equal(t, []string{"Report card"}, w.next("Upload to Drive", 0))
 }

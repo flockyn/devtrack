@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"unicode/utf8"
+	"unicode/utf16"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,7 +49,7 @@ func telegramHTML(t *testing.T, n node, s string) {
 	t.Helper()
 	fields, _ := n.Parameters["additionalFields"].(map[string]any)
 	require.Equal(t, "HTML", fields["parse_mode"], "%s: n8n sends legacy Markdown without a parse mode", n.Name)
-	require.LessOrEqual(t, utf8.RuneCountInString(s), 4096, "%s: too long for one message", n.Name)
+	require.LessOrEqual(t, len(utf16.Encode([]rune(s))), 4096, "%s: too long for one message", n.Name)
 	var open []string
 	for i := 0; i < len(s); {
 		switch s[i] {
@@ -206,12 +206,12 @@ func TestTelegramMessagesAreEscapedHTML(t *testing.T) {
 				continue
 			}
 			found[file] = append(found[file], n.Name)
-			if file == dailyFile && cards[n.Name] {
-				continue // sends HTML, which TestReportCard* and TestDailyStatusMessages check
-			}
 			fields, _ := n.Parameters["additionalFields"].(map[string]any)
 			assert.Equal(t, "HTML", fields["parse_mode"], "%s: %s", file, n.Name)
 			assert.Equal(t, false, fields["appendAttribution"], "%s: %s", file, n.Name)
+			if file == dailyFile && cards[n.Name] {
+				continue // sends HTML, which TestReportCard* and TestDailyStatusMessages check
+			}
 			text, _ := n.Parameters["text"].(string)
 			assert.True(t, strings.HasPrefix(text, "={{ (") && strings.HasSuffix(text, ")"+escapeHTML+" }}"),
 				"%s: %s escapes its whole text: %s", file, n.Name, text)

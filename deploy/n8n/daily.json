@@ -468,7 +468,13 @@
         },
         "changeFileContent": true,
         "inputDataFieldName": "data",
-        "updateFields": {}
+        "options": {
+          "fields": [
+            "id",
+            "name",
+            "webViewLink"
+          ]
+        }
       },
       "id": "18d516d0-4fc5-44c7-a6f9-185aeb869b12",
       "name": "Update in Drive",
@@ -502,7 +508,9 @@
           "mode": "id"
         },
         "inputDataFieldName": "data",
-        "options": {}
+        "options": {
+          "simplifyOutput": false
+        }
       },
       "id": "9e6dfc08-7a38-4c0e-af86-047c107f543a",
       "name": "Upload to Drive",
