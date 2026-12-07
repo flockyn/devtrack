@@ -17,7 +17,7 @@ const SkipSecret = "secret"
 // a match that is no secret.
 type secret struct {
 	re   *regexp.Regexp
-	keep func(match string) bool
+	keep func(line string, m []int) bool
 }
 
 var secrets = []secret{
@@ -44,18 +44,18 @@ var secrets = []secret{
 	{re: regexp.MustCompile(`(?i)(\b[\w.-]*(?:password|passwd|pwd|secret|token|api_?key|access_?key|auth_?key|credential)[\w.-]*["']?\s*(?::=|=>|=|:)\s*["'])[^"'\s]{3,}(["'])`)},
 	// An unquoted value of such a name, as YAML, INI, properties files and
 	// connection strings give it; a value going on into code is left alone.
-	{re: regexp.MustCompile(`(?i)(\b[\w.-]*` + secretName + `[\w.-]*["']?[ \t]*[:=][ \t]*)` + unquotedValue + `([\s;,&"'` + "`" + `)\]}]|$)`), keep: noValue},
+	{re: regexp.MustCompile(`(?i)(\b[\w.-]*` + secretName + `[\w.-]*["']?[ \t]*[:=][ \t]*)` + unquotedValue + `([\s;,&"'` + "`" + `)\]}]|$)`), keep: onMatch(noValue)},
 	// An unquoted value of such an environment variable.
 	{re: regexp.MustCompile(`^(\s*(?:export\s+)?[A-Z0-9_]*(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|APIKEY|ACCESS_KEY|PRIVATE_KEY|CREDENTIALS?)[A-Z0-9_]*\s*=\s*)[^\s"'$]\S*()$`)},
-	// Email addresses, phone numbers, IP addresses and host names, but for
-	// the example and local ones.
-	{re: regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b`), keep: exampleEmail},
+	// Email addresses, phone numbers, IP addresses, and host names where a
+	// host is expected, but for the example and local ones.
+	{re: regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}\b`), keep: onMatch(exampleEmail)},
 	{re: regexp.MustCompile(`\+\d{1,3}[ .-]?\(?\d{1,4}\)?(?:[ .-]?\d{2,4}){2,4}\b`)},
 	{re: regexp.MustCompile(`\(\d{3}\) ?\d{3}[ .-]\d{4}\b`)},
 	{re: regexp.MustCompile(`\b\d{3}[.-]\d{3}[.-]\d{4}\b`)},
-	{re: regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`), keep: exampleIP},
-	{re: regexp.MustCompile(`\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b`), keep: exampleIP},
-	{re: regexp.MustCompile(`\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|net|org|io|dev|app|cloud|ai|co|info|biz|tech|xyz|site|online|internal|local|lan|corp|intranet|(?:co|com|ac|or|go|net|org)\.[a-z]{2})\b`), keep: exampleHost},
+	{re: regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`), keep: versionOrExampleIP},
+	{re: regexp.MustCompile(`\b(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}\b`), keep: onMatch(exampleIP)},
+	{re: regexp.MustCompile(`(?i)(` + hostContext + `)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\b()`), keep: exampleHostIn},
 }
 
 const (
@@ -83,7 +83,7 @@ func maskSecrets(line string) (string, bool) {
 		var b strings.Builder
 		last := 0
 		for _, m := range s.re.FindAllStringSubmatchIndex(line, -1) {
-			if s.keep != nil && s.keep(line[m[0]:m[1]]) {
+			if s.keep != nil && s.keep(line, m) {
 				continue
 			}
 			found = true
@@ -132,6 +132,44 @@ func maskHunks(hunks []string) ([]string, bool) {
 	}
 	return out, found
 }
+
+// hostContext is what comes before a host: a URL's scheme or user, or a
+// key naming a host, such as "host:", "DB_HOST=" or a Host header.
+const hostContext = `://|(?:»|[\w.%+-])@|\b[\w.-]*(?:host|hostname|server|domain|endpoint)["']?[ \t]*(?::=|=>|[:=])[ \t]*["']?`
+
+var (
+	afterHostContext = regexp.MustCompile(`(?i)(?:` + hostContext + `)$`)
+	versionBefore    = regexp.MustCompile(`(?i)(?:v|==|[<>~!]=|\^|~>?|version.*)$`)
+)
+
+// onMatch makes a keep function of f, which is given the whole match.
+func onMatch(f func(match string) bool) func(string, []int) bool {
+	return func(line string, m []int) bool { return f(line[m[0]:m[1]]) }
+}
+
+// exampleHostIn reports whether the host a host pattern matched in line is
+// an example one.
+func exampleHostIn(line string, m []int) bool {
+	return exampleHost(strings.ToLower(line[m[3]:m[4]]))
+}
+
+// versionOrExampleIP reports whether the IPv4 address matched in line is an
+// example one, or a public one that reads as a version number: after "v",
+// "==" or the word version, and not where a host is expected.
+func versionOrExampleIP(line string, m []int) bool {
+	s, before := line[m[0]:m[1]], line[:m[0]]
+	if exampleIP(s) {
+		return true
+	}
+	ip := netip.MustParseAddr(s)
+	if ip.IsPrivate() || ip.IsLinkLocalUnicast() || sharedRange.Contains(ip) || afterHostContext.MatchString(before) {
+		return false
+	}
+	return versionBefore.MatchString(before)
+}
+
+// sharedRange is the address space shared by carriers, often used inside.
+var sharedRange = netip.MustParsePrefix("100.64.0.0/10")
 
 // exampleEmail reports whether the address is at an example domain.
 func exampleEmail(addr string) bool {

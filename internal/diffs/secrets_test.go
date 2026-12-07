@@ -29,6 +29,55 @@ var (
 	awsSecret   = "wJalrXUtnFEMI" + "/K7MDENG/bPxRfiCY" + "EXAMPLEKEY"
 )
 
+func TestMaskSecretsMasksHostsInHostContexts(t *testing.T) {
+	tests := map[string]struct{ line, want string }{
+		"host key":            {"DB_HOST=db.ACME.COM", "DB_HOST=«redacted»"},
+		"quoted host key":     {`"server": "sql01.corp.acme.de",`, `"server": "«redacted»",`},
+		"Host header":         {"Host: api.acme.de", "Host: «redacted»"},
+		"country-code URL":    {"see https://build.Acme.co.id/x", "see https://«redacted»/x"},
+		"after a masked user": {"ssh://«redacted»@build.acme.dev:22", "ssh://«redacted»@«redacted»:22"},
+		"private IP":          {"version = 10.1.2.3", "version = «redacted»"},
+		"public IP":           {"ip=52.1.2.3", "ip=«redacted»"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			got, found := maskSecrets(tt.line)
+			assert.Equal(t, tt.want, got)
+			assert.True(t, found)
+		})
+	}
+}
+
+func TestMaskSecretsLeavesCodeThatLooksLikeAHostAlone(t *testing.T) {
+	for _, line := range []string{
+		`logger.info("saved order")`,
+		"self.app.run()",
+		"ctx.app.use(router)",
+		`import "github.com/acme/billing/internal/ledger"`,
+		`	"github.com/acme/billing/internal/ledger"`,
+		`const version = "2.10.3.4"`,
+		`pkg==2.10.3.4`,
+		`release("v2.10.3.4")`,
+		"user.profile.site.url",
+	} {
+		got, found := maskSecrets(line)
+		assert.Equal(t, line, got)
+		assert.False(t, found, line)
+	}
+}
+
+func TestCaptureStrictKeepsCodeThatLooksLikeAHost(t *testing.T) {
+	dir := newRepo(t)
+	sha := commit(t, dir, map[string]string{"log.go": "package log\n\nimport \"github.com/acme/x\"\n\nfunc f() { logger.info(\"saved\") }\n"}, "log")
+
+	r := capture(t, Capturer{Mode: ModeLines, MaxLines: 400, Strict: true}, dir, sha)
+
+	require.NotNil(t, r)
+	require.Len(t, r.Files, 1)
+	assert.Empty(t, r.Files[0].Skipped)
+	assert.Contains(t, r.Files[0].Hunks, "+func f() { logger.info(\"saved\") }")
+}
+
 func TestMaskSecretsMasksUnquotedSecrets(t *testing.T) {
 	tests := map[string]struct{ line, want string }{
 		"compose variable":  {"      POSTGRES_PASSWORD: " + plainPass, "      POSTGRES_PASSWORD: «redacted»"},
