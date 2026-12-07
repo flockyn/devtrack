@@ -18,6 +18,7 @@ const (
 	SkipExcluded   = "excluded"
 	SkipBinary     = "binary"
 	SkipGenerated  = "generated"
+	SkipDocs       = "docs"
 )
 
 // skipPatterns are the built-in path globs whose files keep no lines, with
@@ -43,8 +44,14 @@ func pathReason(p string, exclude []string) string {
 	if matchAny(exclude, p) {
 		return SkipExcluded
 	}
+	if matchAny(docPatterns, p) {
+		return SkipDocs
+	}
 	return ""
 }
+
+// docPatterns are the path globs of documentation files.
+var docPatterns = []string{"*.md", "*.rst", "*.adoc", "*.txt", "README*", "CHANGELOG*", "docs/**"}
 
 // matchAny reports whether one of patterns matches p, ignoring case.
 func matchAny(patterns []string, p string) bool {

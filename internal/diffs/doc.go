@@ -22,7 +22,9 @@
 // "secret file" (.env*, *.pem, *.key, *.p12, *secret*, *credential*,
 // *.tfvars), "config" (config/**, deploy/**, k8s/**), "lock file" (*.lock,
 // go.sum, package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml, *.lockb),
-// "vendored" (vendor/**, node_modules/**) or "excluded". A pattern without
+// "vendored" (vendor/**, node_modules/**), "excluded", or "docs" for
+// documentation (*.md, *.rst, *.adoc, *.txt, README*, CHANGELOG*, docs/**),
+// so a docs-only commit still shows as work. A pattern without
 // "/" matches the file name; any other matches the path from any of its
 // folders, "**" matching any number of folders. A binary file, as git's
 // line counts tell, is skipped as "binary", and a file with "generated" or

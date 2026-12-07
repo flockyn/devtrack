@@ -45,6 +45,27 @@ func TestPathReasonSkipsExcludedPatterns(t *testing.T) {
 	assert.Equal(t, "", pathReason("internal/auth/session.go", exclude))
 }
 
+func TestPathReasonMarksDocumentation(t *testing.T) {
+	for _, p := range []string{"README.md", "guide/setup.rst", "manual.adoc", "notes.txt", "README", "CHANGELOG",
+		"docs/index.html", "site/docs/logo.svg"} {
+		assert.Equal(t, "docs", pathReason(p, nil), p)
+	}
+	assert.Equal(t, "", pathReason("internal/docsite/render.go", nil))
+}
+
+func TestCaptureKeepsOnlyPathAndCountsOfDocs(t *testing.T) {
+	dir := newRepo(t)
+	sha := commit(t, dir, map[string]string{"README.md": "# App\n\nRun it.\n", "docs/setup.html": "<p>Setup</p>\n"}, "docs: explain setup")
+
+	r := capture(t, Capturer{Mode: ModeLines, MaxLines: 400}, dir, sha)
+
+	require.NotNil(t, r)
+	assert.Equal(t, []File{
+		{Path: "README.md", Add: 3, Skipped: "docs"},
+		{Path: "docs/setup.html", Add: 1, Skipped: "docs"},
+	}, r.Files)
+}
+
 func TestCaptureKeepsOnlyPathAndCountsOfSkippedFiles(t *testing.T) {
 	dir := newRepo(t)
 	sha := commit(t, dir, map[string]string{
