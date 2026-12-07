@@ -400,7 +400,8 @@ func generatedLines(section, old, plain []byte) []byte {
 
 // settle returns old without the lines that an earlier merge generated and
 // the data no longer has, and with each indented hand-written line whose parent
-// is gone moved to the top as a top-level bullet, with the lines below it.
+// is gone moved to the top as a top-level bullet, with the lines below it. A
+// Done item whose meta changed is the plain list's item of the same title.
 func settle(old, plain, generated []byte) []byte {
 	all := lines(old)
 	body := all[1:]
@@ -408,6 +409,7 @@ func settle(old, plain, generated []byte) []byte {
 	gen, data, urls := lineSet(generated), lineSet(plain), urlSet(plain)
 	hand := func(i int) bool { return isHandWritten(body[i], data, urls) }
 	stale := func(i int) bool { return hand(i) && gen[normalize(body[i])] }
+	renewed := renew(body, plain, stale)
 	cut := make([]int, len(body))
 	var moved, rest []string
 	for i, line := range body {
@@ -429,13 +431,45 @@ func settle(old, plain, generated []byte) []byte {
 			rest = append(rest, line)
 		}
 	}
-	if len(rest) == len(body) {
+	if len(rest) == len(body) && !renewed {
 		return old
 	}
 	if moved != nil {
 		moved = append([]string{""}, moved...)
 	}
 	return []byte(strings.Join(slices.Concat(all[:1], moved, rest), "\n") + "\n")
+}
+
+// titlePattern matches a Done item's start, "- **title**", before its meta.
+var titlePattern = regexp.MustCompile(`^[-*+] (\*\*.+?\*\*)(?: · |$)`)
+
+// itemTitle returns the bold title of a Done item line, or "".
+func itemTitle(line string) string {
+	if m := titlePattern.FindStringSubmatch(line); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// renew replaces each stale Done item of body with the item of plain that has
+// its title and that body lacks, so the lines below it keep their parent. It
+// reports whether it replaced any.
+func renew(body []string, plain []byte, stale func(int) bool) bool {
+	have := lineSet([]byte(strings.Join(body, "\n")))
+	items := map[string]string{}
+	for _, line := range lines(plain) {
+		if t := itemTitle(line); t != "" && !have[normalize(line)] && items[t] == "" {
+			items[t] = line
+		}
+	}
+	renewed := false
+	for i, line := range body {
+		if t := itemTitle(line); items[t] != "" && stale(i) {
+			body[i], renewed = items[t], true
+			delete(items, t)
+		}
+	}
+	return renewed
 }
 
 // userPrompt asks for the merge of the old section, if any, with plain.

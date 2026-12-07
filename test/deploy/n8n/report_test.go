@@ -562,6 +562,43 @@ func TestDailyMergesADayAgainAsLocalMode(t *testing.T) {
 	}
 }
 
+// TestDailyKeepsAHandWrittenLineUnderAnItemWhoseTimeGrew merges a day, adds
+// a line under app's item by hand, then merges it again after a later push.
+func TestDailyKeepsAHandWrittenLineUnderAnItemWhoseTimeGrew(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	first := reportCase{format: "weekly-days", day: "2026-12-04", local: []string{"checkouts.input.jsonl"}, answers: []answer{dataOnly}}
+	again := first
+	again.local, again.answers = []string{"checkouts.input.jsonl", "later.input.jsonl"}, []answer{failing}
+	item, pairing := "- **app** · app · in progress · 09:30\n", "    - Pairing with QA\n"
+	addPairing := func(dir, rel string) {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		b, err := os.ReadFile(path)
+		require.NoError(t, err)
+		require.Contains(t, string(b), item)
+		require.NoError(t, os.WriteFile(path, []byte(strings.Replace(string(b), item, item+pairing, 1)), 0o644))
+	}
+	generated := "events/2026/12/04.generated.md"
+
+	sum, _, settings := localMode(t, first)
+	local := logRepo(t, first, settings, sum.Path)
+	writeFile(t, local, sum.Path, sum.Doc)
+	writeFile(t, local, generated, sum.Generated)
+	addPairing(local, sum.Path)
+	sum, _, _ = localModeIn(t, again, local)
+
+	remote := logRepo(t, first, settings, sum.Path)
+	remoteMode(t, w, remote, first)
+	addPairing(remote, sum.Path)
+	l, _ := eventFiles(t, again)
+	writeFile(t, remote, "events/2026/12/04.jsonl", l)
+	out, _ := remoteMode(t, w, remote, again)
+
+	assert.Equal(t, "## Friday - Dec_04\n\n**✅ Done**\n\n- **app** · app · in progress · 09:30–11:45\n    - Add the x\n"+pairing,
+		string(sum.Section))
+	assert.Equal(t, string(sum.Section), out["section"])
+}
+
 // TestCheckAnswerAcceptsTheLabelsOfThePlainList checks an answer whose
 // headings and labels all come from the plain list, as Validate does.
 func TestCheckAnswerAcceptsTheLabelsOfThePlainList(t *testing.T) {

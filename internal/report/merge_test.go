@@ -272,7 +272,8 @@ func TestMergeAgainReplacesTheLinesOfAnEarlierMergeGolden(t *testing.T) {
 
 func TestMergeAgainAsksTheLLMWithoutTheLinesOfAnEarlierMerge(t *testing.T) {
 	cur := mergedOnce(t)
-	current := "## Friday - Dec_05\n\n- Called the bank about the sandbox\n\n**✅ Done**\n\n    - Add login form\n"
+	current := "## Friday - Dec_05\n\n- Called the bank about the sandbox\n\n**✅ Done**\n\n" +
+		"- **app** · app · open, checks failed · [#7](https://github.com/acme/app/pull/7)\n    - Add login form\n"
 	model := mocks.NewMockLLM(t)
 	m := newMerger(t, model)
 	plain, err := m.Format.RenderDay(branchDay(true))
@@ -316,6 +317,33 @@ func TestMergeAgainKeepsAHandWrittenLineUnderItsParentGolden(t *testing.T) {
 	plain, err := newMerger(t, nil).Format.RenderDay(requestDay("Review onboarding docs", "passed"))
 	require.NoError(t, err)
 	assert.Equal(t, string(got.Section), string(Fallback(got.Section, plain)), "a second fallback changes nothing")
+}
+
+// clockDay is a day of app's branch in progress since 09:30, until to if set.
+func clockDay(to string) Day {
+	return Day{Date: date(2025, 12, 5), Tasks: []Task{{Repo: "app", Time: TimeRange{"09:30", to}, Lines: []string{"Add login form"},
+		Changes: []Change{{Branch: "feat/login", State: "in progress"}}}}}
+}
+
+func TestMergeAgainKeepsAHandWrittenLineUnderAnItemWhoseMetaChanged(t *testing.T) {
+	pairing := "    - Pairing with QA"
+	for name, c := range map[string]struct {
+		before, after Day
+		item          string
+	}{
+		"the time grows": {clockDay(""), clockDay("11:45"), "- **app** · app · in progress · 09:30–11:45\n"},
+		"the status changes": {branchDay(false), branchDay(true),
+			"- **app** · app · open, checks failed · [#7](https://github.com/acme/app/pull/7)\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cur := mergedWith(t, c.before, "Add login form", pairing)
+
+			got, err := newMerger(t, nil).Merge(t.Context(), cur, c.after)
+
+			require.NoError(t, err)
+			assert.Equal(t, "## Friday - Dec_05\n\n**✅ Done**\n\n"+c.item+"    - Add login form\n"+pairing+"\n", string(got.Section))
+		})
+	}
 }
 
 func TestMergeAgainMakesAHandWrittenLineWhoseParentIsGoneTopLevelGolden(t *testing.T) {
