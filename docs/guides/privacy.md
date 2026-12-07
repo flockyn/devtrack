@@ -29,23 +29,23 @@ Events are recorded only when both are true:
 
 ## What is never recorded
 
-- Source code, diffs, file names and file contents.
-- Commit message bodies: only the subject line.
+- Source code, diffs, file names and file contents, unless you turn on [commit changes](#commit-changes).
+- Commit message bodies: only the subject line, unless you turn on commit changes.
 - Credentials: user names and passwords are stripped from remote URLs, and tokens stay in your config file.
 - Anything in repositories outside your roots. The hooks are added only for the roots, through `includeIf` sections
   in your global Git config; other repositories are not touched.
 
 The hooks make no network calls. Each one runs the repository's own hook first and keeps its result, then records
-the event with at most four local Git calls.
+the event with at most four local Git calls, and one more for commit changes when they are on.
 
 ## Where it goes
 
 | Destination | What it gets | When |
 |---|---|---|
 | Your machine | the events, in the data directory, readable only by you | as you work |
-| Your log repository | the events (`events/YYYY/MM/DD.jsonl`), the merge and pull requests found, the report settings in `.devtrack/`, and the reports | on each daily run |
+| Your log repository | the events (`events/YYYY/MM/DD.jsonl`), the merge and pull requests found, the commit changes if they are on (`events/YYYY/MM/DD.diffs.jsonl`), the report settings in `.devtrack/`, and the reports | on each daily run |
 | Your code hosts | which branches of which projects to look up, with your token; with `mine = true`, a request for the requests you worked on that day | on each daily run, only for remotes on that host, or always with `mine = true` |
-| Your LLM provider | the prompt, the day's section as it is, and the day's data: entries, commit subjects, request titles and links, repository and branch names | on each daily run with an `[llm]` section |
+| Your LLM provider | the prompt, the day's section as it is, and the day's data: entries, commit subjects, request titles and links, repository and branch names, and the commit changes if they are on | on each daily run with an `[llm]` section, or from n8n in remote mode |
 | Your outputs | the report section or file | after each daily run |
 | Your n8n | everything in the log repository, which it reads | in remote mode |
 | GitHub | a request for the latest release | only when you run `devtrack update` |
@@ -59,6 +59,48 @@ report is the plain list of the day's data.
 DevTrack has no telemetry and no account. It talks only to the services in your config, and to GitHub when you
 update it.
 
+## Commit changes
+
+A commit subject says little: `fix: handle nil token in refresh` cannot become "users whose session ran out are now
+signed out cleanly" without knowing what changed. With `[diffs]` the commit hook records more, filtered on your
+machine before anything leaves it. It is off by default, and you choose it per repository: `diffs.mode` for all of
+them, and `[[diffs.override]]` by folder or by code host (see the [configuration guide](configuration.md#diffs)).
+
+| Mode | What is recorded |
+|---|---|
+| `off` | nothing beyond the events above |
+| `stats` | the commit message body, and each changed file's path with its added and removed line counts |
+| `lines` | `stats`, plus the changed lines themselves, without context lines, after the filters below |
+
+Where it goes: the push copies the records to your log repository (`events/YYYY/MM/DD.diffs.jsonl`), and the report
+gives them to your LLM provider as context for describing the work: from your machine in local mode, from n8n in
+remote mode. The prompt tells the model to explain what changed without quoting code, file paths or identifiers, and
+an answer that holds a changed line of 20 characters or more, or a file path from the records, is rejected. The plain
+list, without an LLM, never uses them. Merges and rebases record nothing; an amend records the new commit.
+
+What the filters catch, before a record is stored:
+
+- **Sensitive and noisy files** keep only their path and counts, marked `skipped` with the reason: `.env*`, `*.pem`,
+  `*.key`, `*.p12`, `*secret*`, `*credential*`, `*.tfvars` (`secret file`); `config/**`, `deploy/**`, `k8s/**`
+  (`config`); lock files; `vendor/**` and `node_modules/**`; generated files, with "generated" or "do not edit" in
+  their first lines; binaries; and your own `diffs.exclude` patterns.
+- **Documentation** (`*.md`, `*.rst`, `*.adoc`, `*.txt`, `README*`, `CHANGELOG*`, `docs/**`) keeps only its path and
+  counts, so a docs-only commit still shows as work.
+- **Comments**: in files of a known language, comment-only lines are left out and only counted, and a trailing
+  comment is cut from its code line. Comments are where names, tickets and opinions tend to be.
+- **Secrets** in each kept line and in the body are replaced with `«redacted»`: API keys and tokens of the common
+  providers, JWTs, private key blocks, passwords and secrets in assignments, credentials in connection strings, email
+  addresses, phone numbers, IP addresses and host names, except the public example ones such as `example.com`. With
+  `diffs.strict = true` a file with any match keeps no lines at all and is marked `skipped: "secret"`.
+- **Your redaction patterns** run over the body, the paths and the lines too.
+- **Size**: a commit with more than `diffs.max_lines` changed lines is recorded as `stats`.
+
+What they cannot catch: ordinary code that is confidential because of what it does. A pricing rule, a fraud check or
+an unreleased feature looks like any other code, and no filter can tell. Neither can they tell a secret in a format
+they don't know, or a customer's name in a string. Turn `lines` on only where sending code to your log repository and
+your LLM provider is allowed; for work repositories, `stats` is the recommended setting unless it is. Run
+`devtrack diffs` to see a day's records exactly as the push sends them, and which setting chose each mode.
+
 ## Redaction
 
 Some commit subjects or branch names carry things that should not leave your machine, such as customer or ticket
@@ -71,7 +113,8 @@ enabled  = true
 patterns = ['(?i)customer-\d+', 'ACME-[A-Z]+-\d+']
 ```
 
-Matches become `[REDACTED]` in commit subjects, branch and ref names, and the text of manual entries. Redaction does
+Matches become `[REDACTED]` in commit subjects, branch and ref names, the text of manual entries, and the bodies,
+paths and lines of [commit changes](#commit-changes). Redaction does
 not change repository names, remote URLs or author emails (use `collect.aliases` for names, and `collect.exclude` to
 leave a repository out), and it does not apply to merge and pull request titles, which come from the code host at
 report time.
