@@ -335,7 +335,7 @@ var searches = map[string][]int{
 	"is:pr author:@me created:" + dayRange:                 {31},
 	"is:pr author:@me closed:" + dayRange:                  {33},
 	"is:pr involves:@me merged:" + dayRange:                {32},
-	"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00Z": {32, 34, 35, 36, 37},
+	"is:pr reviewed-by:@me updated:>=2026-12-03T00:00:00Z": {32, 34, 35, 36, 37, 40},
 }
 
 // mineServer is a fake GitHub for Mine: the user jdoe, the issue search over
@@ -418,6 +418,8 @@ func TestMineReportsThePullRequestsTheUserWorkedOnThatDay(t *testing.T) {
 			Branch: host.Branch{Remote: remote, Name: "feature/partners"}, Role: host.RoleReviewer},
 		{Number: 35, Title: "Rate limit", State: "open", URL: web + "35", Project: "app",
 			Branch: host.Branch{Remote: remote, Name: "fix/rate-limit"}, Role: host.RoleReviewer, Approved: true},
+		{Number: 40, Title: "Retry budget", State: "closed", URL: web + "40", Project: "app",
+			Branch: host.Branch{Remote: remote, Name: "fix/retry-budget"}, Role: host.RoleReviewer, Approved: true},
 	}, got)
 }
 

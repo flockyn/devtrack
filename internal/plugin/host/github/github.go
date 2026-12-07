@@ -182,16 +182,21 @@ func (l mine) change(ctx context.Context, it searchItem, reviewing bool) (host.C
 		return host.Change{}, err
 	}
 	var c host.Change
-	switch {
-	case l.is(&pr.User) && l.w.Holds(&pr.CreatedAt):
-		c.Role = host.RoleAuthor
-	case l.w.Holds(pr.MergedAt) && l.is(pr.MergedBy):
-		c.Role = host.RoleMerger
-	case pr.MergedAt == nil && l.w.Holds(pr.ClosedAt):
-		closed, err := l.closedBy(ctx, pulls)
-		if err != nil || !closed {
+	authored := l.is(&pr.User) && l.w.Holds(&pr.CreatedAt)
+	merged := l.w.Holds(pr.MergedAt) && l.is(pr.MergedBy)
+	var closed bool
+	if !authored && !merged && pr.MergedAt == nil && l.w.Holds(pr.ClosedAt) {
+		var err error
+		if closed, err = l.closedBy(ctx, pulls); err != nil {
 			return c, err
 		}
+	}
+	switch {
+	case authored:
+		c.Role = host.RoleAuthor
+	case merged:
+		c.Role = host.RoleMerger
+	case closed:
 		c.Role = host.RoleCloser
 	case reviewing:
 		reviewed, approved, err := l.review(ctx, pulls)

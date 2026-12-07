@@ -7,5 +7,14 @@
       "id": 7,
       "type": "User"
     }
+  },
+  "40": {
+    "number": 40,
+    "state": "closed",
+    "closed_by": {
+      "login": "asmith",
+      "id": 8,
+      "type": "User"
+    }
   }
 }
