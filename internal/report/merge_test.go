@@ -350,3 +350,28 @@ func TestMergeAgainAsksTheLLMWithALineWhoseParentIsGoneAtTheTop(t *testing.T) {
 
 	require.NoError(t, err)
 }
+
+func TestMergeAgainRewritesASectionOfTheEarlierLayout(t *testing.T) {
+	earlier := "## Friday - Dec_05\n\n- Review onboarding docs\n- Meetings\n    - Sprint planning [10:00 - 11:00]\n" +
+		"- app\n    - [app#7](https://github.com/acme/app/pull/7) open, checks passed\n    - Pairing with QA\n    - Add login form\n" +
+		"\n**Blockers**:\n\n- VPN down\n"
+	cur := Current{
+		Doc:       []byte("# Week\n\n" + earlier),
+		Generated: []byte(strings.Replace(earlier, "    - Pairing with QA\n", "", 1)),
+	}
+	day := Day{
+		Date: date(2025, 12, 5), Work: []Entry{{Text: "Review onboarding docs"}},
+		Meetings: []Entry{{Text: "Sprint planning", Time: TimeRange{"10:00", "11:00"}}},
+		Tasks: []Task{{Repo: "app", Lines: []string{"Add login form"},
+			Changes: []Change{{Number: 7, URL: "https://github.com/acme/app/pull/7", State: "merged"}}}},
+		Blockers: []Entry{{Text: "VPN down"}},
+	}
+
+	got, err := newMerger(t, nil).Merge(t.Context(), cur, day)
+
+	require.NoError(t, err)
+	assert.Equal(t, "## Friday - Dec_05\n\n- Pairing with QA\n\n**✅ Done**\n\n"+
+		"- **app** · app · merged · [#7](https://github.com/acme/app/pull/7)\n    - Add login form\n"+
+		"- **Sprint planning** · meeting · 10:00–11:00\n- **Review onboarding docs**\n\n"+
+		"**🚧 Blockers**\n\n- VPN down\n", string(got.Section))
+}
