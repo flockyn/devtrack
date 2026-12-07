@@ -1,11 +1,18 @@
 package gitlab
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -242,4 +249,127 @@ func TestChangesChecksTheCertificateUnlessSSLVerifyIsFalse(t *testing.T) {
 	require.NoError(t, err)
 	_, err = h.Changes(context.Background(), day, branches)
 	assert.NoError(t, err)
+}
+
+// mineServer is a fake GitLab for Mine: the user jdoe (id 7), the merge
+// requests of the mine fixtures filtered as GitLab filters them, each one,
+// its notes and its project. It records the requests asked for.
+func mineServer(t *testing.T) (*Host, func() []string) {
+	t.Helper()
+	var all []map[string]any
+	require.NoError(t, json.Unmarshal(fixtures.GitLab(t, "mine_merge_requests.json"), &all))
+	var notes map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(fixtures.GitLab(t, "mine_notes.json"), &notes))
+	var mu sync.Mutex
+	var asked []string
+	h := hostFor(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked = append(asked, r.URL.Path+"?"+r.URL.RawQuery)
+		mu.Unlock()
+		assert.Equal(t, "glpat-example", r.Header.Get("PRIVATE-TOKEN"))
+		path := strings.TrimPrefix(r.URL.EscapedPath(), "/api/v4")
+		mr, _, _ := strings.Cut(strings.TrimPrefix(path, "/projects/42/merge_requests/"), "/")
+		switch {
+		case path == "/user":
+			_, _ = w.Write(fixtures.GitLab(t, "user.json"))
+		case path == "/merge_requests":
+			_ = json.NewEncoder(w).Encode(filterMergeRequests(t, all, r.URL.Query()))
+		case path == "/projects/42":
+			_, _ = w.Write(fixtures.GitLab(t, "project.json"))
+		case strings.HasSuffix(path, "/notes"):
+			_, _ = w.Write([]byte(cmp.Or(string(notes[mr]), "[]")))
+		case strings.HasPrefix(path, "/projects/42/merge_requests/"):
+			i := slices.IndexFunc(all, func(m map[string]any) bool { return fmt.Sprint(m["iid"]) == mr })
+			if !assert.GreaterOrEqual(t, i, 0, path) {
+				http.NotFound(w, r)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(all[i])
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	return h, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(asked)
+	}
+}
+
+// filterMergeRequests returns the merge requests of all that match query as
+// the list API does, without their head pipeline.
+func filterMergeRequests(t *testing.T, all []map[string]any, query url.Values) []map[string]any {
+	t.Helper()
+	assert.Equal(t, "all", query.Get("scope"))
+	after, err := time.Parse(time.RFC3339, query.Get("updated_after"))
+	require.NoError(t, err)
+	id := func(v any) string {
+		u, _ := v.(map[string]any)
+		return fmt.Sprint(u["id"])
+	}
+	out := []map[string]any{}
+	for _, m := range all {
+		updated, err := time.Parse(time.RFC3339, m["updated_at"].(string))
+		require.NoError(t, err)
+		reviewers, _ := m["reviewers"].([]any)
+		match := !updated.Before(after)
+		switch {
+		case query.Has("author_id"):
+			match = match && id(m["author"]) == query.Get("author_id")
+		case query.Has("reviewer_id"):
+			match = match && slices.ContainsFunc(reviewers, func(r any) bool { return id(r) == query.Get("reviewer_id") })
+		case query.Has("merge_user_id"):
+			match = match && id(m["merge_user"]) == query.Get("merge_user_id")
+		default:
+			match = false
+		}
+		if match {
+			out = append(out, maps.Clone(m))
+			delete(out[len(out)-1], "head_pipeline")
+		}
+	}
+	return out
+}
+
+func TestMineReportsTheRequestsTheUserWorkedOnThatDay(t *testing.T) {
+	h, _ := mineServer(t)
+
+	got, err := h.Mine(context.Background(), day)
+
+	require.NoError(t, err)
+	const web = "https://gitlab.example.com/group/sub/app/-/merge_requests/"
+	remote := "https://gitlab.example.com/group/sub/app.git"
+	assert.Equal(t, []host.Change{
+		{Number: 21, Title: "Release 2.4", State: "opened", URL: web + "21", Pipeline: "running", Project: "Sign-in App",
+			Branch: host.Branch{Remote: remote, Name: "release/2.4"}, Role: host.RoleAuthor},
+		{Number: 22, Title: "Referral rewards", State: "merged", URL: web + "22", Pipeline: "success", Project: "Sign-in App",
+			Branch: host.Branch{Remote: remote, Name: "feature/referral"}, Role: host.RoleMerger},
+		{Number: 23, Title: "Response cache", State: "closed", URL: web + "23", Project: "Sign-in App",
+			Branch: host.Branch{Remote: remote, Name: "spike/cache"}, Role: host.RoleCloser},
+		{Number: 24, Title: "Partner sign-up", State: "opened", URL: web + "24", Pipeline: "failed", Project: "Sign-in App",
+			Branch: host.Branch{Remote: remote, Name: "feature/partners"}, Role: host.RoleReviewer},
+		{Number: 25, Title: "Rate limit", State: "opened", URL: web + "25", Pipeline: "success", Project: "Sign-in App",
+			Branch: host.Branch{Remote: remote, Name: "fix/rate-limit"}, Role: host.RoleReviewer, Approved: true},
+	}, got)
+}
+
+func TestMineAsksForRequestsUpdatedSinceTheStartOfTheDay(t *testing.T) {
+	h, asked := mineServer(t)
+	late := time.Date(2026, time.December, 3, 23, 30, 0, 0, time.FixedZone("CET", 60*60))
+
+	_, err := h.Mine(context.Background(), late)
+
+	require.NoError(t, err)
+	var lists []string
+	for _, p := range asked() {
+		if strings.HasPrefix(p, "/api/v4/merge_requests?") {
+			lists = append(lists, p)
+		}
+	}
+	since := url.QueryEscape("2026-12-03T00:00:00+01:00")
+	assert.ElementsMatch(t, []string{
+		"/api/v4/merge_requests?author_id=7&page=1&per_page=100&scope=all&updated_after=" + since,
+		"/api/v4/merge_requests?merge_user_id=7&page=1&per_page=100&scope=all&updated_after=" + since,
+		"/api/v4/merge_requests?page=1&per_page=100&reviewer_id=7&scope=all&updated_after=" + since,
+	}, lists)
 }

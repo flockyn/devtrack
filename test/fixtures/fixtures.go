@@ -17,7 +17,8 @@
 // "go test ./internal/hooks -update".
 //
 // GitLab API responses live under gitlab/: anonymised merge request lists by
-// source branch and single merge requests with their head pipeline.
+// source branch and single merge requests with their head pipeline, and for
+// the user's own requests the user, every request and the notes by request.
 //
 // [NewGitLabHost] starts a fake GitLab that takes pushes over HTTP and answers
 // the merge request API with those responses.

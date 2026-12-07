@@ -9,6 +9,14 @@
 // head pipeline status. A project with requests is read once for its name;
 // when that read fails, its requests are kept without a name.
 //
+// Mine reads the token's user from /user, then lists the merge requests of
+// all projects that the user wrote, merged (merge_user_id) or reviews,
+// updated since the start of the day. It keeps the ones the user opened,
+// merged or closed within the day, by created_at, merged_at with merge_user
+// or merged_by, and closed_at with closed_by, and the reviewed ones where the
+// user left a note or an approval within the day. Each is read again for its
+// head pipeline; its remote is its project's web URL with ".git".
+//
 // Requests time out after 30 seconds. A 429 response is retried once after
 // its Retry-After wait, when that is at most a minute; otherwise it is an
 // error. With ssl_verify = false the server's certificate is not checked; the

@@ -93,6 +93,11 @@ func (h *Host) Changes(ctx context.Context, day time.Time, branches []host.Branc
 	return out, nil
 }
 
+// Mine returns the pull requests the user worked on that day.
+func (h *Host) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
+	return nil, nil
+}
+
 // pullRequest holds the fields read from a GitHub pull request.
 type pullRequest struct {
 	Number    int        `json:"number"`

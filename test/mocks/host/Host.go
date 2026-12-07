@@ -122,6 +122,74 @@ func (_c *MockHost_Changes_Call) RunAndReturn(run func(ctx context.Context, day 
 	return _c
 }
 
+// Mine provides a mock function for the type MockHost
+func (_mock *MockHost) Mine(ctx context.Context, day time.Time) ([]host.Change, error) {
+	ret := _mock.Called(ctx, day)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Mine")
+	}
+
+	var r0 []host.Change
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) ([]host.Change, error)); ok {
+		return returnFunc(ctx, day)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) []host.Change); ok {
+		r0 = returnFunc(ctx, day)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]host.Change)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time) error); ok {
+		r1 = returnFunc(ctx, day)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockHost_Mine_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Mine'
+type MockHost_Mine_Call struct {
+	*mock.Call
+}
+
+// Mine is a helper method to define mock.On call
+//   - ctx context.Context
+//   - day time.Time
+func (_e *MockHost_Expecter) Mine(ctx any, day any) *MockHost_Mine_Call {
+	return &MockHost_Mine_Call{Call: _e.mock.On("Mine", ctx, day)}
+}
+
+func (_c *MockHost_Mine_Call) Run(run func(ctx context.Context, day time.Time)) *MockHost_Mine_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockHost_Mine_Call) Return(changes []host.Change, err error) *MockHost_Mine_Call {
+	_c.Call.Return(changes, err)
+	return _c
+}
+
+func (_c *MockHost_Mine_Call) RunAndReturn(run func(ctx context.Context, day time.Time) ([]host.Change, error)) *MockHost_Mine_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Owns provides a mock function for the type MockHost
 func (_mock *MockHost) Owns(remote string) bool {
 	ret := _mock.Called(remote)

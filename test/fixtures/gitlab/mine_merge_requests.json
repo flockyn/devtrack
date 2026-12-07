@@ -1,0 +1,282 @@
+[
+  {
+    "id": 2021,
+    "iid": 21,
+    "project_id": 42,
+    "title": "Release 2.4",
+    "state": "opened",
+    "created_at": "2026-12-03T09:00:00.000Z",
+    "updated_at": "2026-12-03T09:00:00.000Z",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "main",
+    "source_branch": "release/2.4",
+    "author": {
+      "id": 7,
+      "username": "jdoe",
+      "name": "Jane Doe"
+    },
+    "reviewers": [],
+    "references": {
+      "short": "!21",
+      "full": "group/sub/app!21"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/21",
+    "head_pipeline": {
+      "id": 3021,
+      "status": "running"
+    }
+  },
+  {
+    "id": 2022,
+    "iid": 22,
+    "project_id": 42,
+    "title": "Referral rewards",
+    "state": "merged",
+    "created_at": "2026-12-01T08:00:00.000Z",
+    "updated_at": "2026-12-03T10:00:00.000Z",
+    "merged_by": {
+      "id": 7,
+      "username": "jdoe",
+      "name": "Jane Doe"
+    },
+    "merge_user": {
+      "id": 7,
+      "username": "jdoe",
+      "name": "Jane Doe"
+    },
+    "merged_at": "2026-12-03T10:00:00.000Z",
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "main",
+    "source_branch": "feature/referral",
+    "author": {
+      "id": 8,
+      "username": "asmith",
+      "name": "Alex Smith"
+    },
+    "reviewers": [
+      {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      }
+    ],
+    "references": {
+      "short": "!22",
+      "full": "group/sub/app!22"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/22",
+    "head_pipeline": {
+      "id": 3022,
+      "status": "success"
+    }
+  },
+  {
+    "id": 2023,
+    "iid": 23,
+    "project_id": 42,
+    "title": "Response cache",
+    "state": "closed",
+    "created_at": "2026-11-20T08:00:00.000Z",
+    "updated_at": "2026-12-03T11:00:00.000Z",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": {
+      "id": 7,
+      "username": "jdoe",
+      "name": "Jane Doe"
+    },
+    "closed_at": "2026-12-03T11:00:00.000Z",
+    "target_branch": "main",
+    "source_branch": "spike/cache",
+    "author": {
+      "id": 8,
+      "username": "asmith",
+      "name": "Alex Smith"
+    },
+    "reviewers": [
+      {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      }
+    ],
+    "references": {
+      "short": "!23",
+      "full": "group/sub/app!23"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/23"
+  },
+  {
+    "id": 2024,
+    "iid": 24,
+    "project_id": 42,
+    "title": "Partner sign-up",
+    "state": "opened",
+    "created_at": "2026-12-02T08:00:00.000Z",
+    "updated_at": "2026-12-03T12:00:00.000Z",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "main",
+    "source_branch": "feature/partners",
+    "author": {
+      "id": 8,
+      "username": "asmith",
+      "name": "Alex Smith"
+    },
+    "reviewers": [
+      {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      }
+    ],
+    "references": {
+      "short": "!24",
+      "full": "group/sub/app!24"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/24",
+    "head_pipeline": {
+      "id": 3024,
+      "status": "failed"
+    }
+  },
+  {
+    "id": 2025,
+    "iid": 25,
+    "project_id": 42,
+    "title": "Rate limit",
+    "state": "opened",
+    "created_at": "2026-12-02T09:00:00.000Z",
+    "updated_at": "2026-12-03T13:00:00.000Z",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "main",
+    "source_branch": "fix/rate-limit",
+    "author": {
+      "id": 8,
+      "username": "asmith",
+      "name": "Alex Smith"
+    },
+    "reviewers": [
+      {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      }
+    ],
+    "references": {
+      "short": "!25",
+      "full": "group/sub/app!25"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/25",
+    "head_pipeline": {
+      "id": 3025,
+      "status": "success"
+    }
+  },
+  {
+    "id": 2026,
+    "iid": 26,
+    "project_id": 42,
+    "title": "Search page",
+    "state": "opened",
+    "created_at": "2026-12-02T10:00:00.000Z",
+    "updated_at": "2026-12-03T14:00:00.000Z",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "main",
+    "source_branch": "feature/search",
+    "author": {
+      "id": 8,
+      "username": "asmith",
+      "name": "Alex Smith"
+    },
+    "reviewers": [
+      {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      }
+    ],
+    "references": {
+      "short": "!26",
+      "full": "group/sub/app!26"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/26"
+  },
+  {
+    "id": 2027,
+    "iid": 27,
+    "project_id": 42,
+    "title": "Export as CSV",
+    "state": "opened",
+    "created_at": "2026-12-02T10:00:00.000Z",
+    "updated_at": "2026-12-03T15:00:00.000Z",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "main",
+    "source_branch": "feature/export",
+    "author": {
+      "id": 7,
+      "username": "jdoe",
+      "name": "Jane Doe"
+    },
+    "reviewers": [],
+    "references": {
+      "short": "!27",
+      "full": "group/sub/app!27"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/27"
+  },
+  {
+    "id": 2028,
+    "iid": 28,
+    "project_id": 42,
+    "title": "Dark mode",
+    "state": "opened",
+    "created_at": "2026-12-01T10:00:00.000Z",
+    "updated_at": "2026-12-03T08:00:00.000Z",
+    "merged_by": null,
+    "merge_user": null,
+    "merged_at": null,
+    "closed_by": null,
+    "closed_at": null,
+    "target_branch": "main",
+    "source_branch": "feature/dark",
+    "author": {
+      "id": 8,
+      "username": "asmith",
+      "name": "Alex Smith"
+    },
+    "reviewers": [
+      {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      }
+    ],
+    "references": {
+      "short": "!28",
+      "full": "group/sub/app!28"
+    },
+    "web_url": "https://gitlab.example.com/group/sub/app/-/merge_requests/28"
+  }
+]
