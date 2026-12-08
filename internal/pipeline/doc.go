@@ -4,7 +4,8 @@
 //
 // [Daily] is one run and the context its stages share. Collect reads the
 // day's events from the store, leaving out the checkout events older
-// versions recorded, lookup finds their merge and pull requests,
+// versions recorded, and the day's records of commit changes, which
+// summarize hands the LLM as context (see package report), lookup finds their merge and pull requests,
 // push writes every unpushed day through the run's day to the log repo,
 // summarize merges the day into its report file with the [Reporter], and
 // outputs hands the report to each output. Each stage logs one line with its

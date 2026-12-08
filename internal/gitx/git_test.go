@@ -41,6 +41,48 @@ func TestRunReportsTheContextWhenStopped(t *testing.T) {
 	assert.Contains(t, err.Error(), "git hash-object --stdin: ")
 }
 
+func TestLinesHandsOnEachLine(t *testing.T) {
+	fixtures.IsolateGit(t)
+	var got []string
+	err := Lines(context.Background(), func(line string) bool {
+		got = append(got, line)
+		return true
+	}, "-c", "a.b=c", "-c", "a.d=e", "config", "--get-regexp", "^a[.]")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a.b c", "a.d e"}, got)
+}
+
+func TestLinesStopsWhenAskedTo(t *testing.T) {
+	fixtures.IsolateGit(t)
+	dir := t.TempDir()
+	fixtures.Git(t, dir, "init", "-q")
+	for range 3 {
+		fixtures.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "x")
+	}
+	n := 0
+	err := Lines(context.Background(), func(string) bool {
+		n++
+		return false
+	}, "-C", dir, "log", "--format=%H")
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+}
+
+func TestLinesReportsGitsError(t *testing.T) {
+	fixtures.IsolateGit(t)
+	err := Lines(context.Background(), func(string) bool { return true }, "-C", t.TempDir(), "log")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not a git repository")
+}
+
+func TestLinesReportsTheContextWhenStopped(t *testing.T) {
+	fixtures.IsolateGit(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := Lines(ctx, func(string) bool { return true }, "version")
+	assert.ErrorIs(t, err, context.Canceled)
+}
+
 func TestConfigText(t *testing.T) {
 	fixtures.IsolateGit(t)
 	ctx := context.Background()

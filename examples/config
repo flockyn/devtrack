@@ -108,3 +108,19 @@ include          = ["logs", "events"] # logs by ISO year, events by calendar yea
 remove_originals = true               # Git history still has them
 send_to_outputs  = true               # gdrive uploads the zip, telegram sends a summary
 local_retention  = 0                  # days to keep pushed local events of archived years; 0 = delete them
+
+# What the report may learn of each commit's changes, filtered on this machine
+# and pushed to the log repo. Read docs/guides/privacy.md before turning it on.
+[diffs]
+mode      = "off"                     # off | stats (body, paths, line counts) | lines (stats + changed lines)
+max_lines = 400                       # changed lines kept per commit; more falls back to stats
+exclude   = ["internal/billing/**"]   # path globs whose lines are never kept, besides the defaults
+strict    = false                     # true drops a hunk with a secret instead of masking it
+
+[[diffs.override]]                    # the most specific match wins: a folder before a host
+path = "~/code/oss/**"                # repos in this folder
+mode = "lines"
+
+[[diffs.override]]
+host = "gitlab.example.com"           # repos whose origin is on this code host
+mode = "stats"

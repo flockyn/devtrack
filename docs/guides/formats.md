@@ -15,6 +15,7 @@ later release can no longer read it.
 | Config file | `version = 1` | an error, so a typo is caught | refused: "config version 2 is newer than this devtrack reads (1); update devtrack" |
 | Events (`DD.jsonl`) | `"v": 1` on every line | ignored | refused with the same message; nothing is skipped silently |
 | Change records (`DD.changes.json`) | `"v": 1` | ignored | refused with the same message, so the file is never rewritten as version 1 |
+| Commit changes (`DD.diffs.jsonl`) | `"v": 1` on every line | ignored | refused with the same message |
 | Remote mode webhook body | `"v": 1` | ignored by the shipped n8n workflows | refused by them with `400` |
 | Everything else | none | — | — |
 
@@ -63,6 +64,7 @@ and project, `note_removed` deletes it, and both are filed on the note's day. Re
 | `events/YYYY/MM/DD.jsonl` | each push | the day's events, merged across machines by id (`merge=union`) |
 | `events/YYYY/MM/DD.remote.jsonl` | n8n in remote mode | notes added through Telegram `/add`, in the event format; DevTrack never writes it |
 | `events/YYYY/MM/DD.changes.json` | each push after a lookup | the day's change records |
+| `events/YYYY/MM/DD.diffs.jsonl` | each push, with `[diffs]` on | the day's commit changes, merged across machines (`merge=union`) |
 | `events/YYYY/MM/DD.generated.md` | each report merge | the lines the day's last merge generated |
 | `logs/…` | each report merge | the report files, named by `report.filename` |
 | `.devtrack/` | each push | the report settings |
@@ -111,6 +113,31 @@ the project's name on the code host (the GitLab project's name, the GitHub repos
 none. A request found by a host with `mine = true` also has `role`, what you did on it that day (`author`, `merger`,
 `closer` or `reviewer`, the most significant one), and `approved: true` when your review that day approved it; both
 are left out otherwise. A later lookup replaces the records of the branches it looked up and keeps the rest.
+
+### Commit changes
+
+With `[diffs]` on (see the [configuration guide](configuration.md#diffs) and the
+[privacy guide](privacy.md#commit-changes)), the commit hook records what each commit changed, filtered on your
+machine, in `events/YYYY/MM/DD.diffs.jsonl` next to the day file, and each push appends the records the log repo's
+file lacks. One JSON object per line:
+
+```json
+{"v":1,"repo":"api","sha":"9b07d4e","mode":"lines","body":"Sign out when the token is gone.","files":[{"path":"src/auth/session.go","add":4,"del":1,"comments":0,"hunks":["@@ -42 +42,4 @@ func (s *Session) Refresh() error","-\treturn s.renew(s.token)","+\tif s.token == nil {","+\t\treturn ErrSignedOut","+\t}","+\treturn s.renew(s.token)"]}]}
+{"v":1,"repo":"api","sha":"3f2a91c","mode":"stats","body":"","files":[{"path":"go.sum","add":4,"del":1,"skipped":"lock file"}]}
+```
+
+| Field | Meaning |
+|---|---|
+| `v` | format version, `1` |
+| `repo` | the repository's alias, or its folder name, as in its events |
+| `sha` | the commit's SHA, its first 7 characters |
+| `mode` | what the record holds: `stats` or `lines`. A `lines` commit with more than `max_lines` changed lines, or whose capture ran out of time, is recorded as `stats` |
+| `body` | the commit message without its subject line |
+| `files` | each changed file: `path`, `add` and `del` (the added and removed line counts); for a file whose lines were kept, `comments` (the comment-only lines left out) and `hunks` (each hunk's `@@` header, then its changed lines with `-` or `+`, no context lines); for a file whose lines were not kept, `skipped` with the reason: `secret file`, `config`, `lock file`, `vendored`, `excluded`, `binary`, `generated`, `docs` or `secret` |
+
+The local file also has `why` on each line, the setting that chose the mode; the push leaves it out. Readers skip
+lines that are not version 1 records, and a later line with the same `repo` and `sha` replaces the earlier one. `devtrack diffs
+[--date YYYY-MM-DD]` prints a day's records as the push sends them.
 
 ### Generated lines
 
@@ -241,10 +268,10 @@ DevTrack on your machine reads its own config, not `.devtrack/`.
 ### Year-end archive
 
 `archive/<year>.zip` holds the year's files at their paths in the log repo: `logs/<year>/…` by ISO year and
-`events/<year>/…` by calendar year, remote notes, change records and generated lines included, as `archive.include`
-lists them. Each entry matches the SHA-256 of its original before the originals are removed. Once the zip is in the
-log repo, devtrack writes nothing more for that year: the sync leaves its days out, and notes and daily runs for its
-days are refused.
+`events/<year>/…` by calendar year, remote notes, change records, commit changes and generated lines included, as
+`archive.include` lists them. Each entry matches the SHA-256 of its original before the originals are removed. Once
+the zip is in the log repo, devtrack writes nothing more for that year: the sync leaves its days out, and notes and
+daily runs for its days are refused.
 
 ## Remote mode webhook
 

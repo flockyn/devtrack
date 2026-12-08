@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -30,6 +31,7 @@ func validate(ps *problems, c *Config) {
 	validatePipeline(ps, c.Pipeline)
 	validateArchive(ps, c.Archive)
 	validateLogRepo(ps, c.LogRepo)
+	validateDiffs(ps, c.Diffs)
 	for i, s := range c.Hosts {
 		sectionCheck{ps: ps, kind: KindHost, path: fmt.Sprintf("hosts[%d]", i)}.run(s)
 	}
@@ -149,6 +151,52 @@ func validateArchive(ps *problems, a Archive) {
 	}
 	if a.LocalRetention < 0 {
 		ps.add("archive.local_retention", "must be 0 or more days")
+	}
+}
+
+var diffModes = []string{DiffsOff, DiffsStats, DiffsLines}
+
+func validateDiffs(ps *problems, d Diffs) {
+	checkDiffMode(ps, "diffs.mode", d.Mode)
+	if d.MaxLines < 1 {
+		ps.add("diffs.max_lines", "must be 1 or more")
+	}
+	for i, p := range d.Exclude {
+		checkGlob(ps, fmt.Sprintf("diffs.exclude[%d]", i), p)
+	}
+	for i, o := range d.Override {
+		key := fmt.Sprintf("diffs.override[%d]", i)
+		switch {
+		case o.Path == "" && o.Host == "":
+			ps.add(key, "set path or host")
+		case o.Path != "" && o.Host != "":
+			ps.add(key, "set path or host, not both")
+		case o.Path != "":
+			checkGlob(ps, key+".path", o.Path)
+		case !hostName.MatchString(o.Host):
+			ps.add(key+".host", "%q is not a host name; use one such as \"gitlab.example.com\"", o.Host)
+		}
+		checkDiffMode(ps, key+".mode", o.Mode)
+	}
+}
+
+// hostName matches a host name, with an optional port.
+var hostName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?$`)
+
+func checkDiffMode(ps *problems, key, mode string) {
+	if !slices.Contains(diffModes, mode) {
+		ps.add(key, "%q is not a mode; use %s, %s or %s", mode, DiffsOff, DiffsStats, DiffsLines)
+	}
+}
+
+// checkGlob reports an empty pattern or one path.Match cannot read.
+func checkGlob(ps *problems, key, pattern string) {
+	if pattern == "" {
+		ps.add(key, "empty pattern")
+		return
+	}
+	if _, err := path.Match(pattern, ""); err != nil {
+		ps.add(key, "%q is not a glob pattern", pattern)
 	}
 }
 

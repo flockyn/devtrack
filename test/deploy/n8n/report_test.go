@@ -75,6 +75,10 @@ var (
 	}
 	// changedMeta drops a request's checks from its meta line.
 	changedMeta answer = func(p string) (string, error) { return strings.Replace(data(p), ", checks passing", "", 1), nil }
+	// quotesChanges quotes a changed line and names a path of the changes.
+	quotesChanges answer = func(p string) (string, error) {
+		return data(p) + "- Changed internal/web/login.go to run http.Redirect(w, r, next, http.StatusFound)\n", nil
+	}
 )
 
 // reportCase is a day merged by local mode and by the n8n workflow.
@@ -86,6 +90,7 @@ type reportCase struct {
 	local    []string // events/ fixtures the workstation pushed, in DD.jsonl
 	changes  string   // n8n fixture of the requests the lookup found, in DD.changes.json
 	remote   []string // n8n/ fixtures of /add notes, in DD.remote.jsonl
+	diffs    string   // n8n fixture of the commit changes, in DD.diffs.jsonl
 	existing string   // n8n fixture holding the report file, if any
 	answers  []answer
 	fallback bool
@@ -194,6 +199,11 @@ func localModeIn(t *testing.T, c reportCase, dir string) (pipeline.Summary, *scr
 	require.NoError(t, os.WriteFile(st.Path(date), append(local, remote...), 0o644))
 	evs, err := st.Day(context.Background(), date)
 	require.NoError(t, err)
+	if c.diffs != "" {
+		require.NoError(t, os.WriteFile(st.DiffsPath(date), fixtures.N8nFile(t, c.diffs), 0o644))
+	}
+	changes, err := st.Diffs(context.Background(), date)
+	require.NoError(t, err)
 
 	f, err := report.LoadFormat(c.format, nil)
 	require.NoError(t, err)
@@ -209,7 +219,9 @@ func localModeIn(t *testing.T, c reportCase, dir string) (pipeline.Summary, *scr
 		require.NoError(t, err)
 		writeFile(t, rep.Dir, name, fixtures.N8nFile(t, c.existing))
 	}
-	sum, err := rep.Merge(context.Background(), pipeline.BuildDay(date, evs, lookupResult(t, c)))
+	day := pipeline.BuildDay(date, evs, lookupResult(t, c))
+	day.Diffs = changes
+	sum, err := rep.Merge(context.Background(), day)
 	require.NoError(t, err)
 	settings, err := rep.Settings()
 	require.NoError(t, err)
@@ -232,6 +244,9 @@ func logRepo(t *testing.T, c reportCase, settings map[string][]byte, reportPath 
 	}
 	if c.changes != "" {
 		writeFile(t, dir, base+".changes.json", fixtures.N8nFile(t, c.changes))
+	}
+	if c.diffs != "" {
+		writeFile(t, dir, base+".diffs.jsonl", fixtures.N8nFile(t, c.diffs))
 	}
 	for name, b := range settings {
 		writeFile(t, dir, ".devtrack/"+name, b)
@@ -321,6 +336,14 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			local: requests, changes: "mine.input.json", answers: []answer{dataOnly}},
 		{name: "checkouts left out", format: "weekly-days", day: "2026-12-04",
 			local: []string{"checkouts.input.jsonl"}, answers: []answer{dataOnly}},
+		{name: "commit changes given as context", format: "weekly-days", day: "2026-12-01", local: local, remote: remote,
+			diffs: "diffs.input.jsonl", answers: []answer{titled}},
+		{name: "an answer quoting the changes asked again", format: "daily", day: "2026-12-01", local: local, remote: remote,
+			diffs: "diffs.input.jsonl", answers: []answer{quotesChanges, titled}},
+		{name: "an answer quoting the changes twice falls back", format: "weekly-days", day: "2026-12-01", local: local,
+			remote: remote, diffs: "diffs.input.jsonl", answers: []answer{quotesChanges, quotesChanges}, fallback: true},
+		{name: "a kept hand-written line naming a changed path", format: "weekly-days", day: "2026-12-01", local: local,
+			remote: remote, diffs: "diffs.input.jsonl", existing: "report.input.md", answers: []answer{keepAll}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -343,6 +366,51 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			assert.Equal(t, string(sum.Doc), string(got))
 		})
 	}
+}
+
+func TestLoadDayGivesTheCommitChangesAsContext(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-01", local: []string{"day.input.jsonl"}, diffs: "diffs.input.jsonl"}
+	dir := logRepo(t, c, settings(t, "weekly-days"), "")
+
+	res := runCode(t, w, "Load day", loadDay(dir, c.day))
+
+	require.Len(t, res.Out, 1)
+	user, _ := res.Out[0]["user"].(string)
+	assert.True(t, strings.HasPrefix(user, "Changes of the day's commits, as context for describing the work. "+
+		"Never quote code, file paths or identifiers from them:\n\n"+
+		`{"v":1,"repo":"app","sha":"0123456","mode":"lines","body":"Send users back to the page they asked for <after> signing in & out.","files":[`+
+		`{"path":"internal/web/login.go","add":3,"del":1,"comments":1,"hunks":["@@ -40 +40,3 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {","-\thttp.Redirect(w, r, \"/\", http.StatusFound)","+\tnext := safeNext(r.FormValue(\"next\"))","+\thttp.Redirect(w, r, next, http.StatusFound)"]},`+
+		`{"path":"go.sum","add":2,"del":0,"skipped":"lock file"},{"path":"README.md","add":1,"del":0,"skipped":"docs"}]}`+"\n"+
+		`{"v":1,"repo":"web","sha":"89abcde","mode":"stats","body":"","files":[]}`+"\n\nCurrent section:"), user)
+}
+
+func TestCheckAnswerRejectsAnAnswerQuotingTheChanges(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{format: "weekly-days", day: "2026-12-01", local: []string{"day.input.jsonl"}, diffs: "diffs.input.jsonl",
+		answers: []answer{quotesChanges, titled}}
+	dir := logRepo(t, c, settings(t, "weekly-days"), "")
+
+	_, prompts := remoteMode(t, w, dir, c)
+
+	require.Len(t, prompts, 2)
+	assert.Contains(t, prompts[1], "Your last answer was rejected:\n"+
+		`- quotes a changed line: "http.Redirect(w, r, next, http.StatusFound)"`+"\n"+
+		`- names a file path: "internal/web/login.go"`+"\n")
+}
+
+func TestLoadDayRefusesCommitChangesOfANewerVersion(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-01", local: []string{"day.input.jsonl"}}
+	dir := logRepo(t, c, settings(t, "weekly-days"), "")
+	writeFile(t, dir, "events/2026/12/01.diffs.jsonl", []byte(`{"v":2,"repo":"app","sha":"0123456"}`+"\n"))
+
+	res := tryCode(t, w, "Load day", loadDay(dir, c.day))
+
+	assert.Contains(t, res.Error, "update devtrack")
 }
 
 func TestLoadDayUsesThePublishedPrompt(t *testing.T) {

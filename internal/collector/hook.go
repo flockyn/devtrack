@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/gitx"
 )
@@ -26,6 +27,7 @@ type Hook struct {
 type Capturer struct {
 	Scope  Scope
 	Redact *Redactor
+	Diffs  config.Diffs     // what Diff records of a commit's changes
 	Loc    *time.Location   // zone of the recorded times
 	Now    func() time.Time // time of events that have no commit time
 }

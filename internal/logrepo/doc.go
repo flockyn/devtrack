@@ -36,6 +36,16 @@
 // the checkpoint, so missed days are caught up next time. LastPush reads the
 // recorded start time back, the zero time before the first push.
 //
+// # Commit changes
+//
+// With each day it writes, Write also appends the store's records of the
+// day's commit changes (see package diffs) that the repo's
+// events/YYYY/MM/DD.diffs.jsonl lacks, matched by repo and SHA, without why
+// their mode applied, which stays on the workstation. The file falls under
+// the merge=union rule like the day files, and readers keep one record per
+// repo and SHA, so a day caught up later or written by two machines needs
+// nothing more.
+//
 // # Change records
 //
 // A Repo with Changes set also writes the day's change records, the merge

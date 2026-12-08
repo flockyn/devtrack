@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/archive"
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -28,6 +30,7 @@ import (
 	"github.com/flockyn/devtrack/internal/store"
 	"github.com/flockyn/devtrack/internal/webhook"
 	"github.com/flockyn/devtrack/test/fixtures"
+	llms "github.com/flockyn/devtrack/test/mocks/llm"
 	outputs "github.com/flockyn/devtrack/test/mocks/output"
 )
 
@@ -78,6 +81,23 @@ func TestDailySummarizesTheDay(t *testing.T) {
 
 	assert.Equal(t, "logs/2026/2026_W10_Mar_02-Mar_06.md", d.Summary.Path)
 	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n", string(d.Summary.Section))
+}
+
+func TestDailyGivesTheLLMTheDaysCommitChanges(t *testing.T) {
+	d, _, _ := newDaily(t)
+	r := diffs.Record{V: 1, Repo: "app", SHA: "aaaaaaa", Mode: "stats", Body: "Sign out cleanly.", Why: "diffs.mode",
+		Files: []diffs.File{{Path: "auth/session.go", Add: 3}}}
+	require.NoError(t, d.Store.AppendDiffs(t.Context(), day.Add(9*time.Hour), r))
+	model := llms.NewMockLLM(t)
+	model.EXPECT().Complete(mock.Anything, mock.Anything, mock.MatchedBy(func(p string) bool {
+		return strings.Contains(p, `{"v":1,"repo":"app","sha":"aaaaaaa","mode":"stats","body":"Sign out cleanly.","files":[{"path":"auth/session.go","add":3,"del":0}]}`+"\n")
+	})).Return("## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n", nil).Once()
+	d.Reporter.Merger.LLM = model
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []diffs.Record{r}, d.Diffs)
+	assert.False(t, d.Summary.Fallback)
 }
 
 func TestDailyWithoutEventsMakesNoSummary(t *testing.T) {

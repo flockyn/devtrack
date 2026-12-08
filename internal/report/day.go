@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/flockyn/devtrack/internal/diffs"
 )
 
 // TimeRange is a local time span written as "HH:MM". Either end may be empty.
@@ -83,6 +85,7 @@ type Day struct {
 	Tasks    []Task
 	Blockers []Entry
 	Next     []Entry
+	Diffs    []diffs.Record // the day's commit changes: context for the LLM, not rendered
 }
 
 // DayView is the data a day template renders. Its lists hold finished

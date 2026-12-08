@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/plugin/llm"
 )
 
@@ -328,6 +329,8 @@ type Merger struct {
 	LLM      llm.LLM // nil always uses the plain list
 	Prompt   string  // the system prompt
 	Language string  // the language to write in; empty leaves it to the prompt
+
+	changes []diffs.Record // the day's commit changes, set by Merge
 }
 
 // Merged is a merged day section and how it was made.
@@ -352,6 +355,7 @@ func (m Merger) Merge(ctx context.Context, cur Current, day Day) (Merged, error)
 		return Merged{}, err
 	}
 	old := settle(findSection(cur.Doc, plain), plain, cur.Generated)
+	m.changes = day.Diffs
 	merged := m.merge(ctx, old, plain)
 	merged.Generated = generatedLines(merged.Section, old, plain)
 	return merged, nil
@@ -375,7 +379,8 @@ func (m Merger) merge(ctx context.Context, old, plain []byte) Merged {
 			return Merged{Section: Fallback(old, plain), Fallback: true, Problems: []string{err.Error()}}
 		}
 		section := []byte(strings.TrimSpace(answer) + "\n")
-		if problems = Validate(section, old, plain); len(problems) == 0 {
+		problems = append(Validate(section, old, plain), quoted(section, old, m.changes)...)
+		if len(problems) == 0 {
 			return Merged{Section: section}
 		}
 	}
@@ -484,6 +489,7 @@ func (m Merger) userPrompt(old, plain []byte) string {
 	if old != nil {
 		current = string(old)
 	}
+	b.WriteString(changesContext(m.changes))
 	b.WriteString("Current section:\n\n" + current + "\nData:\n\n" + string(plain))
 	return b.String()
 }

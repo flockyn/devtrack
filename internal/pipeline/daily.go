@@ -14,6 +14,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/archive"
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/output"
@@ -39,9 +40,10 @@ type Daily struct {
 	Reporter Reporter
 	Outputs  []output.Output
 
-	Events  []event.Event // the day's events, set by collect
-	Found   Result        // the changes and notes, set by lookup
-	Summary Summary       // the day's report, set by summarize
+	Events  []event.Event  // the day's events, set by collect
+	Diffs   []diffs.Record // the day's commit changes, set by collect
+	Found   Result         // the changes and notes, set by lookup
+	Summary Summary        // the day's report, set by summarize
 }
 
 // stage is one named step of a daily run. The run goes on past a failed
@@ -139,7 +141,8 @@ func (d *Daily) collect(ctx context.Context) error {
 	}
 	d.Events = slices.DeleteFunc(evs, func(e event.Event) bool { return e.Type == event.Checkout })
 	d.logf("collect", "%d events", len(d.Events))
-	return nil
+	d.Diffs, err = d.Store.Diffs(ctx, d.Day)
+	return err
 }
 
 // lookup finds the changes of the day's branches on the code hosts.
@@ -296,7 +299,9 @@ func (d *Daily) summarize(ctx context.Context) error {
 		d.logf("summarize", "no events; no report")
 		return nil
 	}
-	sum, err := d.Reporter.Merge(ctx, BuildDay(d.Day, d.Events, d.Found.Changes))
+	day := BuildDay(d.Day, d.Events, d.Found.Changes)
+	day.Diffs = d.Diffs
+	sum, err := d.Reporter.Merge(ctx, day)
 	if err != nil {
 		return err
 	}

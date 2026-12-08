@@ -52,7 +52,11 @@
 // [Merger] merges a day into its existing section with an LLM. The day's data
 // rendered by the day template is the plain list; the LLM gets the prompt
 // (the built-in templates/prompt.md, or a file from [LoadPrompt]) as system
-// prompt, and the current section and the plain list as user prompt.
+// prompt, and the current section and the plain list as user prompt. When
+// the day has records of its commit changes (see package diffs), the user
+// prompt gives them first, after a label saying they are context for
+// describing the work and never to be quoted, one record per line as the
+// push writes it. The plain list never shows them.
 //
 // [Validate] checks the answer: it must start with the day's heading, keep
 // every hand-written line (a line of the current section that is not in the
@@ -66,7 +70,10 @@
 // nearest less indented line above it, when the answer has that parent, and
 // is not indented without one. A hand-written line whose parent is gone
 // becomes a top-level bullet at the top of the section before the prompt sees
-// it.
+// it. With commit changes, the merge also rejects an answer that holds one of
+// their changed lines of 20 characters or more, without its surrounding
+// space, or one of their file paths that has a folder or an extension, with
+// no path character before it and none but a full stop after it.
 //
 // A day is merged again on each run. [Merged.Generated] holds the lines a
 // merge wrote itself: its section without the hand-written lines it kept.

@@ -40,7 +40,7 @@ Git repository you own.`,
 	root.Flags().Bool(updateFlag, false, "same as devtrack update")
 	root.Flags().Bool(noTUIFlag, false, "print this help instead of opening the terminal UI")
 	root.PersistentFlags().String(configFlag, "", "config file (default: the platform config directory)")
-	root.AddCommand(newInitCmd(), newConfigCmd(), newAddCmd(), newListCmd(), newRmCmd())
+	root.AddCommand(newInitCmd(), newConfigCmd(), newAddCmd(), newListCmd(), newRmCmd(), newDiffsCmd())
 	root.AddCommand(newInstallCmd(), newUninstallCmd(), newHookCmd(), newDoctorCmd(), newStatusCmd())
 	root.AddCommand(newDailyCmd(), newArchiveCmd(), newReportCmd(), newBotCmd(), newConvertCmd(), newAuthCmd(), newUpdateCmd())
 	return root
