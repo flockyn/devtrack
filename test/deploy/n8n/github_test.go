@@ -182,15 +182,14 @@ func setFields(t *testing.T, n node, item map[string]any) map[string]any {
 	return out
 }
 
-// pushLoop runs the GitHub workflow's loop from Each day over items as n8n
-// does, and returns what the days' daily runs did, in order. run runs one
-// day's daily run for the item the workflow hands it, and how: through the
-// daily webhook, or as a sub-workflow. A run the workflow doesn't wait for
-// goes on after the loop moved on: it is run after the loop.
-func pushLoop(t *testing.T, w workflow, items []map[string]any, run func(item map[string]any, how string) (string, error)) []string {
+// pushLoop runs the GitHub workflow's loop from Each day over items and returns
+// what the days' runs did, in order. A run the loop doesn't wait for is run
+// after the loop, as it would end later.
+func pushLoop(t *testing.T, w workflow, items []map[string]any, run func(item map[string]any) (string, error)) []string {
 	t.Helper()
 	var log []string
-	var later []func()
+	var later []map[string]any
+	daily := load(t, dailyFile).Name
 	each := w.node(t, "Each day")
 	require.Equal(t, "n8n-nodes-base.splitInBatches", each.Type)
 	require.Equal(t, float64(1), each.Parameters["batchSize"], "one day at a time")
@@ -205,24 +204,17 @@ func pushLoop(t *testing.T, w workflow, items []map[string]any, run func(item ma
 				item = res.Out[0]
 			case "n8n-nodes-base.set":
 				item = setFields(t, n, item)
-			case "n8n-nodes-base.httpRequest":
-				// The daily webhook answers before its run takes the lock.
-				in := item
-				log = append(log, "start "+bodyDay(t, item))
-				later = append(later, func() { log = append(log, ran(run(in, "webhook"))...) })
 			case "n8n-nodes-base.executeWorkflow":
 				ref, _ := n.Parameters["workflowId"].(map[string]any)
-				require.Equal(t, load(t, dailyFile).Name, ref["cachedResultName"], n.Name)
-				opts, _ := n.Parameters["options"].(map[string]any)
+				require.Equal(t, daily, ref["cachedResultName"], n.Name)
 				log = append(log, "start "+bodyDay(t, item))
-				if opts["waitForSubWorkflow"] != true {
-					in := item
-					later = append(later, func() { log = append(log, ran(run(in, "sub-workflow"))...) })
+				if opts, _ := n.Parameters["options"].(map[string]any); opts["waitForSubWorkflow"] != true {
+					later = append(later, item)
 					break
 				}
-				done := ran(run(item, "sub-workflow"))
-				log = append(log, done...)
-				if strings.HasPrefix(done[0], "failed ") && n.OnError != "continueRegularOutput" {
+				done := ran(run(item))
+				log = append(log, done)
+				if strings.HasPrefix(done, "failed ") && n.OnError != "continueRegularOutput" {
 					return log
 				}
 			default:
@@ -233,8 +225,8 @@ func pushLoop(t *testing.T, w workflow, items []map[string]any, run func(item ma
 		require.Equal(t, []string{each.Name}, name, "the loop goes back to Each day")
 	}
 	assert.Empty(t, w.next(each.Name, 0), "nothing after the last day")
-	for _, f := range later {
-		f()
+	for _, item := range later {
+		log = append(log, ran(run(item)))
 	}
 	return log
 }
@@ -248,34 +240,27 @@ func bodyDay(t *testing.T, item map[string]any) string {
 }
 
 // ran is what a daily run of day that ended with err did.
-func ran(day string, err error) []string {
+func ran(day string, err error) string {
 	if err != nil {
-		return []string{"failed " + day}
+		return "failed " + day
 	}
-	return []string{"end " + day}
+	return "end " + day
 }
 
-// dailyFromPush returns a run for pushLoop that runs the daily workflow on
-// the log repo clone at dir from the pull to the push. Days in fail fail.
-func dailyFromPush(t *testing.T, dir string, fail ...string) func(map[string]any, string) (string, error) {
+// dailyFromPush returns a run for pushLoop that runs the daily workflow as a
+// sub-workflow on the log repo clone at dir, from the pull to the push. Days in fail fail.
+func dailyFromPush(t *testing.T, dir string, fail ...string) func(map[string]any) (string, error) {
 	t.Helper()
 	daily := load(t, dailyFile)
+	triggers := daily.ofType("n8n-nodes-base.executeWorkflowTrigger")
+	require.Len(t, triggers, 1, "the daily workflow runs as a sub-workflow")
+	assert.Equal(t, "passthrough", triggers[0].Parameters["inputSource"])
+	require.Equal(t, []string{"Config"}, daily.next(triggers[0].Name, 0))
 	id := 0
-	return func(item map[string]any, how string) (string, error) {
-		var in codeRun
-		switch how {
-		case "webhook":
-			in = signedPost(item["body"].(string), item["signature"].(string))
-		default:
-			triggers := daily.ofType("n8n-nodes-base.executeWorkflowTrigger")
-			require.Len(t, triggers, 1, "the daily workflow runs as a sub-workflow")
-			assert.Equal(t, "passthrough", triggers[0].Parameters["inputSource"])
-			require.Equal(t, []string{"Config"}, daily.next(triggers[0].Name, 0))
-			given := maps.Clone(item)
-			given["config"] = config(dir)
-			in = codeRun{Items: []map[string]any{given}}
-		}
-		check := runCode(t, daily, "Check signature", in)
+	return func(item map[string]any) (string, error) {
+		given := maps.Clone(item)
+		given["config"] = config(dir)
+		check := runCode(t, daily, "Check signature", codeRun{Items: []map[string]any{given}})
 		require.Equal(t, float64(200), check.Out[0]["status"], "the daily workflow accepts it")
 		once := onceADay(t, daily, check.Out[0]["payload"].(map[string]any), map[string]any{})
 		require.Len(t, once.Out, 1)

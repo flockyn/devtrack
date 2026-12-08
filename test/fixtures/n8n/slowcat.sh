@@ -1,4 +1,3 @@
-#!/bin/sh
 # cat that stalls for CAT_STALL seconds after it reads a lock's since file,
 # so the shell running it acts on what it read a moment before.
 out=$("$REAL_CAT" "$@") || exit $?

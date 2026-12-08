@@ -86,9 +86,8 @@ func slowCat(t *testing.T, cmd *exec.Cmd) {
 	t.Helper()
 	real, err := exec.LookPath("cat")
 	require.NoError(t, err)
-	bin := t.TempDir()
-	require.NoError(t, os.WriteFile(filepath.Join(bin, "cat"), fixtures.N8nFile(t, "slowcat.sh"), 0o755))
-	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "REAL_CAT="+real)
+	path := fixtures.FakeBin(t, map[string]string{"cat": string(fixtures.N8nFile(t, "slowcat.sh"))})
+	cmd.Env = append(os.Environ(), path, "REAL_CAT="+real)
 }
 
 // lockFile returns the file name of the lock in the clone at dir.
@@ -625,14 +624,13 @@ func TestAStoppedTakeoverRemovesItsGuard(t *testing.T) {
 	assert.NoDirExists(t, guardDir(dir), "the guard goes with the run")
 }
 
-// brokenLock leaves a lock in the clone at dir taken by staleOwner, whose
+// brokenLock leaves a lock in the clone at dir as staleLock does, whose
 // since file holds since, or is missing when since is nil, last changed age ago.
 func brokenLock(t *testing.T, dir string, since []byte, age time.Duration) {
 	t.Helper()
+	staleLock(t, dir, age)
 	l := lockDir(dir)
-	require.NoError(t, os.Mkdir(l, 0o755))
-	writeFile(t, l, "owner", []byte(staleOwner+"\n"))
-	writeFile(t, l, "execution", []byte("7\n"))
+	require.NoError(t, os.Remove(filepath.Join(l, "since")))
 	if since != nil {
 		writeFile(t, l, "since", since)
 	}
@@ -681,9 +679,9 @@ func TestAStaleTakeoverIsReportedWhenTheRunFails(t *testing.T) {
 	assert.Equal(t, "❌ <b>Summary failed</b> · Monday, Dec 07\nfatal: no remote\n⚠️ "+took, text)
 
 	tg := load(t, telegramFile)
-	res := tryCode(t, tg, "Add note", codeRun{
-		Items: lock, Nodes: addRun(dir, []map[string]any{{"command": "add", "arg": "", "date": 1796116542}}).Nodes, Strict: true,
-	})
+	in := addRun(dir, []map[string]any{{"command": "add", "arg": "", "date": 1796116542}})
+	in.Items = lock
+	res := tryCode(t, tg, "Add note", in)
 	require.Empty(t, res.Error)
 	assert.Equal(t, "Failed: entry has no text\n⚠️ "+took, res.Out[0]["reply"], "a refused note")
 
