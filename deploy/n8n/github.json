@@ -170,21 +170,6 @@
       "maxTries": 3,
       "waitBetweenTries": 5000,
       "onError": "continueRegularOutput"
-    },
-    {
-      "parameters": {
-        "amount": 6,
-        "unit": "minutes"
-      },
-      "id": "4de8e867-865c-4117-9528-8b70beb05feb",
-      "name": "Let the day finish",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        1920,
-        180
-      ],
-      "webhookId": "d675c1b8-5a56-494d-bfaa-8ff9ab012b51"
     }
   ],
   "connections": {
@@ -267,17 +252,6 @@
       ]
     },
     "Run the daily summary": {
-      "main": [
-        [
-          {
-            "node": "Let the day finish",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Let the day finish": {
       "main": [
         [
           {

@@ -161,9 +161,8 @@ func TestGitHubRunsEachDayThroughTheDailyWebhook(t *testing.T) {
 	assert.Equal(t, []string{"Sign request"}, w.next("Each day", 1))
 	assert.Equal(t, []string{"Run the daily summary"}, w.next("Sign request", 0))
 	assertSignedPost(t, w.node(t, "Run the daily summary"))
-	assert.Equal(t, []string{"Let the day finish"}, w.next("Run the daily summary", 0))
-	assert.Equal(t, "n8n-nodes-base.wait", w.node(t, "Let the day finish").Type)
-	assert.Equal(t, []string{"Each day"}, w.next("Let the day finish", 0))
+	assert.Equal(t, []string{"Each day"}, w.next("Run the daily summary", 0), "the next day at once")
+	assert.Empty(t, w.ofType("n8n-nodes-base.wait"), "the log repo lock spaces the runs, not a fixed wait")
 }
 
 func TestGitHubGoesOnToTheNextDayWhenARunFails(t *testing.T) {
