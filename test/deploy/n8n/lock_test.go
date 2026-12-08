@@ -666,3 +666,43 @@ func TestALockWithoutAUsableSinceIsKeptWhileItIsNew(t *testing.T) {
 		})
 	}
 }
+
+func TestAStaleTakeoverIsReportedWhenTheRunFails(t *testing.T) {
+	dir := emptyClone(t)
+	took := "Took over a stale lock of " + staleOwner + "."
+	lock := []map[string]any{{"exitCode": 0, "stdout": took, "stderr": ""}}
+
+	daily := load(t, dailyFile)
+	nodes := dailyNodes(dir, "2026-12-07")
+	nodes["Take lock"] = lock
+	fail := daily.node(t, "Report failure")
+	text, _ := evalExpr(t, fail.Parameters["text"].(string), map[string]any{"error": "Command failed: git pull\nfatal: no remote"}, nodes).(string)
+	telegramHTML(t, fail, text)
+	assert.Equal(t, "❌ <b>Summary failed</b> · Monday, Dec 07\nfatal: no remote\n⚠️ "+took, text)
+
+	tg := load(t, telegramFile)
+	res := tryCode(t, tg, "Add note", codeRun{
+		Items: lock, Nodes: addRun(dir, []map[string]any{{"command": "add", "arg": "", "date": 1796116542}}).Nodes, Strict: true,
+	})
+	require.Empty(t, res.Error)
+	assert.Equal(t, "Failed: entry has no text\n⚠️ "+took, res.Out[0]["reply"], "a refused note")
+
+	nodes = withConfig(dir)
+	nodes["Lock note"] = lock
+	reply := tg.node(t, "Reply failed")
+	text, _ = evalExpr(t, reply.Parameters["text"].(string), map[string]any{"error": "ENOTDIR: not a directory"}, nodes).(string)
+	assert.Equal(t, "Failed: ENOTDIR: not a directory\n⚠️ "+took, telegramText(t, reply, text), "a note that can't be written")
+}
+
+func TestAFailureWithoutATakeoverSaysNothingOfIt(t *testing.T) {
+	// From the lock's own error output, the lock node has no result to read.
+	daily := load(t, dailyFile)
+	fail := daily.node(t, "Report failure")
+	text, _ := evalExpr(t, fail.Parameters["text"].(string), map[string]any{"error": "locked"}, dailyNodes(t.TempDir(), "2026-12-07")).(string)
+	assert.Equal(t, "❌ <b>Summary failed</b> · Monday, Dec 07\nlocked", text)
+
+	tg := load(t, telegramFile)
+	reply := tg.node(t, "Reply failed")
+	text, _ = evalExpr(t, reply.Parameters["text"].(string), map[string]any{"error": "locked"}, withConfig(t.TempDir())).(string)
+	assert.Equal(t, "Failed: locked", text)
+}

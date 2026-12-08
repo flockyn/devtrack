@@ -626,7 +626,7 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ '❌ <b>Summary failed</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\n' + String($json.error && $json.error.message || $json.error || 'unknown error').replace(/^Command failed: [^\\n]*\\n/, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "text": "={{ '❌ <b>Summary failed</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\n' + (String($json.error && $json.error.message || $json.error || 'unknown error').replace(/^Command failed: [^\\n]*\\n/, '') + (function () { try { const n = $('Take lock').first().json.stdout; return n ? '\\n⚠️ ' + n : ''; } catch (e) { return ''; } })()).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"

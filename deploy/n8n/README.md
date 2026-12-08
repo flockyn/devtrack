@@ -123,9 +123,10 @@ lock (UTC); `since` holds that time in Unix seconds, `execution` the execution i
   the lock fails, and `/add`'s "Failed: ..." reply when its note is refused or can't be written. A run releases only
   its own lock.
 - **Stale.** A lock older than 20 minutes is stale: the next run removes it, takes the lock and says so in its
-  Telegram message. A lock without a usable `since` is aged by its directory's time. Only one run takes a stale lock
-  over: it does so while it holds a second lock, `.git/devtrack.lock.takeover`, and only if the lock is still the one
-  it found stale. That second lock is held for a moment; one older than 60 seconds is left by a crash and removed.
+  Telegram message, also when the run fails or the note is refused after that. A lock without a usable `since` is
+  aged by its directory's time. Only one run takes a stale lock over: it does so while it holds a second lock,
+  `.git/devtrack.lock.takeover`, and only if the lock is still the one it found stale. That second lock is held for a
+  moment; one older than 60 seconds is left by a crash and removed.
 
 The limits are the `lockEvery`, `lockWait` and `lockStale` values (seconds) in the Config nodes of the daily and
 Telegram workflows. To clear a lock by hand, check that no run is still going in n8n's **Executions** list, then
