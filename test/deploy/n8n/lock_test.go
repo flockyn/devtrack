@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -67,8 +68,27 @@ func dailyNodes(dir, day string) map[string][]map[string]any { return loadDay(di
 
 // shortWait makes the lock in nodes give up at its first try.
 func shortWait(nodes map[string][]map[string]any) map[string][]map[string]any {
-	nodes["Config"][0]["config"].(map[string]any)["lockWait"] = 0
+	return waitFor(nodes, 0)
+}
+
+// waitFor makes the lock in nodes give up after wait seconds.
+func waitFor(nodes map[string][]map[string]any, wait float64) map[string][]map[string]any {
+	nodes["Config"][0]["config"].(map[string]any)["lockWait"] = wait
 	return nodes
+}
+
+// guardDir is where a run guards its takeover of a stale lock in dir.
+func guardDir(dir string) string { return lockDir(dir) + ".takeover" }
+
+// slowCat sets cmd's PATH to a cat that stalls after it reads a lock's
+// since file, so the run acts on what it read a moment before.
+func slowCat(t *testing.T, cmd *exec.Cmd) {
+	t.Helper()
+	real, err := exec.LookPath("cat")
+	require.NoError(t, err)
+	bin := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "cat"), fixtures.N8nFile(t, "slowcat.sh"), 0o755))
+	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "REAL_CAT="+real)
 }
 
 // lockFile returns the file name of the lock in the clone at dir.
@@ -489,4 +509,71 @@ func TestLockCommandsStayTheSame(t *testing.T) {
 		cmd := c.w.node(t, c.name).Parameters["command"].(string)
 		assert.True(t, strings.HasSuffix(cmd, "; s=$?; "+strings.TrimPrefix(release, "=")+"; exit $s"), c.name)
 	}
+}
+
+func TestOnlyOneRunTakesOverAStaleLock(t *testing.T) {
+	dir := emptyClone(t)
+	staleLock(t, dir, 1201*time.Second)
+	w := load(t, dailyFile)
+	// Two runs read the stale lock's since, then stall while a third takes it over.
+	ids := []string{"2", "3"}
+	var slow []*exec.Cmd
+	var done []<-chan error
+	for _, id := range ids {
+		cmd := command(t, w, "Take lock", id, nil, waitFor(dailyNodes(dir, "2026-12-0"+id), 3))
+		slowCat(t, cmd)
+		slow, done = append(slow, cmd), append(done, background(t, cmd))
+	}
+	time.Sleep(300 * time.Millisecond)
+	_, stderr, err := runCommand(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
+	require.NoError(t, err, stderr)
+
+	holders := []string{"1"}
+	for i, d := range done {
+		if err := <-d; err == nil {
+			holders = append(holders, ids[i])
+		} else {
+			assert.Contains(t, output(slow[i])[1], "The log repo is locked by DevTrack daily summary, execution 1,", ids[i])
+		}
+	}
+	assert.Equal(t, []string{"1"}, holders, "exactly one run holds the lock")
+	assert.Equal(t, "1\n", lockFile(t, dir, "execution"))
+	assert.NoDirExists(t, guardDir(dir), "the takeover guard is removed")
+}
+
+func TestAGuardLeftByACrashGoesStaleToo(t *testing.T) {
+	dir := emptyClone(t)
+	staleLock(t, dir, 1201*time.Second)
+	require.NoError(t, os.Mkdir(guardDir(dir), 0o755))
+	old := time.Now().Add(-61 * time.Second)
+	require.NoError(t, os.Chtimes(guardDir(dir), old, old))
+	stdout, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, waitFor(dailyNodes(dir, "2026-12-07"), 2))
+	require.NoError(t, err, stderr)
+	assert.Equal(t, "Took over a stale lock of "+staleOwner+".", stdout)
+	assert.Equal(t, "1\n", lockFile(t, dir, "execution"))
+	assert.NoDirExists(t, guardDir(dir))
+}
+
+func TestAFreshGuardIsWaitedFor(t *testing.T) {
+	dir := emptyClone(t)
+	staleLock(t, dir, 1201*time.Second)
+	require.NoError(t, os.Mkdir(guardDir(dir), 0o755))
+	_, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, waitFor(dailyNodes(dir, "2026-12-07"), 1))
+	require.Error(t, err, "another run is taking the lock over")
+	assert.Equal(t, "The log repo is locked by "+staleOwner+".", stderr)
+	assert.Equal(t, "7\n", lockFile(t, dir, "execution"))
+	assert.DirExists(t, guardDir(dir), "the other run's guard stays")
+}
+
+func TestAStoppedTakeoverRemovesItsGuard(t *testing.T) {
+	dir := emptyClone(t)
+	staleLock(t, dir, 1201*time.Second)
+	cmd := command(t, load(t, dailyFile), "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
+	slowCat(t, cmd)
+	done := background(t, cmd)
+	require.Eventually(t, func() bool { _, err := os.Stat(guardDir(dir)); return err == nil },
+		5*time.Second, 10*time.Millisecond, "the run takes the guard")
+	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	require.Error(t, <-done)
+	assert.NoDirExists(t, guardDir(dir), "the guard goes with the run")
 }
