@@ -1,6 +1,17 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.8...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.9...1.x)
+
+## [v1.0.9](https://github.com/flockyn/devtrack/compare/v1.0.8...v1.0.9) - 2026-12-08
+
+* [1.x] feat: stop recording checkout events by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/140
+* [1.x] feat: /week and /status as cards in the Telegram workflow by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/141
+* [1.x] fix: requests of a moved project aren't grouped under their repo by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/147
+* [1.x] feat: start the remote report from the log repo's push by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/148
+* [1.x] feat: the day's report as a stand-up update by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/150
+* [1.x] feat: look up the user's own requests on each code host by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/151
+* [1.x] feat: record filtered commit changes for the report by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/152
+* [1.x] feat: one writer at a time in n8n's clone of the log repo by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/153
 
 ## [v1.0.8](https://github.com/flockyn/devtrack/compare/v1.0.7...v1.0.8) - 2026-12-07
 
