@@ -82,7 +82,7 @@
             {
               "id": "0542fd88-d076-4293-8e40-fc4eff0ecc7b",
               "name": "config.lockWait",
-              "value": 900,
+              "value": 1500,
               "type": "number"
             },
             {

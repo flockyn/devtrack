@@ -180,13 +180,29 @@ func configValue(t *testing.T, w workflow, name string) any {
 	return nil
 }
 
-func TestLockIsTriedEveryTenSecondsForFifteenMinutes(t *testing.T) {
+func TestLockIsTriedEveryTenSecondsForTwentyFiveMinutes(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{dailyFile, telegramFile} {
 		w := load(t, file)
 		assert.Equal(t, float64(10), configValue(t, w, "config.lockEvery"), file)
-		assert.Equal(t, float64(15*60), configValue(t, w, "config.lockWait"), file)
+		assert.Equal(t, float64(25*60), configValue(t, w, "config.lockWait"), file)
 	}
+}
+
+func TestARunAfterACrashWaitsForTheLockToGoStale(t *testing.T) {
+	// A run that crashed just after it took the lock; the next run waits
+	// until the lock is stale instead of timing out. Config's limits, scaled.
+	w := load(t, dailyFile)
+	scale := func(name string) float64 { return configValue(t, w, "config."+name).(float64) / 300 }
+	dir := emptyClone(t)
+	staleLock(t, dir, 0)
+	nodes := dailyNodes(dir, "2026-12-07")
+	cfg := nodes["Config"][0]["config"].(map[string]any)
+	cfg["lockEvery"], cfg["lockWait"], cfg["lockStale"] = 0.2, scale("lockWait"), scale("lockStale")
+	stdout, stderr, err := runCommand(t, w, "Take lock", "1", nil, nodes)
+	require.NoError(t, err, stderr)
+	assert.Equal(t, "Took over a stale lock of "+staleOwner+".", stdout)
+	assert.Equal(t, "1\n", lockFile(t, dir, "execution"))
 }
 
 func TestALockedRunWaitsItsTurn(t *testing.T) {

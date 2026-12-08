@@ -115,20 +115,23 @@ lock (UTC); `since` holds that time in Unix seconds, `execution` the execution i
 
 - **Held** by the daily run from the pull to the push of the report, and by `/add` around writing, committing and
   pushing the note.
-- **Waiting.** A run that finds the lock taken tries again every 10 seconds, for up to 15 minutes. It then stops,
+- **Waiting.** A run that finds the lock taken tries again every 10 seconds, for up to 25 minutes. That is longer than
+  the stale limit, so a lock left by a crash is taken over rather than waited out. A run that still has no lock stops,
   writes nothing, and sends the usual failure message (`/add` replies "Failed: ...") naming the run that holds the lock
   and since when.
 - **Release.** The push releases the lock, and so do the failure and "No activity" messages, also when a step after
   the lock fails. A run releases only its own lock.
 - **Stale.** A lock older than 20 minutes is stale: the next run removes it, takes the lock and says so in its
-  Telegram message.
+  Telegram message. A lock without a usable `since` is aged by its directory's time. Only one run takes a stale lock
+  over: it does so while it holds a second lock, `.git/devtrack.lock.takeover`, and only if the lock is still the one
+  it found stale. That second lock is held for a moment; one older than 60 seconds is left by a crash and removed.
 
 The limits are the `lockEvery`, `lockWait` and `lockStale` values (seconds) in the Config nodes of the daily and
 Telegram workflows. To clear a lock by hand, check that no run is still going in n8n's **Executions** list, then
 remove the directory, with the default clone path:
 
 ```sh
-rm -rf /data/worklog/.git/devtrack.lock
+rm -rf /data/worklog/.git/devtrack.lock /data/worklog/.git/devtrack.lock.takeover
 ```
 
 ## Signatures

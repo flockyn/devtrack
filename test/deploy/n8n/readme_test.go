@@ -54,8 +54,8 @@ func TestReadmeDescribesTheLogRepoLock(t *testing.T) {
 	require.NoError(t, err)
 	readme := string(b)
 	for _, want := range []string{
-		"`.git/devtrack.lock`", "every 10 seconds", "15 minutes", "20 minutes",
-		"rm -rf /data/worklog/.git/devtrack.lock",
+		"`.git/devtrack.lock`", "every 10 seconds", "25 minutes", "20 minutes",
+		"rm -rf /data/worklog/.git/devtrack.lock /data/worklog/.git/devtrack.lock.takeover",
 	} {
 		assert.Contains(t, readme, want)
 	}

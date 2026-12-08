@@ -75,7 +75,7 @@
             {
               "id": "757dc9d5-b79f-4b99-b1b0-2a0a86fb423a",
               "name": "config.lockWait",
-              "value": 900,
+              "value": 1500,
               "type": "number"
             },
             {
