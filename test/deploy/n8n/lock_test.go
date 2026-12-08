@@ -229,3 +229,176 @@ func TestARunThatCannotGetTheLockSaysWhoHoldsIt(t *testing.T) {
 	assert.Equal(t, "Failed: "+held, telegramText(t, reply, text))
 	assert.NoDirExists(t, filepath.Join(dir, "events"), "the note is not written")
 }
+
+// background starts cmd and returns a channel that gets its result.
+func background(t *testing.T, cmd *exec.Cmd) <-chan error {
+	t.Helper()
+	require.NoError(t, cmd.Start())
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	return done
+}
+
+// waiting fails the test unless done is still empty after a while.
+func waiting(t *testing.T, done <-chan error, cmd *exec.Cmd) {
+	t.Helper()
+	select {
+	case err := <-done:
+		require.Failf(t, "the run did not wait for the lock", "%v: %v", err, output(cmd))
+	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+// finished fails the test unless done gets a success soon.
+func finished(t *testing.T, done <-chan error, cmd *exec.Cmd) {
+	t.Helper()
+	select {
+	case err := <-done:
+		require.NoError(t, err, output(cmd))
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "the run did not take the free lock")
+	}
+}
+
+// dailyRun runs the daily workflow's nodes from the pull to the push for day
+// in the log repo clone at dir, in execution id, after Take lock.
+func dailyRun(t *testing.T, w workflow, dir, day, id string) {
+	t.Helper()
+	nodes := dailyNodes(dir, day)
+	_, stderr, err := runCommand(t, w, "Pull log repo", id, nil, nodes)
+	require.NoError(t, err, stderr)
+	load := runCode(t, w, "Load day", loadDay(dir, day))
+	require.Len(t, load.Out, 1)
+	require.True(t, ifTrue(t, w, "Has events?", load.Out[0], nil), day)
+	nodes["Load day"] = load.Out
+	prompt, _ := load.Out[0]["user"].(string)
+	answer, _ := dataOnly(prompt)
+	checked := runCode(t, w, "Check answer", codeRun{Items: []map[string]any{llmReply(answer, nil)}, Nodes: nodes})
+	require.Len(t, checked.Out, 1)
+	_, stderr, err = runCommand(t, w, "Commit report", id, checked.Out[0], nodes)
+	require.NoError(t, err, stderr)
+}
+
+// twoDays returns a log repo clone with events on 2026-12-01 and 2026-12-02,
+// and its remote.
+func twoDays(t *testing.T) (string, string) {
+	t.Helper()
+	dir := logRepo(t, reportCase{day: "2026-12-01", local: []string{"day.input.jsonl"}}, settings(t, "weekly-days"), "")
+	_, remote := eventFiles(t, reportCase{day: "2026-12-02", remote: []string{"add.golden.jsonl"}})
+	writeFile(t, dir, "events/2026/12/02.remote.jsonl", remote)
+	return dir, clone(t, dir)
+}
+
+func TestTwoDailyRunsStartedTogetherTakeTurns(t *testing.T) {
+	dir, remote := twoDays(t)
+	w := load(t, dailyFile)
+	first := command(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
+	firstDone := background(t, first)
+	second := command(t, w, "Take lock", "2", nil, dailyNodes(dir, "2026-12-02"))
+	secondDone := background(t, second)
+	finished(t, firstDone, first)
+
+	waiting(t, secondDone, second)
+	dailyRun(t, w, dir, "2026-12-01", "1")
+	assert.NoDirExists(t, lockDir(dir), "the push releases the lock")
+	finished(t, secondDone, second)
+	dailyRun(t, w, dir, "2026-12-02", "2")
+	assert.NoDirExists(t, lockDir(dir))
+
+	assert.Equal(t, "docs: 2026-12-02\ndocs: 2026-12-01\ninit", fixtures.Git(t, remote, "log", "--format=%s", "main"))
+	week := fixtures.Git(t, remote, "show", "main:logs/2026/2026_W49_Nov_30-Dec_04.md")
+	assert.Regexp(t, `(?s)## Tuesday - Dec_01.*## Wednesday - Dec_02`, week, "both days, in order")
+}
+
+// addAfterLock runs /add's nodes after Lock note for m in the log repo clone
+// at dir, in execution id, and returns Add note's output.
+func addAfterLock(t *testing.T, w workflow, dir, id string, m message) []map[string]any {
+	t.Helper()
+	res := addNote(t, w, dir, m)
+	require.Empty(t, res.Error)
+	require.True(t, added(t, w, res.Out[0]))
+	nodes := withConfig(dir)
+	nodes["Add note"] = res.Out
+	_, stderr, err := runCommand(t, w, "Commit note", id, res.Out[0], nodes)
+	require.NoError(t, err, stderr)
+	return res.Out
+}
+
+func TestAddDuringADailyRunWaitsAndKeepsItsNote(t *testing.T) {
+	dir, remote := twoDays(t)
+	daily, tg := load(t, dailyFile), load(t, telegramFile)
+	_, stderr, err := runCommand(t, daily, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
+	require.NoError(t, err, stderr)
+
+	m := message{Text: "Retro with QA 16:30-17:00", Date: 1796116542}
+	lock := command(t, tg, "Lock note", "2", map[string]any{"command": "add", "arg": m.Text, "date": m.Date}, withConfig(dir))
+	done := background(t, lock)
+	waiting(t, done, lock)
+	dailyRun(t, daily, dir, "2026-12-01", "1")
+	finished(t, done, lock)
+	addAfterLock(t, tg, dir, "2", m)
+	assert.NoDirExists(t, lockDir(dir), "the note's push releases the lock")
+
+	assert.Equal(t, "chore: remote note for 2026-12-01\ndocs: 2026-12-01\ninit", fixtures.Git(t, remote, "log", "--format=%s", "main"))
+	notes := fixtures.Git(t, remote, "show", "main:events/2026/12/01.remote.jsonl")
+	assert.Contains(t, notes, `"text":"Retro with QA"`)
+}
+
+func TestARunThatFailsAfterTakingTheLockReleasesIt(t *testing.T) {
+	dir, _ := twoDays(t)
+	w := load(t, dailyFile)
+	nodes := dailyNodes(dir, "2026-12-01")
+	for _, name := range []string{"Report failure", "No activity"} {
+		assert.Equal(t, []string{"Release lock"}, w.next(name, 0), name)
+		assert.Equal(t, "continueRegularOutput", w.node(t, name).OnError, "%s: a failed send still releases", name)
+	}
+	assert.Empty(t, w.next("Release lock", 0))
+
+	_, stderr, err := runCommand(t, w, "Take lock", "1", nil, nodes)
+	require.NoError(t, err, stderr)
+	fixtures.Git(t, dir, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
+	_, _, err = runCommand(t, w, "Pull log repo", "1", nil, nodes)
+	require.Error(t, err, "the pull fails and goes on to Report failure")
+	_, stderr, err = runCommand(t, w, "Release lock", "1", nil, nodes)
+	require.NoError(t, err, stderr)
+	assert.NoDirExists(t, lockDir(dir))
+
+	_, stderr, err = runCommand(t, w, "Take lock", "2", nil, nodes)
+	require.NoError(t, err, stderr)
+	_, _, err = runCommand(t, w, "Commit report", "2",
+		map[string]any{"path": "README.md", "generated": "README.md", "day": "2026-12-01"}, nodes)
+	require.Error(t, err, "the push fails")
+	assert.NoDirExists(t, lockDir(dir), "a failed push releases the lock too")
+}
+
+func TestReleaseLeavesAnotherRunsLock(t *testing.T) {
+	dir, _ := twoDays(t)
+	w := load(t, dailyFile)
+	nodes := dailyNodes(dir, "2026-12-01")
+	_, stderr, err := runCommand(t, w, "Take lock", "1", nil, nodes)
+	require.NoError(t, err, stderr)
+	_, stderr, err = runCommand(t, w, "Release lock", "2", nil, nodes)
+	require.NoError(t, err, stderr)
+	assert.DirExists(t, lockDir(dir), "run 2 does not hold it")
+}
+
+func TestARefusedNoteReleasesTheLock(t *testing.T) {
+	dir, _ := twoDays(t)
+	w := load(t, telegramFile)
+	assert.ElementsMatch(t, []string{"Reply", "Unlock note"}, w.next("Added?", 1))
+	assert.Empty(t, w.next("Unlock note", 0))
+	m := map[string]any{"command": "add", "arg": "", "date": 1796116542}
+	_, stderr, err := runCommand(t, w, "Lock note", "1", m, withConfig(dir))
+	require.NoError(t, err, stderr)
+	_, stderr, err = runCommand(t, w, "Unlock note", "1", nil, withConfig(dir))
+	require.NoError(t, err, stderr)
+	assert.NoDirExists(t, lockDir(dir))
+
+	_, stderr, err = runCommand(t, w, "Lock note", "2", m, withConfig(dir))
+	require.NoError(t, err, stderr)
+	fixtures.Git(t, dir, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
+	writeFile(t, dir, "events/2026/12/01.remote.jsonl", []byte("{}\n"))
+	_, _, err = runCommand(t, w, "Commit note", "2", map[string]any{"day": "2026-12-01"}, withConfig(dir))
+	require.Error(t, err, "the push fails")
+	assert.NoDirExists(t, lockDir(dir), "a failed push releases the lock")
+}

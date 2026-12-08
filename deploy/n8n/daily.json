@@ -379,7 +379,7 @@
     },
     {
       "parameters": {
-        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- \"{{ $json.path }}\" \"{{ $json.generated }}\" && (git diff --cached --quiet || git commit -q -m \"docs: {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q))"
+        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- \"{{ $json.path }}\" \"{{ $json.generated }}\" && (git diff --cached --quiet || git commit -q -m \"docs: {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q)); s=$?; l=\"{{ $('Config').first().json.config.logRepo }}/.git/devtrack.lock\"; if [ \"$(cat \"$l/execution\" 2>/dev/null)\" = \"{{ $execution.id }}\" ]; then rm -rf \"$l\"; fi; exit $s"
       },
       "id": "299b3207-6ecb-4e0d-ac96-45125e0ed8e2",
       "name": "Commit report",
@@ -620,7 +620,8 @@
           "id": "",
           "name": "Telegram (DevTrack bot)"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -644,7 +645,21 @@
           "id": "",
           "name": "Telegram (DevTrack bot)"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "command": "=l=\"{{ $('Config').first().json.config.logRepo }}/.git/devtrack.lock\"; if [ \"$(cat \"$l/execution\" 2>/dev/null)\" = \"{{ $execution.id }}\" ]; then rm -rf \"$l\"; fi"
+      },
+      "id": "c0280367-427d-4ec9-b291-138c735a1d21",
+      "name": "Release lock",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        360
+      ]
     }
   ],
   "connections": {
@@ -947,6 +962,28 @@
         [
           {
             "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report failure": {
+      "main": [
+        [
+          {
+            "node": "Release lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No activity": {
+      "main": [
+        [
+          {
+            "node": "Release lock",
             "type": "main",
             "index": 0
           }

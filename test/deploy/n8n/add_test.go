@@ -121,7 +121,8 @@ func TestAddRefusalRepliesWithoutGit(t *testing.T) {
 	w := load(t, telegramFile)
 	assert.Equal(t, []string{"Added?"}, w.next("Add note", 0))
 	assert.Equal(t, []string{"Commit note"}, w.next("Added?", 0))
-	assert.Equal(t, []string{"Reply"}, w.next("Added?", 1))
+	assert.ElementsMatch(t, []string{"Reply", "Unlock note"}, w.next("Added?", 1))
+	assert.NotContains(t, w.node(t, "Unlock note").Parameters["command"], "git ", "it only frees the lock")
 	assert.Empty(t, w.Connections["Reply"], "nothing runs after the reply")
 	for _, text := range []string{"", "Standup 10:00-09:00"} {
 		t.Run(text, func(t *testing.T) {

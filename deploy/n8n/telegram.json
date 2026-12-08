@@ -388,7 +388,7 @@
     },
     {
       "parameters": {
-        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- events && (git diff --cached --quiet || git commit -q -m \"chore: remote note for {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q))"
+        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- events && (git diff --cached --quiet || git commit -q -m \"chore: remote note for {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q)); s=$?; l=\"{{ $('Config').first().json.config.logRepo }}/.git/devtrack.lock\"; if [ \"$(cat \"$l/execution\" 2>/dev/null)\" = \"{{ $execution.id }}\" ]; then rm -rf \"$l\"; fi; exit $s"
       },
       "id": "dd05fff7-9af6-4aef-aa92-a75d63988675",
       "name": "Commit note",
@@ -397,6 +397,19 @@
       "position": [
         1680,
         0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "=l=\"{{ $('Config').first().json.config.logRepo }}/.git/devtrack.lock\"; if [ \"$(cat \"$l/execution\" 2>/dev/null)\" = \"{{ $execution.id }}\" ]; then rm -rf \"$l\"; fi"
+      },
+      "id": "ecc74b98-4edd-4aee-a415-710a3a41629f",
+      "name": "Unlock note",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1680,
+        180
       ]
     },
     {
@@ -818,6 +831,11 @@
         [
           {
             "node": "Reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Unlock note",
             "type": "main",
             "index": 0
           }
