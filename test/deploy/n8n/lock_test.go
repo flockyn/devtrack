@@ -263,8 +263,8 @@ func TestAnAddThatCannotGetTheLockSaysWhoHoldsIt(t *testing.T) {
 	nodes := shortWait(withConfig(dir))
 	cmd := command(t, tg, "Lock note", "3", addRetro, nodes)
 	require.Error(t, cmd.Run())
-	assert.Equal(t, []string{"Reply locked"}, tg.next("Lock note", 1))
-	reply := tg.node(t, "Reply locked")
+	assert.Equal(t, []string{"Reply failed"}, tg.next("Lock note", 1))
+	reply := tg.node(t, "Reply failed")
 	text, _ := evalExpr(t, reply.Parameters["text"].(string), commandError(cmd, output(cmd)[1]), nodes).(string)
 	assert.Equal(t, "Failed: "+held, telegramText(t, reply, text))
 	assert.NoDirExists(t, filepath.Join(dir, "events"), "the note is not written")
@@ -441,6 +441,37 @@ func TestARefusedNoteReleasesTheLock(t *testing.T) {
 	_, _, err = runCommand(t, w, "Commit note", "2", map[string]any{"day": "2026-12-01"}, withConfig(dir))
 	require.Error(t, err, "the push fails")
 	assert.NoDirExists(t, lockDir(dir), "a failed push releases the lock")
+}
+
+// thrown returns the message of the error a Code node run threw.
+func thrown(t *testing.T, res codeResult) string {
+	t.Helper()
+	require.NotEmpty(t, res.Error, "the node throws")
+	first, _, _ := strings.Cut(res.Error, "\n")
+	return strings.TrimPrefix(first, "Error: ")
+}
+
+func TestANoteThatCannotBeWrittenReleasesTheLock(t *testing.T) {
+	dir := emptyClone(t)
+	w := load(t, telegramFile)
+	assert.Equal(t, "continueErrorOutput", w.node(t, "Add note").OnError)
+	assert.ElementsMatch(t, []string{"Reply failed", "Unlock note"}, w.next("Add note", 1))
+	assert.Equal(t, "continueRegularOutput", w.node(t, "Reply failed").OnError, "a failed send still releases")
+
+	_, stderr, err := runCommand(t, w, "Lock note", "1", addRetro, withConfig(dir))
+	require.NoError(t, err, stderr)
+	writeFile(t, dir, "events/2026", []byte("not a folder\n"))
+	msg := thrown(t, addNote(t, w, dir, message{Text: "Retro 16:30-17:00", Date: 1796116542}))
+	assert.Contains(t, msg, "ENOTDIR")
+
+	_, stderr, err = runCommand(t, w, "Unlock note", "1", nil, withConfig(dir))
+	require.NoError(t, err, stderr)
+	assert.NoDirExists(t, lockDir(dir))
+	nodes := withConfig(dir)
+	nodes["Lock note"] = []map[string]any{{"exitCode": 0, "stdout": "", "stderr": ""}}
+	reply := w.node(t, "Reply failed")
+	text, _ := evalExpr(t, reply.Parameters["text"].(string), map[string]any{"error": msg}, nodes).(string)
+	assert.Equal(t, "Failed: "+msg, telegramText(t, reply, text))
 }
 
 // staleOwner holds the stale lock in the tests.

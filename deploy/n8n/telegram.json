@@ -324,7 +324,7 @@
         }
       },
       "id": "a7502c20-35d6-4743-b634-9e53a3bacc62",
-      "name": "Reply locked",
+      "name": "Reply failed",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
@@ -336,7 +336,8 @@
           "id": "",
           "name": "Telegram (DevTrack bot)"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
@@ -350,7 +351,8 @@
       "position": [
         1200,
         0
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -816,6 +818,18 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Reply failed",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Unlock note",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1034,7 +1048,7 @@
         ],
         [
           {
-            "node": "Reply locked",
+            "node": "Reply failed",
             "type": "main",
             "index": 0
           }

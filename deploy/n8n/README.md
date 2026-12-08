@@ -120,7 +120,8 @@ lock (UTC); `since` holds that time in Unix seconds, `execution` the execution i
   writes nothing, and sends the usual failure message (`/add` replies "Failed: ...") naming the run that holds the lock
   and since when.
 - **Release.** The push releases the lock, and so do the failure and "No activity" messages, also when a step after
-  the lock fails. A run releases only its own lock.
+  the lock fails, and `/add`'s "Failed: ..." reply when its note is refused or can't be written. A run releases only
+  its own lock.
 - **Stale.** A lock older than 20 minutes is stale: the next run removes it, takes the lock and says so in its
   Telegram message. A lock without a usable `since` is aged by its directory's time. Only one run takes a stale lock
   over: it does so while it holds a second lock, `.git/devtrack.lock.takeover`, and only if the lock is still the one
