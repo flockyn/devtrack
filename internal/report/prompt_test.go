@@ -16,7 +16,7 @@ func TestLoadPromptDefault(t *testing.T) {
 		for _, rule := range []string{
 			"stand-up update", "not only engineers", "past tense", "one item", "branch names", "commit prefixes", "SHAs",
 			"file paths", "meta line", "unchanged", "hand-written line", "deployed or released", "Keep every link",
-			"Next items come only from", "Never guess",
+			"Next items come only from", "Never guess", "status reviewed or approved", "Reviewed the referral feature",
 		} {
 			assert.Contains(t, p, rule)
 		}

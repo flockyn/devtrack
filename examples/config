@@ -45,6 +45,7 @@ url          = "https://gitlab.example.com"
 token        = "env:GITLAB_TOKEN"
 requires_vpn = true                   # when unreachable, wait until wait_deadline, asking on Telegram
 ssl_verify   = true                   # false only for a server whose certificate cannot be verified; the token is then sent without checking who answers
+mine         = false                  # true also looks up the requests you opened, merged, closed, reviewed or approved that day, whatever the branch
 
 [[hosts]]
 type         = "github"
@@ -52,6 +53,7 @@ url          = "https://github.example.com"  # GitHub Enterprise Server; omit fo
 token        = "env:GITHUB_TOKEN"
 requires_vpn = false
 ssl_verify   = true
+mine         = false
 
 # The model that writes the daily summary (local mode).
 [llm]

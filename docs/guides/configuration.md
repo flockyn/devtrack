@@ -180,6 +180,7 @@ GitLab, self-hosted or gitlab.com.
 | `token` | required | *Secret.* A personal access token with `read_api`. |
 | `requires_vpn` | `false` | The host is only reachable over a VPN: when it is not reachable, wait for it until `schedule.wait_deadline`. With a Telegram output you are asked there whether to keep waiting or skip it. |
 | `ssl_verify` | `true` | `false` skips the certificate check, for a server whose certificate cannot be verified. The token is then sent to whoever answers. |
+| `mine` | `false` | `true` also looks up the merge requests you opened, merged, closed, reviewed or approved that day, whatever the branch, such as those you merged in the web UI. Needs `read_api`. See [Plugins](plugins.md#your-own-requests). |
 
 #### `type = "github"`
 
@@ -192,6 +193,7 @@ github.com or GitHub Enterprise Server.
 | `token` | required | *Secret.* A token that can read the repositories' pull requests and checks. |
 | `requires_vpn` | `false` | As for GitLab. |
 | `ssl_verify` | `true` | As for GitLab. |
+| `mine` | `false` | As for GitLab, for pull requests. The token needs `repo`, or for a fine-grained token "Pull requests: read". |
 
 ### `[llm]`
 

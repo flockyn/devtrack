@@ -79,6 +79,49 @@ func TestLookupNamesTheProjectOfARepoWithAnAliasAfterTheAlias(t *testing.T) {
 	assert.Equal(t, []string{"Shop", "Web App"}, []string{got.Changes[0].Project, got.Changes[1].Project})
 }
 
+func TestLookupAddsTheUsersOwnRequestsOfAHostWithMineOnce(t *testing.T) {
+	pushed := host.Change{Number: 1, URL: "https://gitlab.example.com/team/app/-/merge_requests/1",
+		Branch: host.Branch{Remote: remote, Name: "feature"}}
+	mineRemote := "https://gitlab.example.com/team/app.git"
+	again := host.Change{Number: 1, URL: pushed.URL, Branch: host.Branch{Remote: mineRemote, Name: "feature"}, Role: host.RoleAuthor}
+	reviewed := host.Change{Number: 7, URL: "https://gitlab.example.com/team/api/-/merge_requests/7",
+		Branch: host.Branch{Remote: "https://gitlab.example.com/team/api.git", Name: "fix/limit"}, Role: host.RoleReviewer}
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return([]host.Change{pushed}, nil)
+	h.EXPECT().Mine(mock.Anything, day).Return([]host.Change{again, reviewed}, nil).Once()
+	l := pipeline.Lookup{Hosts: []pipeline.Target{{Host: h, Mine: true}}}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{pushed, reviewed}, got.Changes)
+	assert.Equal(t, []host.Branch{
+		{Remote: remote, Name: "feature"}, {Remote: remote, Name: "fix"}, again.Branch, reviewed.Branch,
+	}, got.Looked, "the records of both lookups are replaced on the next run")
+}
+
+func TestLookupAsksAHostWithMineWithoutBranchesOnIt(t *testing.T) {
+	h := stranger(t)
+	h.EXPECT().Mine(mock.Anything, day).Return([]host.Change{{Number: 7, URL: "https://github.example.com/team/web/pull/7"}}, nil)
+	l := pipeline.Lookup{Hosts: []pipeline.Target{{Host: h, Mine: true}}}
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 7, URL: "https://github.example.com/team/web/pull/7"}}, got.Changes)
+}
+
+func TestLookupWithoutMineMakesNoExtraRequest(t *testing.T) {
+	h := owning(t)
+	h.EXPECT().Changes(mock.Anything, day, mock.Anything).Return(nil, nil)
+	l := pipeline.Lookup{Hosts: []pipeline.Target{{Host: h}, {Host: stranger(t)}}}
+
+	_, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	h.AssertNotCalled(t, "Mine", mock.Anything, mock.Anything)
+}
+
 const vpnURL = "https://gitlab.example.com"
 
 var start = time.Date(2026, 3, 2, 17, 0, 0, 0, time.UTC)
@@ -168,6 +211,36 @@ func TestLookupSkipsAHostStillUnreachableAtTheDeadline(t *testing.T) {
 		"gitlab: lookup skipped, not reachable by the wait deadline 17:01: dial tcp: i/o timeout",
 	}, got.Notes)
 	assert.Equal(t, l.Deadline, f.now, "waited no longer than the deadline")
+}
+
+func TestLookupWaitsForAndSkipsAHostWithMineOnceForBothLookups(t *testing.T) {
+	gitlab := vpnHost(owning(t))
+	gitlab.Mine = true
+	l, f := vpnLookup(100, gitlab)
+	l.Deadline = start.Add(90 * time.Second)
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Empty(t, got.Changes)
+	assert.Equal(t, []string{
+		"gitlab: lookup skipped, not reachable by the wait deadline 17:01: dial tcp: i/o timeout",
+	}, got.Notes)
+	assert.Equal(t, []string{vpnURL, vpnURL, vpnURL}, f.checked, "one wait: a check, then one a minute until the deadline")
+}
+
+func TestLookupWaitsOnceForAHostWithMineWithoutBranchesOnIt(t *testing.T) {
+	h := stranger(t)
+	h.EXPECT().Mine(mock.Anything, day).Return([]host.Change{{Number: 7}}, nil)
+	gitlab := vpnHost(h)
+	gitlab.Mine = true
+	l, f := vpnLookup(2, gitlab)
+
+	got, err := l.Run(context.Background(), day, dayEvents())
+
+	require.NoError(t, err)
+	assert.Equal(t, []host.Change{{Number: 7}}, got.Changes)
+	assert.Equal(t, []string{vpnURL, vpnURL, vpnURL}, f.checked)
 }
 
 func TestLookupWithoutADeadlineSkipsAnUnreachableHostAtOnce(t *testing.T) {

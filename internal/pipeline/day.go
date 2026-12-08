@@ -12,9 +12,9 @@ import (
 	"github.com/flockyn/devtrack/internal/report"
 )
 
-// BuildDay turns the day's events and the changes found for them into the
-// data of the day's report section. Checkouts, which older versions
-// recorded, are left out.
+// BuildDay turns the day's events, less checkouts, and their changes into the
+// day's report data: a repo's branches without a request are in progress,
+// and a request the user only reviewed is a task of its own.
 func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Day {
 	d := report.Day{Date: day}
 	var repos []*repoWork
@@ -34,20 +34,23 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 	names := repoOfRemote(evs)
 	owner := make([]*repoWork, len(changes))
 	for i, c := range changes {
-		owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
+		if c.Role != host.RoleReviewer {
+			owner[i] = ownerOf(repos, names[c.Branch.Remote], c.URL)
+		}
 	}
 	for _, r := range repos {
 		t := report.Task{Repo: r.name, Time: r.clock(day.Location())}
-		var titles []string
+		var titles, requested []string
 		for i, c := range changes {
 			if owner[i] == r {
 				t.Changes = append(t.Changes, change(c))
 				titles = appendNew(titles, c.Title)
+				requested = appendNew(requested, c.Branch.Name)
 				t.Project = cmp.Or(t.Project, c.Project)
 			}
 		}
-		if len(t.Changes) == 0 {
-			for _, b := range r.branches {
+		for _, b := range r.branches {
+			if !slices.Contains(requested, b) {
 				t.Changes = append(t.Changes, report.Change{Branch: b, State: "in progress"})
 			}
 		}
@@ -161,10 +164,17 @@ func remoteKey(raw string) string {
 	return strings.ToLower(u.Hostname() + strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), ".git"))
 }
 
-// change returns a request as a report change, with its status in plain
-// words: merged, waiting for review or closed, then checks passing or
-// failing when its pipeline passed or failed.
+// change returns a request as a report change, its status in plain words:
+// merged, waiting for review or closed, then checks passing or failing; a
+// request the user only reviewed is reviewed or approved, whatever its state.
 func change(c host.Change) report.Change {
+	if c.Role == host.RoleReviewer {
+		state := "reviewed"
+		if c.Approved {
+			state = "approved"
+		}
+		return report.Change{Number: c.Number, URL: c.URL, State: state}
+	}
 	state := c.State
 	if c.State == "opened" || c.State == "open" {
 		state = "waiting for review"
@@ -179,9 +189,10 @@ func change(c host.Change) report.Change {
 }
 
 // appendNew appends the values not yet in list and not empty.
-func appendNew(list []string, values ...string) []string {
+func appendNew[T comparable](list []T, values ...T) []T {
+	var empty T
 	for _, v := range values {
-		if v != "" && !slices.Contains(list, v) {
+		if v != empty && !slices.Contains(list, v) {
 			list = append(list, v)
 		}
 	}

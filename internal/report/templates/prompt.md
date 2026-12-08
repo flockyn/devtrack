@@ -18,6 +18,10 @@ Rules:
   unchanged: its project, status, links and time, word for word. Under it,
   write one sub-bullet with one plain sentence in the past tense saying what
   changed. Several commits for one change become that one item and sentence.
+- An item with the status reviewed or approved is someone else's request that
+  the developer reviewed: word its sentence as a review, such as
+  "Reviewed the referral feature" or "Approved the rate limit fix", never as
+  their own work.
 - Write for people who do not read code: no branch names, no commit prefixes
   such as "feat:" or "fix:", no SHAs, no file paths and no jargon.
 - Keep every hand-written line of the current section, word for word. Never

@@ -1,0 +1,110 @@
+{
+  "24": [
+    {
+      "id": 1,
+      "type": "DiffNote",
+      "body": "Should this check the partner's country?",
+      "author": {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      },
+      "created_at": "2026-12-03T12:00:00.000Z",
+      "system": false
+    }
+  ],
+  "25": [
+    {
+      "id": 2,
+      "type": null,
+      "body": "approved this merge request",
+      "author": {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      },
+      "created_at": "2026-12-03T13:00:00.000Z",
+      "system": true
+    },
+    {
+      "id": 3,
+      "type": null,
+      "body": "Thanks!",
+      "author": {
+        "id": 8,
+        "username": "asmith",
+        "name": "Alex Smith"
+      },
+      "created_at": "2026-12-03T13:05:00.000Z",
+      "system": false
+    }
+  ],
+  "26": [
+    {
+      "id": 4,
+      "type": null,
+      "body": "Looks good to me",
+      "author": {
+        "id": 8,
+        "username": "asmith",
+        "name": "Alex Smith"
+      },
+      "created_at": "2026-12-03T14:00:00.000Z",
+      "system": false
+    }
+  ],
+  "28": [
+    {
+      "id": 5,
+      "type": null,
+      "body": "approved this merge request",
+      "author": {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      },
+      "created_at": "2026-12-02T16:00:00.000Z",
+      "system": true
+    },
+    {
+      "id": 6,
+      "type": null,
+      "body": "added 1 commit",
+      "author": {
+        "id": 8,
+        "username": "asmith",
+        "name": "Alex Smith"
+      },
+      "created_at": "2026-12-03T08:00:00.000Z",
+      "system": true
+    }
+  ],
+  "29": [
+    {
+      "id": 7,
+      "type": null,
+      "body": "requested changes",
+      "author": {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      },
+      "created_at": "2026-12-03T16:00:00.000Z",
+      "system": true
+    }
+  ],
+  "22": [
+    {
+      "id": 8,
+      "type": null,
+      "body": "approved this merge request",
+      "author": {
+        "id": 7,
+        "username": "jdoe",
+        "name": "Jane Doe"
+      },
+      "created_at": "2026-12-03T09:45:00.000Z",
+      "system": true
+    }
+  ]
+}

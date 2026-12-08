@@ -39,6 +39,19 @@ func TestValidateGDrive(t *testing.T) {
 	}
 }
 
+func TestBuiltinHostsTakeMineAsABool(t *testing.T) {
+	for _, s := range []Section{
+		{"type": "gitlab", "url": "https://gitlab.example.com", "token": "env:T"},
+		{"type": "github", "token": "env:T"},
+	} {
+		s["mine"] = true
+		assert.Empty(t, checkTestSection(KindHost, s), s["type"])
+		s["mine"] = "yes"
+		assert.Equal(t, []Problem{{Key: "p.mine", Line: 1, Message: `want true or false, got "yes"`}},
+			checkTestSection(KindHost, s), s["type"])
+	}
+}
+
 func TestBuiltinHostsTakeSSLVerifyAsABool(t *testing.T) {
 	for _, s := range []Section{
 		{"type": "gitlab", "url": "https://gitlab.example.com", "token": "env:T"},

@@ -50,7 +50,11 @@
 // distinct remote and branch pairs in the events, on the configured code
 // hosts. [NewLookup] builds it from the [[hosts]] sections and the schedule.
 // Each host is asked only about the branches whose remote it owns; a host
-// that owns none of them is not asked at all, nor waited for. A request of a
+// that owns none of them is not asked at all, nor waited for, unless it has
+// mine = true: such a host is also asked for the user's own requests of the
+// day, after its branches, under the same wait. A request found both ways is
+// kept once, as the branch lookup found it, and the branches of the user's own
+// requests join Result.Looked. A request of a
 // repo with an alias in the config gets that alias as its project name.
 //
 // A host with requires_vpn is checked first with a TCP dial to its URL.
@@ -75,10 +79,13 @@
 // subjects as lines. A request belongs to the repo of the first event with
 // the remote it was looked up for, the repo its change record names, so a
 // moved project's requests stay with its clone, else to the repo whose remote
-// holds its URL; a repo without any request lists its branches as in
-// progress. Statuses are plain words: merged, waiting for review (opened),
-// closed or in progress, then "checks passing" or "checks failing" for a
-// pipeline that passed or failed, and nothing for any other pipeline. A
+// holds its URL; a repo lists its branches without a request of their own as
+// in progress. A request of a project without events that day, and a request
+// the user only reviewed or approved, is a task of its own under its project's
+// name. Statuses are plain words: merged, waiting for review (opened), closed
+// or in progress, then "checks passing" or "checks failing" for a pipeline
+// that passed or failed, and nothing for any other pipeline; a request the
+// user only reviewed is reviewed, or approved, whatever its state. A
 // repo's task is timed from its first to its last Git event of the day, as
 // wall clock times in the zone of the day passed in. Its project is the
 // project name of its first request: the repo's alias when the config sets

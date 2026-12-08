@@ -11,7 +11,7 @@ func init() {
 func registerHosts() {
 	host := func(required ...string) Spec {
 		return Spec{
-			Keys:     map[string]ValueType{"url": TypeURL, "token": TypeSecret, "requires_vpn": TypeBool, "ssl_verify": TypeBool},
+			Keys:     map[string]ValueType{"url": TypeURL, "token": TypeSecret, "requires_vpn": TypeBool, "ssl_verify": TypeBool, "mine": TypeBool},
 			Required: required,
 		}
 	}

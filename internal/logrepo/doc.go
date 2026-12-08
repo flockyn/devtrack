@@ -66,7 +66,10 @@
 // and branch it was looked up for, and the request's number, title, state as
 // the host gives it, web URL and pipeline or check status, empty when there
 // is none, and the name of the project on the host, left out when the host
-// gave none. A later lookup of the day replaces the records of the branches it
+// gave none. A request found among the user's own has its project's remote and
+// source branch, and its role: author, merger, closer or reviewer, with
+// approved true when the user's review approved it; both are left out
+// otherwise. A later lookup of the day replaces the records of the branches it
 // looked up, those with no request included, and keeps the rest, so a host
 // that was skipped or unreachable keeps its earlier records. A lookup that
 // looked up no branch writes nothing. The file is committed with the events.

@@ -168,7 +168,7 @@ func lookupResult(t *testing.T, c reportCase) []host.Change {
 	for _, r := range changeRecords(t, c.changes) {
 		out = append(out, host.Change{
 			Number: r.Number, Title: r.Title, State: r.State, URL: r.URL, Pipeline: r.Pipeline, Project: r.Project,
-			Branch: host.Branch{Remote: r.Remote, Name: r.Branch},
+			Branch: host.Branch{Remote: r.Remote, Name: r.Branch}, Role: r.Role, Approved: r.Approved,
 		})
 	}
 	return out
@@ -314,6 +314,11 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			local: requests, changes: "changes.input.json", answers: []answer{extraHeading, dataOnly}},
 		{name: "an invented Blockers section and a changed meta line fall back", format: "weekly-days", day: "2026-12-03",
 			local: requests, changes: "changes.input.json", answers: []answer{inventedBlockers, changedMeta}, fallback: true},
+		// The user's own requests: one under a repo with events by its URL, one by
+		// its recorded repo, two of projects without events, one only reviewed, and
+		// one approved in a repo with the user's own commits, kept apart from them.
+		{name: "the user's own requests", format: "weekly-days", day: "2026-12-03",
+			local: requests, changes: "mine.input.json", answers: []answer{dataOnly}},
 		{name: "checkouts left out", format: "weekly-days", day: "2026-12-04",
 			local: []string{"checkouts.input.jsonl"}, answers: []answer{dataOnly}},
 	}
@@ -483,30 +488,34 @@ func TestLoadDayRefusesChangeRecordsItCannotRead(t *testing.T) {
 // TestChangeRecordsFixtureIsWhatDevtrackWrites pins the change records the
 // report cases read to the file devtrack's log repo sync writes for them.
 func TestChangeRecordsFixtureIsWhatDevtrackWrites(t *testing.T) {
-	fixtures.IsolateGit(t)
-	c := reportCase{day: "2026-12-03", local: []string{"requests.input.jsonl"}, changes: "changes.input.json"}
-	date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
-	require.NoError(t, err)
-	paths := platform.Paths{Data: t.TempDir(), State: t.TempDir()}
-	st := store.New(paths, jakarta)
-	local, _ := eventFiles(t, c)
-	writeFile(t, filepath.Dir(st.Path(date)), filepath.Base(st.Path(date)), local)
-	remote := filepath.Join(t.TempDir(), "log.git")
-	fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
-	dir := filepath.Join(t.TempDir(), "log")
-	repo := logrepo.New(dtconfig.LogRepo{Path: dir, Remote: remote}, st, paths.State)
-	records := changeRecords(t, c.changes)
-	looked := []host.Branch{{Remote: "git@gitlab.example.com:team/api.git", Name: "chore/deps"}}
-	for _, r := range records {
-		looked = append(looked, host.Branch{Remote: r.Remote, Name: r.Branch})
+	for _, name := range []string{"changes.input.json", "mine.input.json"} {
+		t.Run(name, func(t *testing.T) {
+			fixtures.IsolateGit(t)
+			c := reportCase{day: "2026-12-03", local: []string{"requests.input.jsonl"}, changes: name}
+			date, err := time.ParseInLocation(time.DateOnly, c.day, jakarta)
+			require.NoError(t, err)
+			paths := platform.Paths{Data: t.TempDir(), State: t.TempDir()}
+			st := store.New(paths, jakarta)
+			local, _ := eventFiles(t, c)
+			writeFile(t, filepath.Dir(st.Path(date)), filepath.Base(st.Path(date)), local)
+			remote := filepath.Join(t.TempDir(), "log.git")
+			fixtures.Git(t, t.TempDir(), "init", "-q", "--bare", remote)
+			dir := filepath.Join(t.TempDir(), "log")
+			repo := logrepo.New(dtconfig.LogRepo{Path: dir, Remote: remote}, st, paths.State)
+			records := changeRecords(t, c.changes)
+			looked := []host.Branch{{Remote: "git@gitlab.example.com:team/api.git", Name: "chore/deps"}}
+			for _, r := range records {
+				looked = append(looked, host.Branch{Remote: r.Remote, Name: r.Branch})
+			}
+			repo.Changes = &logrepo.Changes{Day: date, Looked: looked, Records: records}
+
+			require.NoError(t, repo.Write(context.Background(), date))
+
+			got, err := os.ReadFile(filepath.Join(dir, "events", "2026", "12", "03.changes.json"))
+			require.NoError(t, err)
+			assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
+		})
 	}
-	repo.Changes = &logrepo.Changes{Day: date, Looked: looked, Records: records}
-
-	require.NoError(t, repo.Write(context.Background(), date))
-
-	got, err := os.ReadFile(filepath.Join(dir, "events", "2026", "12", "03.changes.json"))
-	require.NoError(t, err)
-	assert.Equal(t, string(fixtures.N8nFile(t, c.changes)), string(got))
 }
 
 // headerReview is the meeting's item in the report of 2026-12-03.

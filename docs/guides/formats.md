@@ -88,6 +88,19 @@ full (never appended to):
       "url": "https://gitlab.example.com/team/app/-/merge_requests/12",
       "pipeline": "success",
       "project": "Shop App"
+    },
+    {
+      "repo": "",
+      "remote": "https://gitlab.example.com/team/shop.git",
+      "branch": "feature/partners",
+      "number": 8,
+      "title": "Partner sign-up",
+      "state": "opened",
+      "url": "https://gitlab.example.com/team/shop/-/merge_requests/8",
+      "pipeline": "failed",
+      "project": "Shop",
+      "role": "reviewer",
+      "approved": true
     }
   ]
 }
@@ -95,8 +108,9 @@ full (never appended to):
 
 `state` and `pipeline` are as the code host gives them; `pipeline` is empty when there is none. `project` is
 the project's name on the code host (the GitLab project's name, the GitHub repository's name), left out when there is
-none. A later lookup
-replaces the records of the branches it looked up and keeps the rest.
+none. A request found by a host with `mine = true` also has `role`, what you did on it that day (`author`, `merger`,
+`closer` or `reviewer`, the most significant one), and `approved: true` when your review that day approved it; both
+are left out otherwise. A later lookup replaces the records of the branches it looked up and keeps the rest.
 
 ### Generated lines
 
@@ -135,7 +149,7 @@ sentence, are its sub-bullets. **🚧 Blockers** and **➡️ Next** follow only
 | Meta part | Comes from |
 |---|---|
 | Project | the repository's alias when one is set, else the code host's project name (the GitLab project's name, the GitHub repository's name) the lookup found with the requests, else its folder name |
-| Status | `merged`, `waiting for review` (opened), `closed` or `in progress`, then `checks failing` or `checks passing` when the pipeline failed or passed |
+| Status | `merged`, `waiting for review` (opened), `closed` or `in progress`, then `checks failing` or `checks passing` when the pipeline failed or passed; `reviewed` or `approved` for a request you only reviewed, found with a host's `mine` setting |
 | Links | the merge and pull requests, as `[#474](url)` |
 | Time | a task's first to last Git event of the day (commit, merge, rewrite, push) in your time zone, or one time for a single event; a meeting's or work entry's own time |
 
@@ -184,7 +198,7 @@ In remote mode the n8n workflows send the day's section to Telegram as a card:
 📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive
 ```
 
-🟢 is merged, 🟡 waiting for review or in progress, 🔴 checks failing or closed. When the plain list was used, a line
+🟢 is merged, 🟡 waiting for review or in progress, 🔴 checks failing or closed, 👀 reviewed and 👍 approved. When the plain list was used, a line
 under the header says why. `/week` shows each day compactly, its numbered titles with the status emoji, the request
 link when it has one and the time, then its blockers; the sentences stay in the daily cards and the `.docx`:
 

@@ -13,10 +13,10 @@ This guide says what each built-in one does; [Configuration](configuration.md) l
 
 ## Code hosts
 
-Each day `devtrack daily` takes the distinct remote and branch pairs from the day's events and asks the code hosts
-for their merge and pull requests. A host is asked only about branches pushed to a remote on it; a host that owns
-none of the day's branches is not contacted. The requests found go into the report as links with their state
-(merged, open, closed) and pipeline or check status, and into the log repo as the day's change records
+Each day `devtrack daily` takes the distinct remote and branch pairs from the day's events and asks the code hosts for
+their merge and pull requests. A host is asked only about branches pushed to a remote on it; a host that owns none of
+the day's branches is not contacted, unless it has `mine = true`. The requests found go into the report as links with
+their state (merged, open, closed) and pipeline or check status, and into the log repo as the day's change records
 (`events/YYYY/MM/DD.changes.json`). A branch without a request is listed as in progress.
 
 Requests time out after 30 seconds. A rate-limited request is retried once when the host asks to wait a minute or
@@ -34,12 +34,46 @@ Enterprise Server give its base URL (the API is under `/api/v3`). The token need
 pull requests, commit statuses and checks. A pull request's check status combines the commit statuses and check runs
 of its head commit: failure if any failed, else pending if any is unfinished, else success.
 
+### Your own requests
+
+Work done only in a host's web UI leaves no Git event on your machine: opening a release merge request in the
+browser, merging a request after review, closing one. With `mine = true` on a host, the lookup also asks it for the
+requests you opened, merged, closed, reviewed or approved that day, in your time zone, whatever the branch. A request
+found both ways is listed once. A request you opened, merged or closed goes under the repo of that day's events whose
+remote holds it; one of a project without events that day is a task of its own under the project's name. A request you
+only reviewed or approved is always a task of its own, and the repo's branches without a request of their own still
+show as `in progress`. The records in
+`events/YYYY/MM/DD.changes.json` give its role (`author`, `merger`, `closer` or `reviewer`, the most significant one
+when several apply) and `approved` when your review approved it.
+
+A request you only reviewed shows as `reviewed`, or `approved`, instead of its own status, so the report does not
+claim it as your work, and the summary words it as a review, such as "Reviewed the referral feature". Requests that
+others only updated or commented on are not included, nor ones you only commented on without a review.
+
+Each query is bounded to the day, so a request last updated after it is not found when you run a past day with
+`devtrack daily --date`.
+
+On GitLab the plugin lists the merge requests you wrote, merged or are an assigned reviewer of, last updated within
+the day, and keeps those you opened, merged or closed within it, and those you review where you left a note,
+requested changes or approved within it. Only requests where you are an assigned reviewer are read for reviews and
+approvals, so approving a request you were not assigned to is missed. A request you closed is found only when you
+wrote, merged or review it. Finding the requests you merged needs GitLab 17.0 or later; older versions ignore that
+filter, so the plugin pages through every request of the instance updated that day instead, which costs more calls
+but attributes nothing wrongly. The token needs `read_api`.
+
+On GitHub it searches for pull requests you wrote that were created that day, that involve you and were closed or
+merged that day, and that you reviewed and were updated that day, and keeps those you opened, merged, closed or
+submitted a review of that day. A pull request you merged or closed without writing, reviewing, commenting on or
+being assigned to it is not found, and GitHub search stops at 1000 results per query. The token needs `repo` (a
+classic token), or "Pull requests: read" on the repositories (a fine-grained one).
+
 ### Hosts behind a VPN
 
 Set `requires_vpn = true` on a host that is only reachable over a VPN. Before the lookup DevTrack tries to connect to
 it; while it is unreachable it checks again every minute until `schedule.wait_deadline`, then goes on without it.
 With a Telegram output you get a message with **Keep waiting** and **Skip** buttons; no answer means keep waiting.
-A skipped host is noted in the run's log, and its branches are listed without requests.
+A skipped host is noted in the run's log, and its branches are listed without requests. One wait covers both the
+branch lookup and, with `mine = true`, your own requests: a skipped host is skipped for both.
 
 To skip every lookup for one run, use `devtrack daily --skip-lookup`.
 

@@ -33,6 +33,8 @@ type Change struct {
 	URL      string `json:"url"`
 	Pipeline string `json:"pipeline"`
 	Project  string `json:"project,omitempty"` // the project's name on the code host
+	Role     string `json:"role,omitempty"`    // for the user's own requests: author, merger, closer or reviewer
+	Approved bool   `json:"approved,omitempty"`
 }
 
 // changesVersion is the format version of a change records file.

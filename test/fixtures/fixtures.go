@@ -17,13 +17,16 @@
 // "go test ./internal/hooks -update".
 //
 // GitLab API responses live under gitlab/: anonymised merge request lists by
-// source branch and single merge requests with their head pipeline.
+// source branch and single merge requests with their head pipeline, and for
+// the user's own requests the user, every request and the notes by request.
 //
 // [NewGitLabHost] starts a fake GitLab that takes pushes over HTTP and answers
 // the merge request API with those responses.
 //
 // GitHub API responses live under github/: anonymised pull request lists by
-// head branch, and the commit statuses and check runs of their head commits.
+// head branch, and the commit statuses and check runs of their head commits;
+// for the user's own requests the user, every pull request and the reviews
+// and issues by number.
 //
 // Anthropic API responses live under anthropic/: a Messages API reply with
 // its text split across two content blocks, and an error reply.
