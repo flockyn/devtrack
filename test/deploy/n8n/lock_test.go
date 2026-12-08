@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -401,4 +402,66 @@ func TestARefusedNoteReleasesTheLock(t *testing.T) {
 	_, _, err = runCommand(t, w, "Commit note", "2", map[string]any{"day": "2026-12-01"}, withConfig(dir))
 	require.Error(t, err, "the push fails")
 	assert.NoDirExists(t, lockDir(dir), "a failed push releases the lock")
+}
+
+// staleOwner holds the stale lock in the tests.
+const staleOwner = "DevTrack Telegram, execution 7, day 2026-11-30, since 2026-11-30T01:00:00Z"
+
+// staleLock leaves a lock in the clone at dir taken age ago by staleOwner.
+func staleLock(t *testing.T, dir string, age time.Duration) {
+	t.Helper()
+	l := lockDir(dir)
+	require.NoError(t, os.Mkdir(l, 0o755))
+	writeFile(t, l, "owner", []byte(staleOwner+"\n"))
+	writeFile(t, l, "execution", []byte("7\n"))
+	writeFile(t, l, "since", []byte(strconv.FormatInt(time.Now().Add(-age).Unix(), 10)+"\n"))
+}
+
+func TestALockIsStaleAfterTwentyMinutes(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{dailyFile, telegramFile} {
+		assert.Equal(t, float64(20*60), configValue(t, load(t, file), "config.lockStale"), file)
+	}
+}
+
+func TestAStaleLockIsTakenOverAndReported(t *testing.T) {
+	dir, _ := twoDays(t)
+	staleLock(t, dir, 1201*time.Second)
+	w := load(t, dailyFile)
+	stdout, stderr, err := runCommand(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
+	require.NoError(t, err, stderr)
+	took := "Took over a stale lock of " + staleOwner + "."
+	assert.Equal(t, took, stdout)
+	owner, _ := os.ReadFile(filepath.Join(lockDir(dir), "execution"))
+	assert.Equal(t, "1\n", string(owner))
+	lock := []map[string]any{{"exitCode": 0, "stdout": stdout, "stderr": ""}}
+
+	texts := reportCardAfter(t, lock, map[string]any{"section": standupSection, "fallback": false}, map[string]any{"id": "f1"})
+	require.NotEmpty(t, texts)
+	assert.Contains(t, texts[0], "\n⚠️ "+took+"\n")
+
+	nodes := dailyNodes(dir, "2026-12-07")
+	nodes["Take lock"] = lock
+	idle := w.node(t, "No activity")
+	text, _ := evalExpr(t, idle.Parameters["text"].(string), map[string]any{"empty": true}, nodes).(string)
+	telegramHTML(t, idle, text)
+	assert.Equal(t, "\U0001F4ED <b>No activity</b> · Monday, Dec 07\nNo Git activity today.\n⚠️ "+took, text)
+
+	tg := load(t, telegramFile)
+	nodes = withConfig(dir)
+	nodes["Lock note"] = lock
+	nodes["Add note"] = []map[string]any{{"reply": "Added 1a2b  2026-12-07  work  Retro", "day": "2026-12-07"}}
+	added := tg.node(t, "Reply added")
+	text, _ = evalExpr(t, added.Parameters["text"].(string), map[string]any{}, nodes).(string)
+	assert.Equal(t, "Added 1a2b  2026-12-07  work  Retro\n⚠️ "+took, telegramText(t, added, text))
+}
+
+func TestAFreshLockIsNotTakenOver(t *testing.T) {
+	dir, _ := twoDays(t)
+	staleLock(t, dir, 1190*time.Second)
+	nodes := dailyNodes(dir, "2026-12-07")
+	nodes["Config"][0]["config"].(map[string]any)["lockWait"] = 1
+	_, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, nodes)
+	require.Error(t, err)
+	assert.Equal(t, "The log repo is locked by "+staleOwner+".", stderr)
 }

@@ -159,6 +159,7 @@ func TestAddCommitsAndPushesTheFirstNote(t *testing.T) {
 	require.Len(t, res.Out, 1)
 	nodes := withConfig(dir)
 	nodes["Add note"] = res.Out
+	nodes["Lock note"] = []map[string]any{{"exitCode": 0, "stdout": "", "stderr": ""}}
 	require.True(t, added(t, w, res.Out[0]), "a note goes on to Commit note")
 
 	cmd := exec.Command(sh, "-c", evalExpr(t, w.node(t, "Commit note").Parameters["command"].(string), res.Out[0], nodes).(string))

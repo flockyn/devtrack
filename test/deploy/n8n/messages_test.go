@@ -81,11 +81,19 @@ func telegramHTML(t *testing.T, n node, s string) {
 // Send report sends.
 func reportCard(t *testing.T, answer, drive map[string]any) []string {
 	t.Helper()
+	return reportCardAfter(t, []map[string]any{{"exitCode": 0, "stdout": "", "stderr": ""}}, answer, drive)
+}
+
+// reportCardAfter runs Report card as reportCard does, after Take lock's
+// output lock.
+func reportCardAfter(t *testing.T, lock []map[string]any, answer, drive map[string]any) []string {
+	t.Helper()
 	w := load(t, dailyFile)
 	answer["path"] = "logs/2026/2026_W50_Dec_07-Dec_11.md"
 	nodes := map[string][]map[string]any{
 		"Once a day":   {{"day": "2026-12-07", "fallback": false, "rerun": false}},
 		"Check answer": {answer},
+		"Take lock":    lock,
 	}
 	res := runCode(t, w, "Report card", codeRun{Items: []map[string]any{drive}, Nodes: nodes})
 	return sentCards(t, w, "Send report", res.Out, nodes)
@@ -235,7 +243,10 @@ func TestReportCardSplitsALongReportBetweenBullets(t *testing.T) {
 func TestDailyStatusMessages(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
-	nodes := map[string][]map[string]any{"Once a day": {{"day": "2026-12-07", "fallback": false, "rerun": false}}}
+	nodes := map[string][]map[string]any{
+		"Once a day": {{"day": "2026-12-07", "fallback": false, "rerun": false}},
+		"Take lock":  {{"exitCode": 0, "stdout": "", "stderr": ""}},
+	}
 	for _, c := range []struct {
 		node string
 		item map[string]any
