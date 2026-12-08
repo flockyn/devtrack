@@ -81,15 +81,13 @@ func waitFor(nodes map[string][]map[string]any, wait float64) map[string][]map[s
 // guardDir is where a run guards its takeover of a stale lock in dir.
 func guardDir(dir string) string { return lockDir(dir) + ".takeover" }
 
-// slowCat sets cmd's PATH to a cat that stalls after it reads a lock's since
-// file, so the run acts on what it read before: until gate opens, or for a
-// second when gate is "".
+// slowCat gives cmd's shell a cat function that stalls after it reads a
+// lock's since file: until gate opens, or for a second when gate is "".
+// A function, as Git for Windows' sh puts its own cat first on PATH.
 func slowCat(t *testing.T, cmd *exec.Cmd, gate string) {
 	t.Helper()
-	real, err := exec.LookPath("cat")
-	require.NoError(t, err)
-	path := fixtures.FakeBin(t, map[string]string{"cat": string(fixtures.N8nFile(t, "slowcat.sh"))})
-	cmd.Env = append(os.Environ(), path, "REAL_CAT="+real, "CAT_GATE="+filepath.ToSlash(gate))
+	cmd.Args[2] = string(fixtures.N8nFile(t, "slowcat.sh")) + cmd.Args[2]
+	cmd.Env = append(os.Environ(), "CAT_GATE="+filepath.ToSlash(gate))
 }
 
 // sinceReads returns how many since files the slow cats of gate have read.
