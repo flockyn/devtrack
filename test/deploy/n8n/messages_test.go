@@ -295,6 +295,6 @@ func TestTelegramMessagesAreEscapedHTML(t *testing.T) {
 	assert.Equal(t, map[string][]string{
 		dailyFile:    {"Send report", "No activity", "Report failure"},
 		decisionFile: {"Ask about the VPN"},
-		telegramFile: {"Reply added", "Reply running", "Reply", "Ask note", "Send card"},
+		telegramFile: {"Reply locked", "Reply added", "Reply running", "Reply", "Ask note", "Send card"},
 	}, found)
 }

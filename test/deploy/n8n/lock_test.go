@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -126,4 +127,105 @@ func TestLockRefusesADirectoryThatIsNotAClone(t *testing.T) {
 	_, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "41", nil, dailyNodes(dir, "2026-12-01"))
 	require.Error(t, err)
 	assert.Contains(t, stderr, "is not a Git clone")
+}
+
+// configValue returns the value the Config node of w sets for name.
+func configValue(t *testing.T, w workflow, name string) any {
+	t.Helper()
+	assignments := w.node(t, "Config").Parameters["assignments"].(map[string]any)["assignments"].([]any)
+	for _, a := range assignments {
+		if a := a.(map[string]any); a["name"] == name {
+			return a["value"]
+		}
+	}
+	require.Failf(t, "no Config value", "%s sets no %s", w.Name, name)
+	return nil
+}
+
+func TestLockIsTriedEveryTenSecondsForFifteenMinutes(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{dailyFile, telegramFile} {
+		w := load(t, file)
+		assert.Equal(t, float64(10), configValue(t, w, "config.lockEvery"), file)
+		assert.Equal(t, float64(15*60), configValue(t, w, "config.lockWait"), file)
+	}
+}
+
+func TestALockedRunWaitsItsTurn(t *testing.T) {
+	dir := t.TempDir()
+	clone(t, dir)
+	w := load(t, dailyFile)
+	_, stderr, err := runCommand(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
+	require.NoError(t, err, stderr)
+
+	second := command(t, w, "Take lock", "2", nil, dailyNodes(dir, "2026-12-02"))
+	require.NoError(t, second.Start())
+	done := make(chan error, 1)
+	go func() { done <- second.Wait() }()
+	select {
+	case err := <-done:
+		require.Failf(t, "the second run did not wait", "%v: %v", err, output(second))
+	case <-time.After(500 * time.Millisecond):
+	}
+	assert.FileExists(t, filepath.Join(lockDir(dir), "owner"))
+	owner, _ := os.ReadFile(filepath.Join(lockDir(dir), "execution"))
+	assert.Equal(t, "1\n", string(owner), "the first run holds the lock")
+
+	require.NoError(t, os.RemoveAll(lockDir(dir)))
+	select {
+	case err := <-done:
+		require.NoError(t, err, output(second))
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "the second run did not take the free lock")
+	}
+	owner, _ = os.ReadFile(filepath.Join(lockDir(dir), "execution"))
+	assert.Equal(t, "2\n", string(owner))
+}
+
+// commandError is the error n8n hands on from an Execute Command node whose
+// cmd failed with stderr: Node.js's exec error message.
+func commandError(cmd *exec.Cmd, stderr string) map[string]any {
+	return map[string]any{"error": "Command failed: " + cmd.Args[2] + "\n" + stderr}
+}
+
+func TestARunThatCannotGetTheLockSaysWhoHoldsIt(t *testing.T) {
+	dir := t.TempDir()
+	clone(t, dir)
+	daily := load(t, dailyFile)
+	_, stderr, err := runCommand(t, daily, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
+	require.NoError(t, err, stderr)
+	owner, err := os.ReadFile(filepath.Join(lockDir(dir), "owner"))
+	require.NoError(t, err)
+	head := fixtures.Git(t, dir, "rev-parse", "HEAD")
+
+	nodes := dailyNodes(dir, "2026-12-02")
+	nodes["Config"][0]["config"].(map[string]any)["lockWait"] = 1
+	cmd := command(t, daily, "Take lock", "2", nil, nodes)
+	require.Error(t, cmd.Run())
+	stderr = output(cmd)[1]
+	held := "The log repo is locked by " + strings.TrimSpace(string(owner)) + "."
+	assert.Equal(t, held, stderr)
+	assert.Equal(t, []string{"Report failure"}, daily.next("Take lock", 1))
+	fail := daily.node(t, "Report failure")
+	text, _ := evalExpr(t, fail.Parameters["text"].(string), commandError(cmd, stderr), nodes).(string)
+	telegramHTML(t, fail, text)
+	assert.Equal(t, "❌ <b>Summary failed</b> · Wednesday, Dec 02\n"+held, text)
+
+	assert.Equal(t, head, fixtures.Git(t, dir, "rev-parse", "HEAD"), "nothing committed")
+	assert.Empty(t, fixtures.Git(t, dir, "status", "--porcelain"), "nothing written")
+	after, err := os.ReadFile(filepath.Join(lockDir(dir), "owner"))
+	require.NoError(t, err)
+	assert.Equal(t, string(owner), string(after), "the lock stays with its holder")
+
+	tg := load(t, telegramFile)
+	cfg := withConfig(dir)
+	cfg["Config"][0]["config"].(map[string]any)["lockWait"] = 1
+	note := map[string]any{"command": "add", "arg": "Retro 16:30-17:00", "date": 1796116542}
+	cmd = command(t, tg, "Lock note", "3", note, cfg)
+	require.Error(t, cmd.Run())
+	assert.Equal(t, []string{"Reply locked"}, tg.next("Lock note", 1))
+	reply := tg.node(t, "Reply locked")
+	text, _ = evalExpr(t, reply.Parameters["text"].(string), commandError(cmd, output(cmd)[1]), cfg).(string)
+	assert.Equal(t, "Failed: "+held, telegramText(t, reply, text))
+	assert.NoDirExists(t, filepath.Join(dir, "events"), "the note is not written")
 }
