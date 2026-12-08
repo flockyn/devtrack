@@ -577,3 +577,45 @@ func TestAStoppedTakeoverRemovesItsGuard(t *testing.T) {
 	require.Error(t, <-done)
 	assert.NoDirExists(t, guardDir(dir), "the guard goes with the run")
 }
+
+// brokenLock leaves a lock in the clone at dir taken by staleOwner, whose
+// since file holds since, or is missing when since is nil, last changed age ago.
+func brokenLock(t *testing.T, dir string, since []byte, age time.Duration) {
+	t.Helper()
+	l := lockDir(dir)
+	require.NoError(t, os.Mkdir(l, 0o755))
+	writeFile(t, l, "owner", []byte(staleOwner+"\n"))
+	writeFile(t, l, "execution", []byte("7\n"))
+	if since != nil {
+		writeFile(t, l, "since", since)
+	}
+	at := time.Now().Add(-age)
+	require.NoError(t, os.Chtimes(l, at, at))
+}
+
+func TestALockWithoutAUsableSinceGoesStaleByItsAge(t *testing.T) {
+	for name, since := range map[string][]byte{"missing": nil, "not a number": []byte("soon\n"), "empty": {}} {
+		t.Run(name, func(t *testing.T) {
+			dir := emptyClone(t)
+			brokenLock(t, dir, since, 1201*time.Second)
+			stdout, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, shortWait(dailyNodes(dir, "2026-12-07")))
+			require.NoError(t, err, stderr)
+			assert.NotContains(t, stderr, "Illegal number")
+			assert.Equal(t, "Took over a stale lock of "+staleOwner+".", stdout)
+			assert.Equal(t, "1\n", lockFile(t, dir, "execution"))
+		})
+	}
+}
+
+func TestALockWithoutAUsableSinceIsKeptWhileItIsNew(t *testing.T) {
+	for name, since := range map[string][]byte{"missing": nil, "not a number": []byte("soon\n")} {
+		t.Run(name, func(t *testing.T) {
+			dir := emptyClone(t)
+			brokenLock(t, dir, since, 0)
+			_, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, shortWait(dailyNodes(dir, "2026-12-07")))
+			require.Error(t, err)
+			assert.Equal(t, "The log repo is locked by "+staleOwner+".", stderr, "a run may still be writing it")
+			assert.Equal(t, "7\n", lockFile(t, dir, "execution"))
+		})
+	}
+}
