@@ -72,6 +72,24 @@
               "name": "config.devtrack",
               "value": "={{ $env.DEVTRACK_BIN || 'devtrack' }}",
               "type": "string"
+            },
+            {
+              "id": "a9f285f4-93f3-4e03-bfcb-76d7e2fad4b8",
+              "name": "config.lockEvery",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "0542fd88-d076-4293-8e40-fc4eff0ecc7b",
+              "name": "config.lockWait",
+              "value": 900,
+              "type": "number"
+            },
+            {
+              "id": "a1e78a93-0c48-422a-818c-3ab192e7d28d",
+              "name": "config.lockStale",
+              "value": 1200,
+              "type": "number"
             }
           ]
         },
@@ -171,6 +189,20 @@
     },
     {
       "parameters": {
+        "command": "=r=\"{{ $('Config').first().json.config.logRepo }}\"; l=\"$r/.git/devtrack.lock\"; o=\"{{ $workflow.name }}, execution {{ $execution.id }}, day {{ $('Once a day').first().json.day }}\"; [ -d \"$r/.git\" ] || { echo \"$r is not a Git clone\" >&2; exit 1; }; t=$(date +%s); n=; while ! mkdir \"$l\" 2>/dev/null; do s=$(cat \"$l/since\" 2>/dev/null); now=$(date +%s); if [ -n \"$s\" ] && [ $((now - s)) -ge {{ $('Config').first().json.config.lockStale }} ]; then n=\"Took over a stale lock of $(cat \"$l/owner\" 2>/dev/null).\"; rm -rf \"$l\"; elif [ $((now - t)) -ge {{ $('Config').first().json.config.lockWait }} ]; then echo \"The log repo is locked by $(cat \"$l/owner\" 2>/dev/null || echo another run).\" >&2; exit 1; else sleep {{ $('Config').first().json.config.lockEvery }}; fi; done; echo \"$o, since $(date -u +%Y-%m-%dT%H:%M:%SZ)\" > \"$l/owner\"; echo \"{{ $execution.id }}\" > \"$l/execution\"; date +%s > \"$l/since\"; echo \"$n\""
+      },
+      "id": "c3d2df50-46cf-46bc-8b83-14006e049c0f",
+      "name": "Take lock",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
         "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git pull -q --rebase"
       },
       "id": "fea400a4-f65c-47eb-a61f-12c8a5e60550",
@@ -178,7 +210,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        1440,
+        1680,
         0
       ],
       "onError": "continueErrorOutput"
@@ -193,7 +225,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1680,
+        1920,
         0
       ],
       "onError": "continueErrorOutput"
@@ -228,7 +260,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1920,
+        2160,
         0
       ]
     },
@@ -250,7 +282,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2160,
+        2400,
         0
       ],
       "credentials": {
@@ -274,7 +306,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2400,
+        2640,
         0
       ],
       "onError": "continueErrorOutput"
@@ -309,7 +341,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2640,
+        2880,
         0
       ]
     },
@@ -331,7 +363,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2880,
+        3120,
         0
       ],
       "credentials": {
@@ -354,7 +386,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        2880,
+        3120,
         180
       ],
       "onError": "continueErrorOutput"
@@ -368,7 +400,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        3120,
+        3360,
         0
       ],
       "onError": "continueErrorOutput"
@@ -395,7 +427,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        3360,
+        3600,
         0
       ],
       "credentials": {
@@ -419,7 +451,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        3600,
+        3840,
         0
       ],
       "onError": "continueRegularOutput"
@@ -454,7 +486,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3840,
+        4080,
         0
       ]
     },
@@ -481,7 +513,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        4080,
+        4320,
         0
       ],
       "credentials": {
@@ -517,7 +549,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        4080,
+        4320,
         180
       ],
       "credentials": {
@@ -538,7 +570,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4320,
+        4560,
         0
       ]
     },
@@ -556,7 +588,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        4560,
+        4800,
         0
       ],
       "credentials": {
@@ -580,7 +612,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2160,
+        2400,
         180
       ],
       "credentials": {
@@ -604,7 +636,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1680,
+        1920,
         180
       ],
       "credentials": {
@@ -675,7 +707,7 @@
       "main": [
         [
           {
-            "node": "Pull log repo",
+            "node": "Take lock",
             "type": "main",
             "index": 0
           }
@@ -897,6 +929,24 @@
         [
           {
             "node": "Send report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take lock": {
+      "main": [
+        [
+          {
+            "node": "Pull log repo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failure",
             "type": "main",
             "index": 0
           }

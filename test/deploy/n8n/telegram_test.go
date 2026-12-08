@@ -122,7 +122,7 @@ func TestTelegramSwitchSendsEachCommandOn(t *testing.T) {
 	require.Equal(t, "n8n-nodes-base.switch", sw.Type)
 	rules := sw.Parameters["rules"].(map[string]any)["values"].([]any)
 	want := map[string]string{
-		"add": "Add note", "today": "Sign run", "week": "Read week", "status": "Last commit",
+		"add": "Lock note", "today": "Sign run", "week": "Read week", "status": "Last commit",
 		"button": "Sign button", "help": "Reply", "ask": "Ask note",
 	}
 	require.Len(t, rules, len(want))
@@ -156,14 +156,14 @@ func TestTelegramReplyToThePromptAddsTheNote(t *testing.T) {
 	dir := t.TempDir()
 	out := route(t, w, replyTo(chat, "Retro with QA 16:30-17:00", true, addPrompt))
 	require.Len(t, out, 1)
-	res := runCode(t, w, "Add note", codeRun{Items: out, Nodes: withConfig(dir)})
+	res := runCode(t, w, "Add note", addRun(dir, out))
 	require.Len(t, res.Out, 1)
 	assert.True(t, added(t, w, res.Out[0]), "the note goes on to Commit note")
 	assert.Len(t, readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl")), 1)
 
 	empty := route(t, w, replyTo(chat, "", true, addPrompt))
 	require.Len(t, empty, 1)
-	res = runCode(t, w, "Add note", codeRun{Items: empty, Nodes: withConfig(dir)})
+	res = runCode(t, w, "Add note", addRun(dir, empty))
 	require.Len(t, res.Out, 1)
 	assert.Equal(t, "Failed: entry has no text", res.Out[0]["reply"])
 	assert.False(t, added(t, w, res.Out[0]), "a refusal takes the reply branch")

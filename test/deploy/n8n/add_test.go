@@ -27,10 +27,15 @@ type message struct {
 // addNote runs the Add note node for m against the log repo in dir.
 func addNote(t *testing.T, w workflow, dir string, m message) codeResult {
 	t.Helper()
-	return tryCode(t, w, "Add note", codeRun{
-		Items: []map[string]any{{"command": "add", "arg": m.Text, "date": m.Date}},
-		Nodes: withConfig(dir),
-	})
+	return tryCode(t, w, "Add note", addRun(dir, []map[string]any{{"command": "add", "arg": m.Text, "date": m.Date}}))
+}
+
+// addRun is Add note's run for Route's output route in the log repo at dir,
+// as the workflow hands it on: Lock note's result as its input.
+func addRun(dir string, route []map[string]any) codeRun {
+	nodes := withConfig(dir)
+	nodes["Route"] = route
+	return codeRun{Items: []map[string]any{{"exitCode": 0, "stdout": "", "stderr": ""}}, Nodes: nodes, Strict: true}
 }
 
 func TestAddWritesRemoteEvents(t *testing.T) {

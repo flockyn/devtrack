@@ -206,16 +206,19 @@ func TestCodeNodesReadOnlyWhatTheirInputCarries(t *testing.T) {
 					continue
 				}
 				checked++
-				res := tryCode(t, w, n.Name, loadDay(dir, day))
+				in := loadDay(dir, day)
+				in.Nodes["Route"] = []map[string]any{{"command": "add", "arg": "Standup", "date": 1796116542}}
+				res := tryCode(t, w, n.Name, in)
 				assert.Empty(t, res.Error, "%s: %s after %s", file, n.Name, from)
 			}
 		}
 	}
-	assert.Equal(t, 2, checked)
+	assert.Equal(t, 3, checked)
 }
 
 // exprRunner evaluates an n8n expression ("=" then text with {{ }} parts)
-// for one item, with $json and $(name). A lone {{ }} gives its value as is.
+// for one item, with $json, $(name), $workflow and $execution. A lone {{ }}
+// gives its value as is.
 const exprRunner = `
 const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
 const nodes = input.nodes || {};
@@ -223,7 +226,9 @@ const $ = (name) => {
   if (!(name in nodes)) throw new Error('node ' + name + ' has not run');
   return { first: () => ({ json: nodes[name][0] }) };
 };
-const run = (src) => new Function('$json', '$', 'return (' + src + ');')(input.item, $);
+const $workflow = { name: input.workflow };
+const $execution = { id: input.execution };
+const run = (src) => new Function('$json', '$', '$workflow', '$execution', 'return (' + src + ');')(input.item, $, $workflow, $execution);
 const text = input.expr.slice(1);
 const lone = /^\{\{((?:(?!\}\})[\s\S])*)\}\}$/.exec(text);
 const value = lone ? run(lone[1]) : text.replace(/\{\{([\s\S]*?)\}\}/g, (_, src) => String(run(src)));
@@ -234,10 +239,16 @@ process.stdout.write(JSON.stringify({ value }));
 // the nodes that ran before.
 func evalExpr(t *testing.T, expr string, item map[string]any, nodes map[string][]map[string]any) any {
 	t.Helper()
+	return evalIn(t, workflow{}, "", expr, item, nodes)
+}
+
+// evalIn evaluates expr as evalExpr does, in the execution id of w.
+func evalIn(t *testing.T, w workflow, id, expr string, item map[string]any, nodes map[string][]map[string]any) any {
+	t.Helper()
 	require.True(t, strings.HasPrefix(expr, "="), "not an expression: %s", expr)
 	var res struct {
 		Value any `json:"value"`
 	}
-	runJS(t, exprRunner, map[string]any{"expr": expr, "item": item, "nodes": nodes}, &res)
+	runJS(t, exprRunner, map[string]any{"expr": expr, "item": item, "nodes": nodes, "workflow": w.Name, "execution": id}, &res)
 	return res.Value
 }

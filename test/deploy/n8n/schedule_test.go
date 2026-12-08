@@ -122,7 +122,7 @@ func TestDailyRunsAcceptedCallsOnce(t *testing.T) {
 	w := load(t, dailyFile)
 	assert.Equal(t, []string{"Accepted?"}, w.next("Answer", 0))
 	assert.Equal(t, []string{"Once a day"}, w.next("Accepted?", 0))
-	assert.Equal(t, []string{"Pull log repo"}, w.next("Once a day", 0))
+	assert.Equal(t, []string{"Take lock"}, w.next("Once a day", 0))
 	assert.Equal(t, []string{"Load day"}, w.next("Pull log repo", 0))
 	assert.Contains(t, w.node(t, "Pull log repo").Parameters["command"], "git pull")
 }
