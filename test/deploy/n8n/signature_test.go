@@ -21,7 +21,8 @@ var header = strings.ToLower(webhook.SignatureHeader)
 func config(dir string) map[string]any {
 	return map[string]any{
 		"secret": secret, "githubSecret": githubSecret, "logRepo": dir, "timezone": "Asia/Jakarta", "chatId": "1001",
-		"dailyUrl": "https://n8n.example.com/webhook/devtrack/daily",
+		"dailyUrl":  "https://n8n.example.com/webhook/devtrack/daily",
+		"lockEvery": 0.1, "lockWait": 10, "lockStale": 1200,
 	}
 }
 

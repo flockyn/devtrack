@@ -42,12 +42,6 @@
               "name": "config.timezone",
               "value": "={{ $env.DEVTRACK_TIMEZONE || $env.GENERIC_TIMEZONE || 'UTC' }}",
               "type": "string"
-            },
-            {
-              "id": "cca1b579-89d5-40f1-81a3-fed495cca10d",
-              "name": "config.dailyUrl",
-              "value": "={{ $env.DEVTRACK_DAILY_URL || 'https://n8n.example.com/webhook/devtrack/daily' }}",
-              "type": "string"
             }
           ]
         },
@@ -141,50 +135,55 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "={{ $json.url }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
             {
-              "name": "X-DevTrack-Signature",
-              "value": "={{ $json.signature }}"
+              "id": "f07aed1e-e350-4258-8eb8-469834a219be",
+              "name": "headers.x-devtrack-signature",
+              "value": "={{ $json.signature }}",
+              "type": "string"
+            },
+            {
+              "id": "4485403e-e538-4bc3-aec8-bd5fb126f183",
+              "name": "body",
+              "value": "={{ $json.body }}",
+              "type": "string"
             }
           ]
         },
-        "sendBody": true,
-        "contentType": "raw",
-        "rawContentType": "application/json",
-        "body": "={{ $json.body }}",
         "options": {}
       },
-      "id": "8a4272fa-c0fb-4f02-b7d9-46800ab9be13",
-      "name": "Run the daily summary",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "id": "57658719-ac71-4bc2-ae83-db259f1853fb",
+      "name": "Signed day",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
       "position": [
         1680,
         180
-      ],
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000,
-      "onError": "continueRegularOutput"
+      ]
     },
     {
       "parameters": {
-        "amount": 6,
-        "unit": "minutes"
+        "workflowId": {
+          "__rl": true,
+          "value": "",
+          "mode": "list",
+          "cachedResultName": "DevTrack daily summary"
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
       },
-      "id": "4de8e867-865c-4117-9528-8b70beb05feb",
-      "name": "Let the day finish",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
+      "id": "8a4272fa-c0fb-4f02-b7d9-46800ab9be13",
+      "name": "Run the daily summary",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
       "position": [
         1920,
         180
       ],
-      "webhookId": "d675c1b8-5a56-494d-bfaa-8ff9ab012b51"
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -259,7 +258,7 @@
       "main": [
         [
           {
-            "node": "Run the daily summary",
+            "node": "Signed day",
             "type": "main",
             "index": 0
           }
@@ -270,18 +269,18 @@
       "main": [
         [
           {
-            "node": "Let the day finish",
+            "node": "Each day",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Let the day finish": {
+    "Signed day": {
       "main": [
         [
           {
-            "node": "Each day",
+            "node": "Run the daily summary",
             "type": "main",
             "index": 0
           }

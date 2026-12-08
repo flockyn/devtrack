@@ -22,6 +22,19 @@
     },
     {
       "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "e161e4c3-b612-4da6-9dd2-a62a0c258e1e",
+      "name": "Run from a push",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
         "mode": "manual",
         "assignments": {
           "assignments": [
@@ -72,6 +85,24 @@
               "name": "config.devtrack",
               "value": "={{ $env.DEVTRACK_BIN || 'devtrack' }}",
               "type": "string"
+            },
+            {
+              "id": "a9f285f4-93f3-4e03-bfcb-76d7e2fad4b8",
+              "name": "config.lockEvery",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "0542fd88-d076-4293-8e40-fc4eff0ecc7b",
+              "name": "config.lockWait",
+              "value": 1500,
+              "type": "number"
+            },
+            {
+              "id": "a1e78a93-0c48-422a-818c-3ab192e7d28d",
+              "name": "config.lockStale",
+              "value": 1200,
+              "type": "number"
             }
           ]
         },
@@ -93,7 +124,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Checks the X-DevTrack-Signature header: \"sha256=\" and the hex HMAC-SHA256\n// of the raw body, keyed with the shared secret. A request without a valid\n// signature, or with no secret set here, gets 401.\nconst crypto = require('crypto');\nconst item = $input.first();\nconst secret = String(item.json.config.secret || '');\nconst header = String((item.json.headers || {})['x-devtrack-signature'] || '');\nconst raw = item.binary && item.binary.data\n  ? await this.helpers.getBinaryDataBuffer(0, 'data')\n  : Buffer.alloc(0);\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst signed = secret !== '' && header.length === want.length &&\n  crypto.timingSafeEqual(Buffer.from(header), Buffer.from(want));\nif (!signed) {\n  return [{ json: { status: 401, reply: { error: 'bad signature' } } }];\n}\nlet payload;\ntry {\n  payload = JSON.parse(raw.toString('utf8'));\n} catch (e) {\n  return [{ json: { status: 400, reply: { error: 'the body is not JSON' } } }];\n}\nif (payload.v !== 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(payload.day || ''))) {\n  return [{ json: { status: 400, reply: { error: 'not a version 1 payload with a day' } } }];\n}\nreturn [{ json: { status: 200, reply: { ok: true }, payload } }];\n"
+        "jsCode": "// Checks the X-DevTrack-Signature header: \"sha256=\" and the hex HMAC-SHA256\n// of the raw body (or of body, when a workflow passes it as text), keyed with\n// the shared secret. Without a valid signature, or a secret here, it's 401.\nconst crypto = require('crypto');\nconst item = $input.first();\nconst secret = String(item.json.config.secret || '');\nconst header = String((item.json.headers || {})['x-devtrack-signature'] || '');\nconst raw = item.binary && item.binary.data\n  ? await this.helpers.getBinaryDataBuffer(0, 'data')\n  : Buffer.from(typeof item.json.body === 'string' ? item.json.body : '');\nconst want = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');\nconst signed = secret !== '' && header.length === want.length &&\n  crypto.timingSafeEqual(Buffer.from(header), Buffer.from(want));\nif (!signed) {\n  return [{ json: { status: 401, reply: { error: 'bad signature' } } }];\n}\nlet payload;\ntry {\n  payload = JSON.parse(raw.toString('utf8'));\n} catch (e) {\n  return [{ json: { status: 400, reply: { error: 'the body is not JSON' } } }];\n}\nif (payload.v !== 1 || !/^\\d{4}-\\d{2}-\\d{2}$/.test(String(payload.day || ''))) {\n  return [{ json: { status: 400, reply: { error: 'not a version 1 payload with a day' } } }];\n}\nreturn [{ json: { status: 200, reply: { ok: true }, payload } }];\n"
       },
       "id": "c466f446-631f-4d8d-a1f8-bf9b16f6f6d2",
       "name": "Check signature",
@@ -171,6 +202,20 @@
     },
     {
       "parameters": {
+        "command": "=r=\"{{ $('Config').first().json.config.logRepo }}\"; l=\"$r/.git/devtrack.lock\"; g=\"$l.takeover\"; o=\"{{ $workflow.name }}, execution {{ $execution.id }}, day {{ $('Once a day').first().json.day }}\"; [ -d \"$r/.git\" ] || { echo \"$r is not a Git clone\" >&2; exit 1; }; h=; trap 'e=$?; [ -z \"$h\" ] || rmdir \"$g\" 2>/dev/null; exit $e' EXIT; trap 'exit 1' HUP INT TERM; m() { stat -c %Y \"$1\" 2>/dev/null || stat -f %m \"$1\" 2>/dev/null; }; st() { s=$(cat \"$l/since\" 2>/dev/null); case \"$s\" in \"\"|*[!0-9]*) s=$(m \"$l\");; esac; echo \"${s:-0}\"; }; t=$(date +%s); n=; while ! mkdir \"$l\" 2>/dev/null; do now=$(date +%s); s=$(st); if [ $((now - s)) -ge {{ $('Config').first().json.config.lockStale }} ]; then x=$(cat \"$l/execution\" 2>/dev/null); if mkdir \"$g\" 2>/dev/null; then h=1; if [ -d \"$l\" ] && [ \"$(st) $(cat \"$l/execution\" 2>/dev/null)\" = \"$s $x\" ]; then w=$(cat \"$l/owner\" 2>/dev/null); rm -rf \"$l\"; mkdir \"$l\" 2>/dev/null && n=\"Took over a stale lock of ${w:-another run}.\"; fi; rmdir \"$g\"; h=; [ -z \"$n\" ] || break; continue; fi; gm=$(m \"$g\"); [ $((now - ${gm:-$now})) -lt 60 ] || rm -rf \"$g\"; fi; if [ $((now - t)) -ge {{ $('Config').first().json.config.lockWait }} ]; then echo \"The log repo is locked by $(cat \"$l/owner\" 2>/dev/null || echo another run).\" >&2; exit 1; fi; sleep {{ $('Config').first().json.config.lockEvery }}; done; echo \"$o, since $(date -u +%Y-%m-%dT%H:%M:%SZ)\" > \"$l/owner\"; echo \"{{ $execution.id }}\" > \"$l/execution\"; date +%s > \"$l/since\"; echo \"$n\""
+      },
+      "id": "c3d2df50-46cf-46bc-8b83-14006e049c0f",
+      "name": "Take lock",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        0
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
         "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git pull -q --rebase"
       },
       "id": "fea400a4-f65c-47eb-a61f-12c8a5e60550",
@@ -178,7 +223,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        1440,
+        1680,
         0
       ],
       "onError": "continueErrorOutput"
@@ -193,7 +238,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1680,
+        1920,
         0
       ],
       "onError": "continueErrorOutput"
@@ -228,7 +273,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        1920,
+        2160,
         0
       ]
     },
@@ -250,7 +295,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2160,
+        2400,
         0
       ],
       "credentials": {
@@ -274,7 +319,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2400,
+        2640,
         0
       ],
       "onError": "continueErrorOutput"
@@ -309,7 +354,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        2640,
+        2880,
         0
       ]
     },
@@ -331,7 +376,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        2880,
+        3120,
         0
       ],
       "credentials": {
@@ -347,14 +392,14 @@
     },
     {
       "parameters": {
-        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- \"{{ $json.path }}\" \"{{ $json.generated }}\" && (git diff --cached --quiet || git commit -q -m \"docs: {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q))"
+        "command": "=cd \"{{ $('Config').first().json.config.logRepo }}\" && git add -- \"{{ $json.path }}\" \"{{ $json.generated }}\" && (git diff --cached --quiet || git commit -q -m \"docs: {{ $json.day }}\") && (git push -q || (git pull -q --rebase && git push -q)); s=$?; l=\"{{ $('Config').first().json.config.logRepo }}/.git/devtrack.lock\"; if [ \"$(cat \"$l/execution\" 2>/dev/null)\" = \"{{ $execution.id }}\" ]; then rm -rf \"$l\"; fi; exit $s"
       },
       "id": "299b3207-6ecb-4e0d-ac96-45125e0ed8e2",
       "name": "Commit report",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        2880,
+        3120,
         180
       ],
       "onError": "continueErrorOutput"
@@ -368,7 +413,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        3120,
+        3360,
         0
       ],
       "onError": "continueErrorOutput"
@@ -395,7 +440,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        3360,
+        3600,
         0
       ],
       "credentials": {
@@ -419,7 +464,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        3600,
+        3840,
         0
       ],
       "onError": "continueRegularOutput"
@@ -454,7 +499,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        3840,
+        4080,
         0
       ]
     },
@@ -481,7 +526,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        4080,
+        4320,
         0
       ],
       "credentials": {
@@ -517,7 +562,7 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        4080,
+        4320,
         180
       ],
       "credentials": {
@@ -531,14 +576,14 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Builds the day's Telegram card from the section: the header with the Done\n// count, why the plain list was used, the numbered Done items, Blockers, Next\n// and the Drive link, split into messages; an earlier layout shows as bullets.\nconst LIMIT = 4096;\nconst answer = $('Check answer').first().json;\nconst day = String($('Once a day').first().json.day);\nconst drive = $input.first().json;\n\n// ---- Card formatting shared by the Telegram report cards, kept in step by the tests.\n\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\n// inline turns Markdown links, **bold** and `code` into HTML and escapes the rest.\nfunction inline(s) {\n  let out = '';\n  let last = 0;\n  for (const m of s.matchAll(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|\\*\\*(.+?)\\*\\*|`([^`]+)`/g)) {\n    out += esc(s.slice(last, m.index));\n    if (m[1] !== undefined) out += `<a href=\"${esc(m[2])}\">${esc(m[1])}</a>`;\n    else if (m[3] !== undefined) out += `<b>${esc(m[3])}</b>`;\n    else out += `<code>${esc(m[4])}</code>`;\n    last = m.index + m[0].length;\n  }\n  return out + esc(s.slice(last));\n}\n\n// cardLines returns a section's lines as card bullets, nested ones indented\n// and headings left out, and the number of its top-level entries.\nfunction cardLines(section) {\n  const bullets = [];\n  const indents = [];\n  let entries = 0;\n  for (const line of String(section).split('\\n')) {\n    if (!line.trim() || /^ {0,3}#/.test(line)) continue;\n    const m = /^(\\s*)[-*+] (.*)$/.exec(line);\n    if (!m) {\n      bullets.push(inline(line.trim()));\n      continue;\n    }\n    const width = m[1].replace(/\\t/g, '    ').length;\n    while (indents.length && indents[indents.length - 1] >= width) indents.pop();\n    if (indents.length === 0) entries++;\n    bullets.push(`${'    '.repeat(indents.length)}• ${inline(m[2])}`);\n    indents.push(width);\n  }\n  return { bullets, entries };\n}\n\nconst LABEL_LISTS = { '✅ Done': 'done', '🚧 Blockers': 'blockers', '➡️ Next': 'next' };\n\n// standup returns a section in the stand-up layout as the lines before its\n// first label, its Done items, each with its title, meta and lines below,\n// and the lines of its Blockers and Next; null for the earlier layout.\nfunction standup(section) {\n  const out = { top: [], done: [], blockers: [], next: [] };\n  let list = null;\n  for (const line of String(section).split('\\n')) {\n    if (!line.trim() || /^ {0,3}#/.test(line)) continue;\n    const label = /^\\*\\*(.+?)\\*\\*:?\\s*$/.exec(line);\n    if (label && LABEL_LISTS[label[1]]) {\n      list = LABEL_LISTS[label[1]];\n      continue;\n    }\n    const m = /^(\\s*)[-*+] (.*)$/.exec(line);\n    if (list !== 'done') {\n      out[list || 'top'].push(line);\n    } else if (m && m[1].length < 2) {\n      const item = /^\\*\\*(.+?)\\*\\*(?: · (.*))?$/.exec(m[2]);\n      out.done.push(item ? { title: item[1], meta: item[2] || '', lines: [] } : { text: m[2], meta: '', lines: [] });\n    } else if (out.done.length > 0) {\n      out.done[out.done.length - 1].lines.push(m ? m[2] : line.trim());\n    } else {\n      out.top.push(line);\n    }\n  }\n  return list === null ? null : out;\n}\n\n// statusEmoji returns the emoji of a status: red for failing checks or\n// closed, yellow for waiting for review or in progress, green for merged,\n// eyes for reviewed and a thumbs up for approved.\nfunction statusEmoji(status) {\n  if (/checks failing|closed/.test(status)) return '🔴';\n  if (/waiting for review|in progress/.test(status)) return '🟡';\n  if (/merged/.test(status)) return '🟢';\n  if (/approved/.test(status)) return '👍';\n  if (/reviewed/.test(status)) return '👀';\n  return '';\n}\n\n// STATUS matches a status meta part: the status words alone, joined by ', '.\nconst STATES = 'merged|waiting for review|in progress|closed|reviewed|approved';\nconst STATUS = new RegExp(`^(${STATES})(, (${STATES}|checks passing|checks failing))*$`);\n\n// metaParts returns an item's meta: its project, status, links, time and\n// whether it is a meeting.\nfunction metaParts(meta) {\n  const parts = { project: [], status: '', links: [], time: '', meeting: false };\n  for (const part of meta === '' ? [] : meta.split(' · ')) {\n    const links = [...part.matchAll(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)/g)];\n    if (links.length > 0 && part.replace(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|,|\\s/g, '') === '') {\n      parts.links.push(...links.map((l) => `<a href=\"${esc(l[2])}\">${esc(l[1])}</a>`));\n    } else if (/^\\d{1,2}:\\d{2}(–\\d{1,2}:\\d{2})?$/.test(part)) {\n      parts.time = part;\n    } else if (part === 'meeting') {\n      parts.meeting = true;\n    } else if (STATUS.test(part)) {\n      parts.status = part;\n    } else {\n      parts.project.push(part);\n    }\n  }\n  return parts;\n}\n\n// itemText returns a Done item's title, or a hand-written item's text, and\n// itemTitle the title in bold.\nconst itemText = (item) => inline(item.title !== undefined ? item.title : item.text);\nconst itemTitle = (item) => (item.title !== undefined ? `<b>${itemText(item)}</b>` : itemText(item));\n\n// itemLines returns the n-th Done item as card lines: its title, its meta\n// with an emoji for each part, and each line below it.\nfunction itemLines(item, n) {\n  const p = metaParts(item.meta);\n  const meta = [\n    ...p.project.map((x) => `📦 ${inline(x)}`),\n    ...(p.status ? [`${statusEmoji(p.status)} ${esc(p.status)}`.trim()] : []),\n    ...(p.meeting ? ['👥 meeting'] : []),\n    ...p.links.map((l) => `🔗 ${l}`),\n    ...(p.time ? [`🕙 ${esc(p.time)}`] : []),\n  ];\n  return [`${n}. ${itemTitle(item)}`, ...(meta.length > 0 ? [meta.join(' · ')] : []), ...item.lines.map((l) => `💬 ${inline(l)}`)];\n}\n\n// compactLine returns the n-th Done item on one line: its title, its status\n// emoji with its link when it has one, and its time.\nfunction compactLine(item, n) {\n  const p = metaParts(item.meta);\n  const status = [statusEmoji(p.status), ...(p.links.length === 1 ? p.links : [])].filter((x) => x).join(' ');\n  const parts = [itemText(item)];\n  if (status) parts.push(status);\n  if (p.meeting) parts.push('👥');\n  if (p.time) parts.push(`🕙 ${esc(p.time)}`);\n  return `${n}. ${parts.join(' · ')}`;\n}\n\n// ---- end of card formatting.\n\nconst date = new Date(`${day}T00:00:00Z`);\nconst label = date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' });\n\nconst s = standup(answer.section);\nlet done;\nconst body = [];\nif (s) {\n  done = s.done.length;\n  if (s.top.length > 0) body.push(...cardLines(s.top.join('\\n')).bullets, '');\n  if (s.done.length > 0) body.push('✅ <b>Done</b>', '');\n  s.done.forEach((item, i) => body.push(...itemLines(item, i + 1), ''));\n  if (s.blockers.length > 0) body.push('🚧 <b>Blockers</b>', ...cardLines(s.blockers.join('\\n')).bullets, '');\n  if (s.next.length > 0) body.push('➡️ <b>Next</b>', ...cardLines(s.next.join('\\n')).bullets, '');\n} else {\n  const { bullets, entries } = cardLines(answer.section);\n  done = entries;\n  body.push(...bullets, '');\n}\n\nconst file = esc(String(answer.path).split('/').pop().replace(/\\.md$/, ''));\nconst drivePart = !drive.id ? '⚠️ Drive upload failed'\n  : drive.webViewLink ? `🔗 <a href=\"${esc(drive.webViewLink)}\">Drive</a>` : '🔗 Drive';\nconst lines = [`🗓️ <b>${esc(label)}</b> · ${done} done`];\nif (answer.fallback) {\n  lines.push(`⚠️ Plain list: the LLM answer was not used (${esc((answer.problems || []).join('; '))})`);\n}\nlines.push('', ...body, `📄 ${file} · ${drivePart}`);\nconst parts = [];\nlet part = [];\nfor (const line of lines) {\n  if (part.length && [...part, line].join('\\n').length > LIMIT) {\n    parts.push(part.join('\\n').replace(/^\\n+|\\n+$/g, ''));\n    part = [];\n  }\n  part.push(line);\n}\nparts.push(part.join('\\n').replace(/^\\n+|\\n+$/g, ''));\nreturn parts.filter((text) => text).map((text) => ({ json: { text } }));\n"
+        "jsCode": "// Builds the day's Telegram card from the section: the header with the Done\n// count, why the plain list was used, the numbered Done items, Blockers, Next\n// and the Drive link, split into messages; an earlier layout shows as bullets.\nconst LIMIT = 4096;\nconst answer = $('Check answer').first().json;\nconst day = String($('Once a day').first().json.day);\nconst drive = $input.first().json;\n\n// ---- Card formatting shared by the Telegram report cards, kept in step by the tests.\n\nconst esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n\n// inline turns Markdown links, **bold** and `code` into HTML and escapes the rest.\nfunction inline(s) {\n  let out = '';\n  let last = 0;\n  for (const m of s.matchAll(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|\\*\\*(.+?)\\*\\*|`([^`]+)`/g)) {\n    out += esc(s.slice(last, m.index));\n    if (m[1] !== undefined) out += `<a href=\"${esc(m[2])}\">${esc(m[1])}</a>`;\n    else if (m[3] !== undefined) out += `<b>${esc(m[3])}</b>`;\n    else out += `<code>${esc(m[4])}</code>`;\n    last = m.index + m[0].length;\n  }\n  return out + esc(s.slice(last));\n}\n\n// cardLines returns a section's lines as card bullets, nested ones indented\n// and headings left out, and the number of its top-level entries.\nfunction cardLines(section) {\n  const bullets = [];\n  const indents = [];\n  let entries = 0;\n  for (const line of String(section).split('\\n')) {\n    if (!line.trim() || /^ {0,3}#/.test(line)) continue;\n    const m = /^(\\s*)[-*+] (.*)$/.exec(line);\n    if (!m) {\n      bullets.push(inline(line.trim()));\n      continue;\n    }\n    const width = m[1].replace(/\\t/g, '    ').length;\n    while (indents.length && indents[indents.length - 1] >= width) indents.pop();\n    if (indents.length === 0) entries++;\n    bullets.push(`${'    '.repeat(indents.length)}• ${inline(m[2])}`);\n    indents.push(width);\n  }\n  return { bullets, entries };\n}\n\nconst LABEL_LISTS = { '✅ Done': 'done', '🚧 Blockers': 'blockers', '➡️ Next': 'next' };\n\n// standup returns a section in the stand-up layout as the lines before its\n// first label, its Done items, each with its title, meta and lines below,\n// and the lines of its Blockers and Next; null for the earlier layout.\nfunction standup(section) {\n  const out = { top: [], done: [], blockers: [], next: [] };\n  let list = null;\n  for (const line of String(section).split('\\n')) {\n    if (!line.trim() || /^ {0,3}#/.test(line)) continue;\n    const label = /^\\*\\*(.+?)\\*\\*:?\\s*$/.exec(line);\n    if (label && LABEL_LISTS[label[1]]) {\n      list = LABEL_LISTS[label[1]];\n      continue;\n    }\n    const m = /^(\\s*)[-*+] (.*)$/.exec(line);\n    if (list !== 'done') {\n      out[list || 'top'].push(line);\n    } else if (m && m[1].length < 2) {\n      const item = /^\\*\\*(.+?)\\*\\*(?: · (.*))?$/.exec(m[2]);\n      out.done.push(item ? { title: item[1], meta: item[2] || '', lines: [] } : { text: m[2], meta: '', lines: [] });\n    } else if (out.done.length > 0) {\n      out.done[out.done.length - 1].lines.push(m ? m[2] : line.trim());\n    } else {\n      out.top.push(line);\n    }\n  }\n  return list === null ? null : out;\n}\n\n// statusEmoji returns the emoji of a status: red for failing checks or\n// closed, yellow for waiting for review or in progress, green for merged,\n// eyes for reviewed and a thumbs up for approved.\nfunction statusEmoji(status) {\n  if (/checks failing|closed/.test(status)) return '🔴';\n  if (/waiting for review|in progress/.test(status)) return '🟡';\n  if (/merged/.test(status)) return '🟢';\n  if (/approved/.test(status)) return '👍';\n  if (/reviewed/.test(status)) return '👀';\n  return '';\n}\n\n// STATUS matches a status meta part: the status words alone, joined by ', '.\nconst STATES = 'merged|waiting for review|in progress|closed|reviewed|approved';\nconst STATUS = new RegExp(`^(${STATES})(, (${STATES}|checks passing|checks failing))*$`);\n\n// metaParts returns an item's meta: its project, status, links, time and\n// whether it is a meeting.\nfunction metaParts(meta) {\n  const parts = { project: [], status: '', links: [], time: '', meeting: false };\n  for (const part of meta === '' ? [] : meta.split(' · ')) {\n    const links = [...part.matchAll(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)/g)];\n    if (links.length > 0 && part.replace(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)|,|\\s/g, '') === '') {\n      parts.links.push(...links.map((l) => `<a href=\"${esc(l[2])}\">${esc(l[1])}</a>`));\n    } else if (/^\\d{1,2}:\\d{2}(–\\d{1,2}:\\d{2})?$/.test(part)) {\n      parts.time = part;\n    } else if (part === 'meeting') {\n      parts.meeting = true;\n    } else if (STATUS.test(part)) {\n      parts.status = part;\n    } else {\n      parts.project.push(part);\n    }\n  }\n  return parts;\n}\n\n// itemText returns a Done item's title, or a hand-written item's text, and\n// itemTitle the title in bold.\nconst itemText = (item) => inline(item.title !== undefined ? item.title : item.text);\nconst itemTitle = (item) => (item.title !== undefined ? `<b>${itemText(item)}</b>` : itemText(item));\n\n// itemLines returns the n-th Done item as card lines: its title, its meta\n// with an emoji for each part, and each line below it.\nfunction itemLines(item, n) {\n  const p = metaParts(item.meta);\n  const meta = [\n    ...p.project.map((x) => `📦 ${inline(x)}`),\n    ...(p.status ? [`${statusEmoji(p.status)} ${esc(p.status)}`.trim()] : []),\n    ...(p.meeting ? ['👥 meeting'] : []),\n    ...p.links.map((l) => `🔗 ${l}`),\n    ...(p.time ? [`🕙 ${esc(p.time)}`] : []),\n  ];\n  return [`${n}. ${itemTitle(item)}`, ...(meta.length > 0 ? [meta.join(' · ')] : []), ...item.lines.map((l) => `💬 ${inline(l)}`)];\n}\n\n// compactLine returns the n-th Done item on one line: its title, its status\n// emoji with its link when it has one, and its time.\nfunction compactLine(item, n) {\n  const p = metaParts(item.meta);\n  const status = [statusEmoji(p.status), ...(p.links.length === 1 ? p.links : [])].filter((x) => x).join(' ');\n  const parts = [itemText(item)];\n  if (status) parts.push(status);\n  if (p.meeting) parts.push('👥');\n  if (p.time) parts.push(`🕙 ${esc(p.time)}`);\n  return `${n}. ${parts.join(' · ')}`;\n}\n\n// ---- end of card formatting.\n\nconst date = new Date(`${day}T00:00:00Z`);\nconst label = date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' });\n\nconst s = standup(answer.section);\nlet done;\nconst body = [];\nif (s) {\n  done = s.done.length;\n  if (s.top.length > 0) body.push(...cardLines(s.top.join('\\n')).bullets, '');\n  if (s.done.length > 0) body.push('✅ <b>Done</b>', '');\n  s.done.forEach((item, i) => body.push(...itemLines(item, i + 1), ''));\n  if (s.blockers.length > 0) body.push('🚧 <b>Blockers</b>', ...cardLines(s.blockers.join('\\n')).bullets, '');\n  if (s.next.length > 0) body.push('➡️ <b>Next</b>', ...cardLines(s.next.join('\\n')).bullets, '');\n} else {\n  const { bullets, entries } = cardLines(answer.section);\n  done = entries;\n  body.push(...bullets, '');\n}\n\nconst file = esc(String(answer.path).split('/').pop().replace(/\\.md$/, ''));\nconst drivePart = !drive.id ? '⚠️ Drive upload failed'\n  : drive.webViewLink ? `🔗 <a href=\"${esc(drive.webViewLink)}\">Drive</a>` : '🔗 Drive';\nconst lines = [`🗓️ <b>${esc(label)}</b> · ${done} done`];\nif (answer.fallback) {\n  lines.push(`⚠️ Plain list: the LLM answer was not used (${esc((answer.problems || []).join('; '))})`);\n}\n// A stale lock this run took over.\nconst lock = String($('Take lock').first().json.stdout || '');\nif (lock) lines.push(`⚠️ ${esc(lock)}`);\nlines.push('', ...body, `📄 ${file} · ${drivePart}`);\nconst parts = [];\nlet part = [];\nfor (const line of lines) {\n  if (part.length && [...part, line].join('\\n').length > LIMIT) {\n    parts.push(part.join('\\n').replace(/^\\n+|\\n+$/g, ''));\n    part = [];\n  }\n  part.push(line);\n}\nparts.push(part.join('\\n').replace(/^\\n+|\\n+$/g, ''));\nreturn parts.filter((text) => text).map((text) => ({ json: { text } }));\n"
       },
       "id": "bc3efcb4-16f1-44b7-a025-9e16f9277f96",
       "name": "Report card",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4320,
+        4560,
         0
       ]
     },
@@ -556,7 +601,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        4560,
+        4800,
         0
       ],
       "credentials": {
@@ -569,7 +614,7 @@
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ '📭 <b>No activity</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\nNo Git activity today.' }}",
+        "text": "={{ '📭 <b>No activity</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\nNo Git activity today.' + ($('Take lock').first().json.stdout ? '\\n⚠️ ' + String($('Take lock').first().json.stdout).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : '') }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -580,7 +625,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        2160,
+        2400,
         180
       ],
       "credentials": {
@@ -588,12 +633,13 @@
           "id": "",
           "name": "Telegram (DevTrack bot)"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "chatId": "={{ $('Config').first().json.config.chatId }}",
-        "text": "={{ '❌ <b>Summary failed</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\n' + String($json.error && $json.error.message || $json.error || 'unknown error').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
+        "text": "={{ '❌ <b>Summary failed</b> · ' + new Date($('Once a day').first().json.day + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: '2-digit' }) + '\\n' + (String($json.error && $json.error.message || $json.error || 'unknown error').replace(/^Command failed: [^\\n]*\\n/, '') + (function () { try { const n = $('Take lock').first().json.stdout; return n ? '\\n⚠️ ' + n : ''; } catch (e) { return ''; } })()).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') }}",
         "additionalFields": {
           "appendAttribution": false,
           "parse_mode": "HTML"
@@ -604,7 +650,7 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        1680,
+        1920,
         180
       ],
       "credentials": {
@@ -612,7 +658,21 @@
           "id": "",
           "name": "Telegram (DevTrack bot)"
         }
-      }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "command": "=l=\"{{ $('Config').first().json.config.logRepo }}/.git/devtrack.lock\"; if [ \"$(cat \"$l/execution\" 2>/dev/null)\" = \"{{ $execution.id }}\" ]; then rm -rf \"$l\"; fi"
+      },
+      "id": "c0280367-427d-4ec9-b291-138c735a1d21",
+      "name": "Release lock",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        360
+      ]
     }
   ],
   "connections": {
@@ -675,7 +735,7 @@
       "main": [
         [
           {
-            "node": "Pull log repo",
+            "node": "Take lock",
             "type": "main",
             "index": 0
           }
@@ -897,6 +957,57 @@
         [
           {
             "node": "Send report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Take lock": {
+      "main": [
+        [
+          {
+            "node": "Pull log repo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report failure": {
+      "main": [
+        [
+          {
+            "node": "Release lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No activity": {
+      "main": [
+        [
+          {
+            "node": "Release lock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run from a push": {
+      "main": [
+        [
+          {
+            "node": "Config",
             "type": "main",
             "index": 0
           }

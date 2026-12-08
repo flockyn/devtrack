@@ -3,7 +3,6 @@ package n8n_test
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,10 +26,15 @@ type message struct {
 // addNote runs the Add note node for m against the log repo in dir.
 func addNote(t *testing.T, w workflow, dir string, m message) codeResult {
 	t.Helper()
-	return tryCode(t, w, "Add note", codeRun{
-		Items: []map[string]any{{"command": "add", "arg": m.Text, "date": m.Date}},
-		Nodes: withConfig(dir),
-	})
+	return tryCode(t, w, "Add note", addRun(dir, []map[string]any{{"command": "add", "arg": m.Text, "date": m.Date}}))
+}
+
+// addRun is Add note's run for Route's output route in the log repo at dir,
+// as the workflow hands it on: Lock note's result as its input.
+func addRun(dir string, route []map[string]any) codeRun {
+	nodes := withConfig(dir)
+	nodes["Route"] = route
+	return codeRun{Items: []map[string]any{{"exitCode": 0, "stdout": "", "stderr": ""}}, Nodes: nodes, Strict: true}
 }
 
 func TestAddWritesRemoteEvents(t *testing.T) {
@@ -116,7 +120,8 @@ func TestAddRefusalRepliesWithoutGit(t *testing.T) {
 	w := load(t, telegramFile)
 	assert.Equal(t, []string{"Added?"}, w.next("Add note", 0))
 	assert.Equal(t, []string{"Commit note"}, w.next("Added?", 0))
-	assert.Equal(t, []string{"Reply"}, w.next("Added?", 1))
+	assert.ElementsMatch(t, []string{"Reply", "Unlock note"}, w.next("Added?", 1))
+	assert.NotContains(t, w.node(t, "Unlock note").Parameters["command"], "git ", "it only frees the lock")
 	assert.Empty(t, w.Connections["Reply"], "nothing runs after the reply")
 	for _, text := range []string{"", "Standup 10:00-09:00"} {
 		t.Run(text, func(t *testing.T) {
@@ -131,20 +136,8 @@ func TestAddRefusalRepliesWithoutGit(t *testing.T) {
 }
 
 func TestAddCommitsAndPushesTheFirstNote(t *testing.T) {
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("no sh to run Execute Command with")
-	}
-	fixtures.IsolateGit(t)
-	remote := t.TempDir()
-	fixtures.Git(t, remote, "init", "-q", "--bare", "-b", "main")
 	dir := t.TempDir()
-	fixtures.Git(t, dir, "init", "-q", "-b", "main")
-	writeFile(t, dir, "README.md", []byte("# Work log\n"))
-	fixtures.Git(t, dir, "add", "README.md")
-	fixtures.Git(t, dir, "commit", "-q", "-m", "init")
-	fixtures.Git(t, dir, "remote", "add", "origin", remote)
-	fixtures.Git(t, dir, "push", "-q", "-u", "origin", "main")
+	remote := clone(t, dir)
 	require.NoDirExists(t, filepath.Join(dir, "events"))
 
 	w := load(t, telegramFile)
@@ -153,11 +146,11 @@ func TestAddCommitsAndPushesTheFirstNote(t *testing.T) {
 	require.Len(t, res.Out, 1)
 	nodes := withConfig(dir)
 	nodes["Add note"] = res.Out
+	nodes["Lock note"] = []map[string]any{{"exitCode": 0, "stdout": "", "stderr": ""}}
 	require.True(t, added(t, w, res.Out[0]), "a note goes on to Commit note")
 
-	cmd := exec.Command(sh, "-c", evalExpr(t, w.node(t, "Commit note").Parameters["command"].(string), res.Out[0], nodes).(string))
-	out, err := cmd.CombinedOutput()
-	require.NoError(t, err, string(out))
+	_, stderr, err := runCommand(t, w, "Commit note", "1", res.Out[0], nodes)
+	require.NoError(t, err, stderr)
 	assert.Equal(t, "chore: remote note for 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s", "main"))
 	note := readLines(t, filepath.Join(dir, "events", "2026", "12", "01.remote.jsonl"))
 	assert.Equal(t, strings.Join(note, "\n"), fixtures.Git(t, remote, "show", "main:events/2026/12/01.remote.jsonl"))

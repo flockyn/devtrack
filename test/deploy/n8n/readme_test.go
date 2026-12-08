@@ -47,3 +47,19 @@ func TestReadmeStatesTheDaysAPushMayMiss(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(b), "GitHub lists at most 20 commits", "days in later commits are not run")
 }
+
+func TestReadmeDescribesTheLogRepoLock(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(deployDir(t), "README.md"))
+	require.NoError(t, err)
+	readme := string(b)
+	for _, want := range []string{
+		"`.git/devtrack.lock`", "every 10 seconds", "25 minutes", "20 minutes",
+		"rm -rf /data/worklog/.git/devtrack.lock /data/worklog/.git/devtrack.lock.takeover",
+	} {
+		assert.Contains(t, readme, want)
+	}
+	assert.NotContains(t, readme, "six minutes")
+	assert.Contains(t, readme, "waits for each day's run to end before it starts the next")
+	assert.Contains(t, readme, "pick the **DevTrack daily summary** workflow")
+}
