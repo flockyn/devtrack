@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -80,15 +81,25 @@ func waitFor(nodes map[string][]map[string]any, wait float64) map[string][]map[s
 // guardDir is where a run guards its takeover of a stale lock in dir.
 func guardDir(dir string) string { return lockDir(dir) + ".takeover" }
 
-// slowCat sets cmd's PATH to a cat that stalls after it reads a lock's
-// since file, so the run acts on what it read a moment before.
-func slowCat(t *testing.T, cmd *exec.Cmd) {
+// slowCat sets cmd's PATH to a cat that stalls after it reads a lock's since
+// file, so the run acts on what it read before: until gate opens, or for a
+// second when gate is "".
+func slowCat(t *testing.T, cmd *exec.Cmd, gate string) {
 	t.Helper()
 	real, err := exec.LookPath("cat")
 	require.NoError(t, err)
 	path := fixtures.FakeBin(t, map[string]string{"cat": string(fixtures.N8nFile(t, "slowcat.sh"))})
-	cmd.Env = append(os.Environ(), path, "REAL_CAT="+real)
+	cmd.Env = append(os.Environ(), path, "REAL_CAT="+real, "CAT_GATE="+filepath.ToSlash(gate))
 }
+
+// sinceReads returns how many since files the slow cats of gate have read.
+func sinceReads(gate string) int {
+	reads, _ := filepath.Glob(filepath.Join(gate, "read.*"))
+	return len(reads)
+}
+
+// openGate lets the slow cats of gate go on.
+func openGate(t *testing.T, gate string) { writeFile(t, gate, "open", nil) }
 
 // lockFile returns the file name of the lock in the clone at dir.
 func lockFile(t *testing.T, dir, name string) string {
@@ -562,17 +573,19 @@ func TestOnlyOneRunTakesOverAStaleLock(t *testing.T) {
 	staleLock(t, dir, 1201*time.Second)
 	w := load(t, dailyFile)
 	// Two runs read the stale lock's since, then stall while a third takes it over.
-	ids := []string{"2", "3"}
+	ids, gate := []string{"2", "3"}, t.TempDir()
 	var slow []*exec.Cmd
 	var done []<-chan error
 	for _, id := range ids {
 		cmd := command(t, w, "Take lock", id, nil, waitFor(dailyNodes(dir, "2026-12-0"+id), 3))
-		slowCat(t, cmd)
+		slowCat(t, cmd, gate)
 		slow, done = append(slow, cmd), append(done, background(t, cmd))
 	}
-	time.Sleep(300 * time.Millisecond)
+	require.Eventually(t, func() bool { return sinceReads(gate) == len(ids) },
+		10*time.Second, 10*time.Millisecond, "both runs read the stale since")
 	_, stderr, err := runCommand(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
 	require.NoError(t, err, stderr)
+	openGate(t, gate)
 
 	holders := []string{"1"}
 	for i, d := range done {
@@ -612,10 +625,13 @@ func TestAFreshGuardIsWaitedFor(t *testing.T) {
 }
 
 func TestAStoppedTakeoverRemovesItsGuard(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows can't send SIGTERM; the lock runs only under Linux sh")
+	}
 	dir := emptyClone(t)
 	staleLock(t, dir, 1201*time.Second)
 	cmd := command(t, load(t, dailyFile), "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
-	slowCat(t, cmd)
+	slowCat(t, cmd, "")
 	done := background(t, cmd)
 	require.Eventually(t, func() bool { _, err := os.Stat(guardDir(dir)); return err == nil },
 		5*time.Second, 10*time.Millisecond, "the run takes the guard")
