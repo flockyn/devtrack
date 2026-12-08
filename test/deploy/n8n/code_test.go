@@ -207,7 +207,9 @@ func TestCodeNodesReadOnlyWhatTheirInputCarries(t *testing.T) {
 				}
 				checked++
 				in := loadDay(dir, day)
-				in.Nodes["Route"] = []map[string]any{{"command": "add", "arg": "Standup", "date": 1796116542}}
+				if file == telegramFile && n.Name == "Add note" {
+					in = addRun(dir, []map[string]any{{"command": "add", "arg": "Standup", "date": 1796116542}})
+				}
 				res := tryCode(t, w, n.Name, in)
 				assert.Empty(t, res.Error, "%s: %s after %s", file, n.Name, from)
 			}

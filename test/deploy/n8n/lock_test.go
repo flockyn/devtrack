@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -48,7 +49,8 @@ func runCommand(t *testing.T, w workflow, name, id string, item map[string]any, 
 	t.Helper()
 	cmd := command(t, w, name, id, item, nodes)
 	err := cmd.Run()
-	return output(cmd)[0], output(cmd)[1], err
+	o := output(cmd)
+	return o[0], o[1], err
 }
 
 // output returns the trimmed stdout and stderr of cmd.
@@ -61,11 +63,24 @@ func output(cmd *exec.Cmd) [2]string {
 
 // dailyNodes returns the outputs the daily workflow's lock reads for day in
 // the log repo at dir.
-func dailyNodes(dir, day string) map[string][]map[string]any {
-	nodes := withConfig(dir)
-	nodes["Once a day"] = []map[string]any{{"day": day, "fallback": false, "rerun": false}}
+func dailyNodes(dir, day string) map[string][]map[string]any { return loadDay(dir, day).Nodes }
+
+// shortWait makes the lock in nodes give up at its first try.
+func shortWait(nodes map[string][]map[string]any) map[string][]map[string]any {
+	nodes["Config"][0]["config"].(map[string]any)["lockWait"] = 0
 	return nodes
 }
+
+// lockFile returns the file name of the lock in the clone at dir.
+func lockFile(t *testing.T, dir, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(lockDir(dir), name))
+	require.NoError(t, err)
+	return string(b)
+}
+
+// addRetro is the Command node's output for an /add in the tests.
+var addRetro = map[string]any{"command": "add", "arg": "Retro 16:30-17:00", "date": 1796116542}
 
 // clone makes dir a Git clone with a commit of its files, pushed to a bare
 // remote it returns.
@@ -81,6 +96,14 @@ func clone(t *testing.T, dir string) string {
 	fixtures.Git(t, dir, "remote", "add", "origin", remote)
 	fixtures.Git(t, dir, "push", "-q", "-u", "origin", "main")
 	return remote
+}
+
+// emptyClone returns a log repo clone with no events.
+func emptyClone(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	clone(t, dir)
+	return dir
 }
 
 func TestDailyHoldsTheLockFromThePull(t *testing.T) {
@@ -101,25 +124,19 @@ func TestAddHoldsTheLockAroundTheNote(t *testing.T) {
 }
 
 func TestLockRecordsItsOwner(t *testing.T) {
-	dir := t.TempDir()
-	clone(t, dir)
+	dir := emptyClone(t)
 	daily := load(t, dailyFile)
 	stdout, stderr, err := runCommand(t, daily, "Take lock", "41", nil, dailyNodes(dir, "2026-12-01"))
 	require.NoError(t, err, stderr)
 	assert.Empty(t, stdout)
-	owner, err := os.ReadFile(filepath.Join(lockDir(dir), "owner"))
-	require.NoError(t, err)
-	assert.Regexp(t, `^DevTrack daily summary, execution 41, day 2026-12-01, since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$`, string(owner))
+	assert.Regexp(t, `^DevTrack daily summary, execution 41, day 2026-12-01, since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\n$`, lockFile(t, dir, "owner"))
 	assert.Empty(t, fixtures.Git(t, dir, "status", "--porcelain"), "the lock is not in the work tree")
 
 	require.NoError(t, os.RemoveAll(lockDir(dir)))
 	tg := load(t, telegramFile)
-	note := map[string]any{"command": "add", "arg": "Retro 16:30-17:00", "date": 1796116542}
-	_, stderr, err = runCommand(t, tg, "Lock note", "42", note, withConfig(dir))
+	_, stderr, err = runCommand(t, tg, "Lock note", "42", addRetro, withConfig(dir))
 	require.NoError(t, err, stderr)
-	owner, err = os.ReadFile(filepath.Join(lockDir(dir), "owner"))
-	require.NoError(t, err)
-	assert.Regexp(t, `^DevTrack Telegram, execution 42, day 2026-12-01, since `, string(owner))
+	assert.Regexp(t, `^DevTrack Telegram, execution 42, day 2026-12-01, since `, lockFile(t, dir, "owner"))
 }
 
 func TestLockRefusesADirectoryThatIsNotAClone(t *testing.T) {
@@ -153,34 +170,19 @@ func TestLockIsTriedEveryTenSecondsForFifteenMinutes(t *testing.T) {
 }
 
 func TestALockedRunWaitsItsTurn(t *testing.T) {
-	dir := t.TempDir()
-	clone(t, dir)
+	dir := emptyClone(t)
 	w := load(t, dailyFile)
 	_, stderr, err := runCommand(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
 	require.NoError(t, err, stderr)
 
 	second := command(t, w, "Take lock", "2", nil, dailyNodes(dir, "2026-12-02"))
-	require.NoError(t, second.Start())
-	done := make(chan error, 1)
-	go func() { done <- second.Wait() }()
-	select {
-	case err := <-done:
-		require.Failf(t, "the second run did not wait", "%v: %v", err, output(second))
-	case <-time.After(500 * time.Millisecond):
-	}
-	assert.FileExists(t, filepath.Join(lockDir(dir), "owner"))
-	owner, _ := os.ReadFile(filepath.Join(lockDir(dir), "execution"))
-	assert.Equal(t, "1\n", string(owner), "the first run holds the lock")
+	done := background(t, second)
+	waiting(t, done, second)
+	assert.Equal(t, "1\n", lockFile(t, dir, "execution"), "the first run holds the lock")
 
 	require.NoError(t, os.RemoveAll(lockDir(dir)))
-	select {
-	case err := <-done:
-		require.NoError(t, err, output(second))
-	case <-time.After(5 * time.Second):
-		require.Fail(t, "the second run did not take the free lock")
-	}
-	owner, _ = os.ReadFile(filepath.Join(lockDir(dir), "execution"))
-	assert.Equal(t, "2\n", string(owner))
+	finished(t, done, second)
+	assert.Equal(t, "2\n", lockFile(t, dir, "execution"))
 }
 
 // commandError is the error n8n hands on from an Execute Command node whose
@@ -189,22 +191,24 @@ func commandError(cmd *exec.Cmd, stderr string) map[string]any {
 	return map[string]any{"error": "Command failed: " + cmd.Args[2] + "\n" + stderr}
 }
 
-func TestARunThatCannotGetTheLockSaysWhoHoldsIt(t *testing.T) {
-	dir := t.TempDir()
-	clone(t, dir)
-	daily := load(t, dailyFile)
-	_, stderr, err := runCommand(t, daily, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
+// heldLock returns a log repo clone whose lock another daily run holds, and
+// the message that names it.
+func heldLock(t *testing.T) (string, string) {
+	t.Helper()
+	dir := emptyClone(t)
+	_, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
 	require.NoError(t, err, stderr)
-	owner, err := os.ReadFile(filepath.Join(lockDir(dir), "owner"))
-	require.NoError(t, err)
-	head := fixtures.Git(t, dir, "rev-parse", "HEAD")
+	return dir, "The log repo is locked by " + strings.TrimSpace(lockFile(t, dir, "owner")) + "."
+}
 
-	nodes := dailyNodes(dir, "2026-12-02")
-	nodes["Config"][0]["config"].(map[string]any)["lockWait"] = 1
+func TestADailyRunThatCannotGetTheLockSaysWhoHoldsIt(t *testing.T) {
+	dir, held := heldLock(t)
+	owner, head := lockFile(t, dir, "owner"), fixtures.Git(t, dir, "rev-parse", "HEAD")
+	daily := load(t, dailyFile)
+	nodes := shortWait(dailyNodes(dir, "2026-12-02"))
 	cmd := command(t, daily, "Take lock", "2", nil, nodes)
 	require.Error(t, cmd.Run())
-	stderr = output(cmd)[1]
-	held := "The log repo is locked by " + strings.TrimSpace(string(owner)) + "."
+	stderr := output(cmd)[1]
 	assert.Equal(t, held, stderr)
 	assert.Equal(t, []string{"Report failure"}, daily.next("Take lock", 1))
 	fail := daily.node(t, "Report failure")
@@ -214,19 +218,18 @@ func TestARunThatCannotGetTheLockSaysWhoHoldsIt(t *testing.T) {
 
 	assert.Equal(t, head, fixtures.Git(t, dir, "rev-parse", "HEAD"), "nothing committed")
 	assert.Empty(t, fixtures.Git(t, dir, "status", "--porcelain"), "nothing written")
-	after, err := os.ReadFile(filepath.Join(lockDir(dir), "owner"))
-	require.NoError(t, err)
-	assert.Equal(t, string(owner), string(after), "the lock stays with its holder")
+	assert.Equal(t, owner, lockFile(t, dir, "owner"), "the lock stays with its holder")
+}
 
+func TestAnAddThatCannotGetTheLockSaysWhoHoldsIt(t *testing.T) {
+	dir, held := heldLock(t)
 	tg := load(t, telegramFile)
-	cfg := withConfig(dir)
-	cfg["Config"][0]["config"].(map[string]any)["lockWait"] = 1
-	note := map[string]any{"command": "add", "arg": "Retro 16:30-17:00", "date": 1796116542}
-	cmd = command(t, tg, "Lock note", "3", note, cfg)
+	nodes := shortWait(withConfig(dir))
+	cmd := command(t, tg, "Lock note", "3", addRetro, nodes)
 	require.Error(t, cmd.Run())
 	assert.Equal(t, []string{"Reply locked"}, tg.next("Lock note", 1))
 	reply := tg.node(t, "Reply locked")
-	text, _ = evalExpr(t, reply.Parameters["text"].(string), commandError(cmd, output(cmd)[1]), cfg).(string)
+	text, _ := evalExpr(t, reply.Parameters["text"].(string), commandError(cmd, output(cmd)[1]), nodes).(string)
 	assert.Equal(t, "Failed: "+held, telegramText(t, reply, text))
 	assert.NoDirExists(t, filepath.Join(dir, "events"), "the note is not written")
 }
@@ -246,7 +249,7 @@ func waiting(t *testing.T, done <-chan error, cmd *exec.Cmd) {
 	select {
 	case err := <-done:
 		require.Failf(t, "the run did not wait for the lock", "%v: %v", err, output(cmd))
-	case <-time.After(500 * time.Millisecond):
+	case <-time.After(300 * time.Millisecond):
 	}
 }
 
@@ -346,7 +349,7 @@ func TestAddDuringADailyRunWaitsAndKeepsItsNote(t *testing.T) {
 }
 
 func TestARunThatFailsAfterTakingTheLockReleasesIt(t *testing.T) {
-	dir, _ := twoDays(t)
+	dir := emptyClone(t)
 	w := load(t, dailyFile)
 	nodes := dailyNodes(dir, "2026-12-01")
 	for _, name := range []string{"Report failure", "No activity"} {
@@ -373,7 +376,7 @@ func TestARunThatFailsAfterTakingTheLockReleasesIt(t *testing.T) {
 }
 
 func TestReleaseLeavesAnotherRunsLock(t *testing.T) {
-	dir, _ := twoDays(t)
+	dir := emptyClone(t)
 	w := load(t, dailyFile)
 	nodes := dailyNodes(dir, "2026-12-01")
 	_, stderr, err := runCommand(t, w, "Take lock", "1", nil, nodes)
@@ -384,7 +387,7 @@ func TestReleaseLeavesAnotherRunsLock(t *testing.T) {
 }
 
 func TestARefusedNoteReleasesTheLock(t *testing.T) {
-	dir, _ := twoDays(t)
+	dir := emptyClone(t)
 	w := load(t, telegramFile)
 	assert.ElementsMatch(t, []string{"Reply", "Unlock note"}, w.next("Added?", 1))
 	assert.Empty(t, w.next("Unlock note", 0))
@@ -425,15 +428,14 @@ func TestALockIsStaleAfterTwentyMinutes(t *testing.T) {
 }
 
 func TestAStaleLockIsTakenOverAndReported(t *testing.T) {
-	dir, _ := twoDays(t)
+	dir := emptyClone(t)
 	staleLock(t, dir, 1201*time.Second)
 	w := load(t, dailyFile)
 	stdout, stderr, err := runCommand(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
 	require.NoError(t, err, stderr)
 	took := "Took over a stale lock of " + staleOwner + "."
 	assert.Equal(t, took, stdout)
-	owner, _ := os.ReadFile(filepath.Join(lockDir(dir), "execution"))
-	assert.Equal(t, "1\n", string(owner))
+	assert.Equal(t, "1\n", lockFile(t, dir, "execution"))
 	lock := []map[string]any{{"exitCode": 0, "stdout": stdout, "stderr": ""}}
 
 	texts := reportCardAfter(t, lock, map[string]any{"section": standupSection, "fallback": false}, map[string]any{"id": "f1"})
@@ -457,11 +459,34 @@ func TestAStaleLockIsTakenOverAndReported(t *testing.T) {
 }
 
 func TestAFreshLockIsNotTakenOver(t *testing.T) {
-	dir, _ := twoDays(t)
+	dir := emptyClone(t)
 	staleLock(t, dir, 1190*time.Second)
-	nodes := dailyNodes(dir, "2026-12-07")
-	nodes["Config"][0]["config"].(map[string]any)["lockWait"] = 1
-	_, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, nodes)
+	_, stderr, err := runCommand(t, load(t, dailyFile), "Take lock", "1", nil, shortWait(dailyNodes(dir, "2026-12-07")))
 	require.Error(t, err)
 	assert.Equal(t, "The log repo is locked by "+staleOwner+".", stderr)
+}
+
+// ownerDay matches the expression for the day in a lock's owner.
+var ownerDay = regexp.MustCompile(`, day \{\{ .*? \}\}"; `)
+
+func TestLockCommandsStayTheSame(t *testing.T) {
+	t.Parallel()
+	// The workflows take and release the same lock, so the copies of its
+	// commands must not drift apart.
+	daily, tg := load(t, dailyFile), load(t, telegramFile)
+	take := func(w workflow, name string) string {
+		return ownerDay.ReplaceAllString(w.node(t, name).Parameters["command"].(string), ", day DAY\"; ")
+	}
+	assert.Contains(t, take(daily, "Take lock"), `, day DAY"; `)
+	assert.Equal(t, take(daily, "Take lock"), take(tg, "Lock note"))
+
+	release := daily.node(t, "Release lock").Parameters["command"].(string)
+	assert.Equal(t, release, tg.node(t, "Unlock note").Parameters["command"])
+	for _, c := range []struct {
+		w    workflow
+		name string
+	}{{daily, "Commit report"}, {tg, "Commit note"}} {
+		cmd := c.w.node(t, c.name).Parameters["command"].(string)
+		assert.True(t, strings.HasSuffix(cmd, "; s=$?; "+strings.TrimPrefix(release, "=")+"; exit $s"), c.name)
+	}
 }
