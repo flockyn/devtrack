@@ -2,7 +2,12 @@ package n8n_test
 
 import (
 	"encoding/json"
+	"errors"
+	"maps"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -75,16 +80,23 @@ func TestGitHubSignatureIsChecked(t *testing.T) {
 	}
 }
 
-// daysPushed runs a signed delivery of event with body through the GitHub
-// workflow's signature check and Days pushed, and returns the days it runs.
-func daysPushed(t *testing.T, event, body string) []string {
+// pushedItems runs a signed delivery of event with body through the GitHub
+// workflow's signature check and Days pushed, and returns the items it loops over.
+func pushedItems(t *testing.T, event, body string) []map[string]any {
 	t.Helper()
 	w := load(t, githubFile)
 	checked := runCode(t, w, "Check GitHub signature", githubPost(event, body, webhook.Sign(githubSecret, []byte(body))))
 	require.Len(t, checked.Out, 1)
 	require.Equal(t, float64(200), checked.Out[0]["status"])
+	return runCode(t, w, "Days pushed", codeRun{Items: checked.Out}).Out
+}
+
+// daysPushed returns the days a delivery of event with body runs, as
+// pushedItems does.
+func daysPushed(t *testing.T, event, body string) []string {
+	t.Helper()
 	days := []string{}
-	for _, out := range runCode(t, w, "Days pushed", codeRun{Items: checked.Out}).Out {
+	for _, out := range pushedItems(t, event, body) {
 		days = append(days, out["request"].(map[string]any)["day"].(string))
 	}
 	return days
@@ -143,53 +155,209 @@ func TestGitHubRunsNothingForARefusedDelivery(t *testing.T) {
 	assert.Empty(t, runCode(t, w, "Days pushed", codeRun{Items: checked.Out}).Out)
 }
 
-func TestGitHubRunsEachDayThroughTheDailyWebhook(t *testing.T) {
+// setFields returns the output of the Edit Fields node n for item.
+func setFields(t *testing.T, n node, item map[string]any) map[string]any {
+	t.Helper()
+	require.Equal(t, "n8n-nodes-base.set", n.Type, n.Name)
+	out := map[string]any{}
+	if n.Parameters["includeOtherFields"] == true {
+		maps.Copy(out, item)
+	}
+	for _, a := range n.Parameters["assignments"].(map[string]any)["assignments"].([]any) {
+		a := a.(map[string]any)
+		v := a["value"]
+		if s, ok := v.(string); ok && strings.HasPrefix(s, "=") {
+			v = evalExpr(t, s, item, nil)
+		}
+		path := strings.Split(a["name"].(string), ".")
+		m := out
+		for _, k := range path[:len(path)-1] {
+			if _, ok := m[k].(map[string]any); !ok {
+				m[k] = map[string]any{}
+			}
+			m = m[k].(map[string]any)
+		}
+		m[path[len(path)-1]] = v
+	}
+	return out
+}
+
+// pushLoop runs the GitHub workflow's loop from Each day over items as n8n
+// does, and returns what the days' daily runs did, in order. run runs one
+// day's daily run for the item the workflow hands it, and how: through the
+// daily webhook, or as a sub-workflow. A run the workflow doesn't wait for
+// goes on after the loop moved on: it is run after the loop.
+func pushLoop(t *testing.T, w workflow, items []map[string]any, run func(item map[string]any, how string) (string, error)) []string {
+	t.Helper()
+	var log []string
+	var later []func()
+	each := w.node(t, "Each day")
+	require.Equal(t, "n8n-nodes-base.splitInBatches", each.Type)
+	require.Equal(t, float64(1), each.Parameters["batchSize"], "one day at a time")
+	for _, item := range items {
+		name := w.next(each.Name, 1)
+		for len(name) == 1 && name[0] != each.Name {
+			n := w.node(t, name[0])
+			switch n.Type {
+			case "n8n-nodes-base.code":
+				res := runCode(t, w, n.Name, codeRun{Items: []map[string]any{item}, Nodes: withConfig("")})
+				require.Len(t, res.Out, 1, n.Name)
+				item = res.Out[0]
+			case "n8n-nodes-base.set":
+				item = setFields(t, n, item)
+			case "n8n-nodes-base.httpRequest":
+				// The daily webhook answers before its run takes the lock.
+				in := item
+				log = append(log, "start "+bodyDay(t, item))
+				later = append(later, func() { log = append(log, ran(run(in, "webhook"))...) })
+			case "n8n-nodes-base.executeWorkflow":
+				ref, _ := n.Parameters["workflowId"].(map[string]any)
+				require.Equal(t, load(t, dailyFile).Name, ref["cachedResultName"], n.Name)
+				opts, _ := n.Parameters["options"].(map[string]any)
+				log = append(log, "start "+bodyDay(t, item))
+				if opts["waitForSubWorkflow"] != true {
+					in := item
+					later = append(later, func() { log = append(log, ran(run(in, "sub-workflow"))...) })
+					break
+				}
+				done := ran(run(item, "sub-workflow"))
+				log = append(log, done...)
+				if strings.HasPrefix(done[0], "failed ") && n.OnError != "continueRegularOutput" {
+					return log
+				}
+			default:
+				require.Failf(t, "unknown node type", "%s: %s", n.Name, n.Type)
+			}
+			name = w.next(n.Name, 0)
+		}
+		require.Equal(t, []string{each.Name}, name, "the loop goes back to Each day")
+	}
+	assert.Empty(t, w.next(each.Name, 0), "nothing after the last day")
+	for _, f := range later {
+		f()
+	}
+	return log
+}
+
+// bodyDay returns the day of the signed request item.
+func bodyDay(t *testing.T, item map[string]any) string {
+	t.Helper()
+	var body struct{ Day string }
+	require.NoError(t, json.Unmarshal([]byte(item["body"].(string)), &body))
+	return body.Day
+}
+
+// ran is what a daily run of day that ended with err did.
+func ran(day string, err error) []string {
+	if err != nil {
+		return []string{"failed " + day}
+	}
+	return []string{"end " + day}
+}
+
+// dailyFromPush returns a run for pushLoop that runs the daily workflow on
+// the log repo clone at dir from the pull to the push. Days in fail fail.
+func dailyFromPush(t *testing.T, dir string, fail ...string) func(map[string]any, string) (string, error) {
+	t.Helper()
+	daily := load(t, dailyFile)
+	id := 0
+	return func(item map[string]any, how string) (string, error) {
+		var in codeRun
+		switch how {
+		case "webhook":
+			in = signedPost(item["body"].(string), item["signature"].(string))
+		default:
+			triggers := daily.ofType("n8n-nodes-base.executeWorkflowTrigger")
+			require.Len(t, triggers, 1, "the daily workflow runs as a sub-workflow")
+			assert.Equal(t, "passthrough", triggers[0].Parameters["inputSource"])
+			require.Equal(t, []string{"Config"}, daily.next(triggers[0].Name, 0))
+			given := maps.Clone(item)
+			given["config"] = config(dir)
+			in = codeRun{Items: []map[string]any{given}}
+		}
+		check := runCode(t, daily, "Check signature", in)
+		require.Equal(t, float64(200), check.Out[0]["status"], "the daily workflow accepts it")
+		once := onceADay(t, daily, check.Out[0]["payload"].(map[string]any), map[string]any{})
+		require.Len(t, once.Out, 1)
+		day := once.Out[0]["day"].(string)
+		if slices.Contains(fail, day) {
+			return day, errors.New("the run failed")
+		}
+		id++
+		_, stderr, err := runCommand(t, daily, "Take lock", strconv.Itoa(id), nil, dailyNodes(dir, day))
+		require.NoError(t, err, stderr)
+		dailyRun(t, daily, dir, day, strconv.Itoa(id))
+		return day, nil
+	}
+}
+
+// twoDaysPushed is the delivery of a push of the events of 2026-12-01 and 2026-12-02.
+func twoDaysPushed(t *testing.T) []map[string]any {
+	t.Helper()
+	return pushedItems(t, "push", push(t, "refs/heads/main",
+		commit("chore: events through 2026-12-02", nil, []string{"events/2026/12/01.jsonl", "events/2026/12/02.jsonl"})))
+}
+
+func TestGitHubRunsAPushsDaysOneAfterAnother(t *testing.T) {
+	dir, remote := twoDays(t)
+	w := load(t, githubFile)
+	log := pushLoop(t, w, twoDaysPushed(t), dailyFromPush(t, dir))
+	assert.Equal(t, []string{"start 2026-12-01", "end 2026-12-01", "start 2026-12-02", "end 2026-12-02"}, log,
+		"each day's run ends before the next day's starts, oldest first")
+	assert.Equal(t, "docs: 2026-12-02\ndocs: 2026-12-01\ninit", fixtures.Git(t, remote, "log", "--format=%s", "main"))
+	assert.NoDirExists(t, lockDir(dir))
+	assert.Empty(t, w.ofType("n8n-nodes-base.wait"), "no fixed wait between the days")
+}
+
+func TestGitHubGoesOnToTheNextDayWhenARunFails(t *testing.T) {
+	dir, remote := twoDays(t)
+	w := load(t, githubFile)
+	log := pushLoop(t, w, twoDaysPushed(t), dailyFromPush(t, dir, "2026-12-01"))
+	assert.Equal(t, []string{"start 2026-12-01", "failed 2026-12-01", "start 2026-12-02", "end 2026-12-02"}, log)
+	assert.Equal(t, "docs: 2026-12-02\ninit", fixtures.Git(t, remote, "log", "--format=%s", "main"))
+}
+
+// signedDay returns what the GitHub workflow hands the daily workflow to run
+// day, as the daily workflow's Config node hands it on.
+func signedDay(t *testing.T, day, now string) codeRun {
+	t.Helper()
+	w := load(t, githubFile)
+	out := signRequest(t, w, map[string]any{"request": map[string]any{"day": day}}, now)
+	item := setFields(t, w.node(t, "Signed day"), out)
+	item["config"] = config("")
+	return codeRun{Items: []map[string]any{item}}
+}
+
+func TestGitHubAnswersThenLoopsOverTheDays(t *testing.T) {
 	t.Parallel()
 	w := load(t, githubFile)
 	hook, path := w.webhook(t, http.MethodPost)
 	assert.Equal(t, "devtrack/github", path)
 	assert.Equal(t, []string{"Config"}, w.next(hook.Name, 0))
-	assert.Equal(t, []string{"Check GitHub signature"}, w.next("Config", 0))
 	assert.Equal(t, []string{"Answer"}, w.next("Check GitHub signature", 0))
 	assert.Equal(t, []string{"Days pushed"}, w.next("Answer", 0))
 	assert.Equal(t, []string{"Each day"}, w.next("Days pushed", 0))
-
-	each := w.node(t, "Each day")
-	assert.Equal(t, "n8n-nodes-base.splitInBatches", each.Type)
-	assert.Equal(t, float64(1), each.Parameters["batchSize"], "one day at a time")
-	assert.Empty(t, w.next("Each day", 0), "nothing after the last day")
-	assert.Equal(t, []string{"Sign request"}, w.next("Each day", 1))
-	assert.Equal(t, []string{"Run the daily summary"}, w.next("Sign request", 0))
-	assertSignedPost(t, w.node(t, "Run the daily summary"))
-	assert.Equal(t, []string{"Each day"}, w.next("Run the daily summary", 0), "the next day at once")
-	assert.Empty(t, w.ofType("n8n-nodes-base.wait"), "the log repo lock spaces the runs, not a fixed wait")
 }
 
-func TestGitHubGoesOnToTheNextDayWhenARunFails(t *testing.T) {
+func TestGitHubRunsASignedRunOfThePushedDay(t *testing.T) {
 	t.Parallel()
-	run := load(t, githubFile).node(t, "Run the daily summary")
-	assert.True(t, run.RetryOnFail, "retries a failed POST")
-	assert.Equal(t, float64(3), run.MaxTries)
-	assert.Equal(t, "continueRegularOutput", run.OnError, "the loop takes the next day")
-}
-
-func TestGitHubPostsASignedRunOfThePushedDay(t *testing.T) {
-	t.Parallel()
-	w := load(t, githubFile)
-	out := signRequest(t, w, map[string]any{"request": map[string]any{"day": "2026-12-01"}}, "2026-12-02T03:00:00Z")
-	body, _ := out["body"].(string)
+	in := signedDay(t, "2026-12-01", "2026-12-02T03:00:00Z")
+	body, _ := in.Items[0]["body"].(string)
 	assert.Equal(t, `{"v":1,"day":"2026-12-01"}`, body)
-	assert.Equal(t, "https://n8n.example.com/webhook/devtrack/daily", out["url"])
+	assert.Equal(t, map[string]any{header: webhook.Sign(secret, []byte(body))}, in.Items[0]["headers"])
 
-	check := runCode(t, load(t, dailyFile), "Check signature", signedPost(body, out["signature"].(string)))
+	daily := load(t, dailyFile)
+	check := runCode(t, daily, "Check signature", in)
 	require.Equal(t, float64(200), check.Out[0]["status"], "the daily workflow accepts it")
+	in.Items[0]["body"] = strings.Replace(body, "01", "02", 1)
+	check = runCode(t, daily, "Check signature", in)
+	assert.Equal(t, float64(401), check.Out[0]["status"], "a changed body is refused")
 }
 
 func TestFallbackSkipsADayThePushReported(t *testing.T) {
 	t.Parallel()
 	daily := load(t, dailyFile)
-	out := signRequest(t, load(t, githubFile), map[string]any{"request": map[string]any{"day": "2026-12-01"}}, "2026-12-01T11:00:00Z")
-	check := runCode(t, daily, "Check signature", signedPost(out["body"].(string), out["signature"].(string)))
+	check := runCode(t, daily, "Check signature", signedDay(t, "2026-12-01", "2026-12-01T11:00:00Z"))
 	require.Equal(t, float64(200), check.Out[0]["status"])
 
 	run := onceADay(t, daily, check.Out[0]["payload"].(map[string]any), map[string]any{})

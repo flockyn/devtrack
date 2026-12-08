@@ -59,5 +59,7 @@ func TestReadmeDescribesTheLogRepoLock(t *testing.T) {
 	} {
 		assert.Contains(t, readme, want)
 	}
-	assert.NotContains(t, readme, "six minutes", "the push runs its days through the lock")
+	assert.NotContains(t, readme, "six minutes")
+	assert.Contains(t, readme, "waits for each day's run to end before it starts the next")
+	assert.Contains(t, readme, "pick the **DevTrack daily summary** workflow")
 }
