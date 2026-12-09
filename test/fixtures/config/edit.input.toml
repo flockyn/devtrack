@@ -1,0 +1,40 @@
+# DevTrack configuration, edited by hand.
+version = 1
+
+# Day boundaries.
+timezone   = "Europe/Berlin"   # IANA name
+identities = ["you@example.com"]
+
+[collect]
+# Folders to track.
+roots   = ["~/code"]
+exclude = []
+
+[collect.aliases]
+"~/code/shop-api" = "shop"
+
+[schedule]
+days = ["mon", "tue", "wed", "thu", "fri"]
+time = '17:00'
+
+[log_repo]
+path   = "~/worklog"
+remote = "git@example.com:you/worklog.git"
+
+# One table per code host.
+[[hosts]]
+type  = "gitlab"
+url   = "https://gitlab.example.com"
+token = "env:GITLAB_TOKEN"
+
+[[hosts]]
+type  = "github"
+token = "env:GITHUB_TOKEN"
+
+[llm]
+provider = "anthropic"
+api_key  = "env:ANTHROPIC_API_KEY"
+
+[[outputs]]
+type = "file"
+path = "~/reports"
