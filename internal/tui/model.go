@@ -172,6 +172,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.cols, m.height = msg.Width, msg.Height
+		m.showMark()
 	case tea.KeyMsg:
 		return m.onKeyMsg(msg)
 	case configMsg:
@@ -256,6 +257,7 @@ func (m Model) onPanel(msg panelMsg) (tea.Model, tea.Cmd) {
 		msg.body += "\n" + errNote(msg.err) + "\n"
 	}
 	m.panel, m.body, m.scroll = msg.title, msg.body, 0
+	m.showMark()
 	if msg.reload {
 		return m, m.load()
 	}

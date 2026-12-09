@@ -2,9 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -99,6 +101,22 @@ func TestThePreviewFillsTheTerminalAndKeepsTheMarkedLineInView(t *testing.T) {
 			assert.Equal(t, "16", selectedRow(t, view), "%dx%d: the list keeps the selection", width, height)
 		}
 	}
+}
+
+func TestThePreviewOpensWithTheMarkedLineInView(t *testing.T) {
+	m := sizedTo(t, newModel(t, longDay(100)), 80, 24)
+	m = press(t, m, slices.Repeat([]tea.KeyMsg{key("down")}, 79)...)
+	view := press(t, m, key("p")).View()
+	assert.Contains(t, view, "\n▌ - Entry 080\n", view)
+}
+
+func TestTheMarkedLineStaysInViewOnAResize(t *testing.T) {
+	m := sizedTo(t, newModel(t, longDay(100)), 120, 50)
+	m = press(t, m, key("p"))
+	m = press(t, m, slices.Repeat([]tea.KeyMsg{key("down")}, 59)...)
+	require.Contains(t, m.View(), "│ ▌ - Entry 060")
+	view := sizedTo(t, m, 60, 12).View()
+	assert.Contains(t, view, "\n▌ - Entry 060\n", view)
 }
 
 func TestPgUpPgDnHomeAndEndScrollThePreview(t *testing.T) {

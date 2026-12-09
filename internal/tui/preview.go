@@ -22,10 +22,7 @@ func (m Model) onPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k", "down", "j":
 		m.moveSel(msg.String())
-		if mark := m.mark(); mark >= 0 {
-			text, room := m.panelText()
-			_, m.scroll = m.scrolled(pane{lines: text, sel: mark, top: m.scroll}, room)
-		}
+		m.showMark()
 	case "pgup", "pgdown", "home", "end":
 		m.scrollBy(msg.String())
 	case "r":
@@ -37,6 +34,14 @@ func (m Model) onPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+// showMark scrolls the preview to keep its marked line in view.
+func (m *Model) showMark() {
+	if mark := m.mark(); m.panel == previewTitle && mark >= 0 {
+		text, room := m.panelText()
+		_, m.scroll = m.scrolled(pane{lines: text, sel: mark, top: m.scroll}, room)
+	}
 }
 
 // previewView is the day's report section beside the list, or across the
