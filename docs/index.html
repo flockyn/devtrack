@@ -42,24 +42,6 @@
     <main id="top">
 
         <section class="hero">
-            <div class="mosaic" id="mosaic">
-                <div class="col up" style="animation-duration: 82s">
-                    <button type="button" class="tile" data-zoom="today" aria-label="Zoom: Today view"></button>
-                    <button type="button" class="tile" data-zoom="settings_host" aria-label="Zoom: Settings, a code host"></button>
-                    <button type="button" class="tile" data-zoom="preview" aria-label="Zoom: Preview beside the list"></button>
-                </div>
-                <div class="col down" style="animation-duration: 96s">
-                    <button type="button" class="tile" data-zoom="quick_add" aria-label="Zoom: Quick add"></button>
-                    <button type="button" class="tile" data-zoom="settings" aria-label="Zoom: Settings"></button>
-                    <button type="button" class="tile" data-zoom="settings_saved" aria-label="Zoom: Settings, saved"></button>
-                </div>
-                <div class="col up" style="animation-duration: 110s">
-                    <button type="button" class="tile" data-zoom="settings_error" aria-label="Zoom: Settings, save refused"></button>
-                    <button type="button" class="tile" data-zoom="today" aria-label="Zoom: Today view"></button>
-                    <button type="button" class="tile" data-zoom="today_commit" aria-label="Zoom: Today view, a commit selected"></button>
-                </div>
-            </div>
-            <div class="hero-shade" aria-hidden="true"></div>
             <div class="wrap hero-in">
                 <div class="hero-copy">
                     <h1>Stop writing your daily report<br> <span class="quiet">from memory.</span></h1>
@@ -84,6 +66,24 @@
                 </div>
                 <p class="hint js-only" aria-hidden="true">Click any window ↗</p>
             </div>
+            <div class="mosaic" id="mosaic">
+                <div class="col up" style="animation-duration: 82s">
+                    <button type="button" class="tile" data-zoom="today" aria-label="Zoom: Today view"></button>
+                    <button type="button" class="tile" data-zoom="settings_host" aria-label="Zoom: Settings, a code host"></button>
+                    <button type="button" class="tile" data-zoom="preview" aria-label="Zoom: Preview beside the list"></button>
+                </div>
+                <div class="col down" style="animation-duration: 96s">
+                    <button type="button" class="tile" data-zoom="quick_add" aria-label="Zoom: Quick add"></button>
+                    <button type="button" class="tile" data-zoom="settings" aria-label="Zoom: Settings"></button>
+                    <button type="button" class="tile" data-zoom="settings_saved" aria-label="Zoom: Settings, saved"></button>
+                </div>
+                <div class="col up" style="animation-duration: 110s">
+                    <button type="button" class="tile" data-zoom="settings_error" aria-label="Zoom: Settings, save refused"></button>
+                    <button type="button" class="tile" data-zoom="today" aria-label="Zoom: Today view"></button>
+                    <button type="button" class="tile" data-zoom="today_commit" aria-label="Zoom: Today view, a commit selected"></button>
+                </div>
+            </div>
+            <div class="hero-shade" aria-hidden="true"></div>
         </section>
 
         <dialog class="zoom" id="zoom" aria-labelledby="zoom-label">

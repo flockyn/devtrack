@@ -119,6 +119,39 @@
             if (term) tile.appendChild(quiet(term));
             tile.addEventListener('click', function () { openZoom(tile); });
         });
+        // The columns pause while a tile has the keyboard's focus: its column
+        // moves to bring it into the middle of the part of the hero in view,
+        // and a tile past the side of the screen brings all columns along
+        // sideways, again once its column has moved, as the tilt moves it.
+        // Both go back when the focus leaves.
+        var hero = mosaic.parentNode;
+        var shiftBy = 0;
+        var shift = function (x) {
+            shiftBy = x;
+            if (x) mosaic.style.setProperty('--shift', x.toFixed(1) + 'px');
+            else mosaic.style.removeProperty('--shift');
+        };
+        var sideways = function (tile) {
+            var shown = hero.getBoundingClientRect();
+            var box = mosaic.getBoundingClientRect();
+            var left = Math.max(shown.left, box.left) + 16;
+            var right = Math.min(shown.right, box.right, root.clientWidth) - 16;
+            var at = tile.getBoundingClientRect();
+            var side = at.left < left ? left - at.left : at.right > right ? right - at.right : 0;
+            if (side) shift(shiftBy + side);
+        };
+        var bringIn = function (col, tile) {
+            hero.scrollTop = 0;
+            hero.scrollLeft = 0;
+            var shown = hero.getBoundingClientRect();
+            var box = mosaic.getBoundingClientRect();
+            var top = Math.max(shown.top, box.top, parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 0);
+            var bottom = Math.min(shown.bottom, box.bottom, window.innerHeight);
+            var at = tile.getBoundingClientRect();
+            var by = (top + bottom) / 2 - (at.top + at.bottom) / 2;
+            col.style.top = ((parseFloat(getComputedStyle(col).top) || 0) + by).toFixed(1) + 'px';
+            sideways(tile);
+        };
         mosaic.querySelectorAll('.col').forEach(function (col) {
             Array.prototype.slice.call(col.children).forEach(function (tile) {
                 var copy = tile.cloneNode(true);
@@ -126,6 +159,14 @@
                 copy.setAttribute('aria-hidden', 'true');
                 copy.addEventListener('click', function () { openZoom(tile); });
                 col.appendChild(copy);
+            });
+            col.addEventListener('focusin', function (e) { bringIn(col, e.target); });
+            col.addEventListener('transitionend', function (e) {
+                if (e.target === col && col.contains(document.activeElement)) sideways(document.activeElement);
+            });
+            col.addEventListener('focusout', function (e) {
+                if (!col.contains(e.relatedTarget)) col.style.top = '';
+                if (!mosaic.contains(e.relatedTarget)) shift(0);
             });
         });
     }

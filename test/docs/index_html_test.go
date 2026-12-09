@@ -131,6 +131,13 @@ func TestHeroColumnsMixTheScreens(t *testing.T) {
 	assert.Contains(t, cols[2], `data-zoom="today"`, "the third column has no Today view")
 }
 
+// The keyboard reaches the headline and the install box before the tiles.
+func TestHeroCopyComesBeforeTheTiles(t *testing.T) {
+	t.Parallel()
+	h := hero(t)
+	assert.Less(t, strings.Index(h, `<div class="wrap hero-in">`), strings.Index(h, `<div class="mosaic" id="mosaic">`), "the tiles come before the hero copy")
+}
+
 // Without the script the tiles can't zoom, so they are not shown.
 func TestHeroTilesNeedTheScript(t *testing.T) {
 	t.Parallel()
