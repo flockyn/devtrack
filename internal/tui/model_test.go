@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -37,6 +38,8 @@ type fake struct {
 	saved   []string // the form's entries, as "YYYY-MM-DD kind|text|from-to|project"
 	edited  []string // the edits, as "id kind|text|from-to|project"
 	runErr  error
+	// reported is when each day was reported; a run reports its day at 17:02
+	reported map[string]time.Time
 }
 
 func (f *fake) deps() Deps {
@@ -51,12 +54,17 @@ func (f *fake) deps() Deps {
 		},
 		Run: func(_ context.Context, day time.Time) (string, error) {
 			f.ran = append(f.ran, day.Format(time.DateOnly))
+			if f.reported == nil {
+				f.reported = map[string]time.Time{}
+			}
+			f.reported[day.Format(time.DateOnly)] = time.Date(day.Year(), day.Month(), day.Day(), 17, 2, 0, 0, jakarta)
 			return "collect: 1 events\n", f.runErr
 		},
 		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
 		},
 		Projects: func(context.Context, time.Time) ([]string, error) { return []string{"app", "shop"}, nil },
+		Reported: func(context.Context) (map[string]time.Time, error) { return maps.Clone(f.reported), nil },
 		Count: func(_ context.Context, day time.Time) (int, error) {
 			return len(f.days[day.Format(time.DateOnly)]), nil
 		},
@@ -407,8 +415,8 @@ func TestDDeletesTheSelectedNoteOnceConfirmed(t *testing.T) {
 	m = press(t, m, key("y"))
 
 	assert.Equal(t, []string{"n1"}, f.removed)
-	assert.NotContains(t, m.View(), "Review backlog", "the day is read again")
-	assert.Contains(t, m.View(), "Deleted.")
+	assert.NotContains(t, m.View(), "● work", "the day is read again")
+	assert.Contains(t, m.View(), `✓ Deleted "Review backlog"`)
 }
 
 func TestDDoesNothingUnlessConfirmed(t *testing.T) {

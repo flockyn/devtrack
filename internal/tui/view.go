@@ -109,14 +109,16 @@ func (m Model) header(crumb string) string {
 // strip is the day before, the open day and the day after, each with its
 // number of entries.
 func (m Model) strip() string {
-	day := func(offset, n int) string {
-		count := "–"
+	count := func(n int) string {
 		if n > 0 {
-			count = strconv.Itoa(n)
+			return strconv.Itoa(n)
 		}
-		return m.day.AddDate(0, 0, offset).Format("Mon 02") + " " + m.style.dim.Render(count)
+		return "–"
 	}
-	open := m.style.title.Render("[" + day(0, len(m.events)) + "]")
+	day := func(offset, n int) string {
+		return m.day.AddDate(0, 0, offset).Format("Mon 02") + " " + m.style.dim.Render(count(n))
+	}
+	open := m.style.title.Render("[" + m.day.Format("Mon 02") + " " + count(len(m.events)) + "]")
 	return m.style.rule.Render("‹ ") + day(-1, m.counts[0]) + "  " + open + "  " +
 		day(1, m.counts[1]) + m.style.rule.Render("  ›")
 }
@@ -272,31 +274,57 @@ func (m Model) selectedBox(width int) string {
 	return box.Render(strings.Join(parts, s.dim.Render(" · "))+"\n"+hint) + "\n"
 }
 
+// statusLine is the last outcome on the left, errors in the blocker colour,
+// and with report whether the open day has been reported on the right.
+func (m Model) statusLine(report bool) string {
+	s := m.style
+	left := m.note
+	if strings.HasPrefix(left, errPrefix) {
+		left = s.kind(collector.KindBlocker).Render(left)
+	}
+	if !report {
+		return left
+	}
+	right := s.dim.Render(m.reportedText())
+	gap := max(1, m.width()-lipgloss.Width(left)-lipgloss.Width(right))
+	return left + strings.Repeat(" ", gap) + right
+}
+
+// reportedText says when the open day was reported, with the day when that
+// was on another.
+func (m Model) reportedText() string {
+	if m.reported.IsZero() {
+		return "not reported yet"
+	}
+	at := m.reported.In(m.day.Location())
+	if at.Format(time.DateOnly) != m.day.Format(time.DateOnly) {
+		return "reported " + at.Format("Mon 02 15:04")
+	}
+	return "reported " + at.Format("15:04")
+}
+
 // View renders the current screen.
 func (m Model) View() string {
-	if m.formOnly && m.form == nil {
+	switch {
+	case m.formOnly && m.form == nil:
 		return ""
-	}
-	var b strings.Builder
-	if m.panel != "" {
-		b.WriteString(m.header(m.panel))
-		b.WriteString(m.body)
-		b.WriteString("\n" + m.style.dim.Render("esc back") + "\n")
-		return b.String()
-	}
-	if m.form != nil {
+	case m.panel != "":
+		return m.header(m.panel) + m.body + "\n" + m.style.dim.Render("esc back") + "\n"
+	case m.form != nil:
 		crumb := "Add"
 		if m.form.target != nil {
 			crumb = "Edit"
 		}
-		b.WriteString(m.header(crumb))
-		b.WriteString(m.form.view())
-		if m.note != "" {
-			b.WriteString("\n" + m.note + "\n")
-		}
-		b.WriteString("\n" + m.style.dim.Render(formHints) + "\n")
-		return b.String()
+		return m.header(crumb) + m.form.view() + "\n" + m.statusLine(false) + "\n" +
+			m.style.dim.Render(formHints) + "\n"
 	}
+	return m.listView()
+}
+
+// listView is the day's list with its summary, the selected entry, the
+// quick-add prompt when open, the status line and the key hints.
+func (m Model) listView() string {
+	var b strings.Builder
 	crumb := ""
 	if m.adding {
 		crumb = "Quick add"
@@ -308,12 +336,10 @@ func (m Model) View() string {
 	if box := m.selectedBox(m.width()); box != "" {
 		b.WriteString("\n" + box)
 	}
-	if m.note != "" {
-		b.WriteString("\n" + m.note + "\n")
-	}
 	if m.adding {
 		b.WriteString("\n" + m.input.View() + "\n")
 	}
-	b.WriteString("\n" + m.style.dim.Render(hints) + "\n")
+	b.WriteString("\n" + m.statusLine(true) + "\n")
+	b.WriteString(m.style.dim.Render(hints) + "\n")
 	return b.String()
 }

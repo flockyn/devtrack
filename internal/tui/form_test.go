@@ -25,7 +25,7 @@ func TestAOpensTheFormAndEnterSavesTheEntry(t *testing.T) {
 	m = press(t, m, key("enter"))
 
 	assert.Equal(t, []string{"2026-12-01 work|Review backlog|09:00-10:30|app"}, f.saved)
-	assert.Contains(t, m.View(), "Added.")
+	assert.Contains(t, m.View(), `✓ Added "Review backlog"`)
 	assert.Contains(t, m.View(), "Review backlog", "the day is read again")
 	assert.NotContains(t, m.View(), "Kind")
 }
@@ -95,7 +95,7 @@ func TestEEditsTheSelectedNote(t *testing.T) {
 
 	assert.Equal(t, []string{"n1 work|Review the backlog|-|"}, f.edited)
 	assert.Empty(t, f.saved)
-	assert.Contains(t, m.View(), "Updated.")
+	assert.Contains(t, m.View(), `✓ Updated "Review the backlog"`)
 	assert.Contains(t, m.View(), "Review the backlog")
 }
 

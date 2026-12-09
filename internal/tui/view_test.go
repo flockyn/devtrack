@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -119,6 +120,53 @@ func TestTheSelectedEntryShowsInABoxUnderTheList(t *testing.T) {
 	assert.NotContains(t, view, "│ e edit")
 
 	assert.NotContains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "╭", "no box on an empty day")
+}
+
+// status returns the view's status line, the first after its last blank line.
+func status(view string) string {
+	lines := strings.Split(strings.TrimRight(view, "\n"), "\n")
+	for i := len(lines) - 2; i >= 0; i-- {
+		if lines[i] == "" {
+			return lines[i+1]
+		}
+	}
+	return ""
+}
+
+func TestStatusLineSaysWhetherTheOpenDayWasReported(t *testing.T) {
+	f := twoEntries()
+	f.reported = map[string]time.Time{"2026-11-30": at(9, 10)}
+	m := sized(t, newModel(t, f), 80)
+	assert.True(t, strings.HasSuffix(status(m.View()), " not reported yet"), status(m.View()))
+	assert.Equal(t, 80, len([]rune(status(m.View()))))
+
+	m = press(t, m, key("left"))
+	assert.True(t, strings.HasSuffix(status(m.View()), " reported Tue 01 09:10"), "a later day's report shows its day")
+
+	m = press(t, m, key("right"), key("r"), key("esc"))
+	assert.True(t, strings.HasSuffix(status(m.View()), " reported 17:02"), "a run reads the record again")
+}
+
+func TestStatusLineShowsTheLastOutcome(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("i")), "@ Planning 10:00-11:00 #app")
+	m = press(t, m, key("enter"))
+	assert.True(t, strings.HasPrefix(status(m.View()), `✓ Added "Planning"`), status(m.View()))
+
+	m = press(t, newModel(t, twoEntries()), key("d"), key("y"))
+	assert.True(t, strings.HasPrefix(status(m.View()), `✓ Deleted "Review backlog"`), status(m.View()))
+}
+
+func TestStatusLineShowsAnErrorInTheBlockerColour(t *testing.T) {
+	r := lipgloss.NewRenderer(io.Discard)
+	r.SetColorProfile(termenv.ANSI256)
+	f := &fake{days: map[string][]event.Event{}}
+	m := New(context.Background(), f.deps(), tuesday).WithRenderer(r)
+	m = typeText(t, press(t, do(t, m, m.Init()), key("i")), "bad 25:00-26:00")
+
+	m = press(t, m, key("enter"))
+
+	assert.Contains(t, m.View(), "38;5;209mError: invalid time range")
 }
 
 func TestTheSelectedRowHasAnAccentBarAndABackground(t *testing.T) {

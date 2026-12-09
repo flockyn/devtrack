@@ -12,6 +12,5 @@ devtrack › Today                             ‹ Mon 30 2  [Tue 01 4]  Wed 02 
 │ e edit · d delete                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
-Delete "Review backlog"? y/n
-
+Delete "Review backlog"? y/n                                    not reported yet
 ←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit

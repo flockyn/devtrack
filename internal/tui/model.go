@@ -33,6 +33,8 @@ type Deps struct {
 	// form suggests.
 	Projects func(ctx context.Context, day time.Time) ([]string, error)
 	Count    func(ctx context.Context, day time.Time) (int, error) // the day's number of entries
+	// Reported returns when the daily run reported each day, by YYYY-MM-DD.
+	Reported func(ctx context.Context) (map[string]time.Time, error)
 }
 
 // Model is the Today view.
@@ -51,8 +53,9 @@ type Model struct {
 	panel    string // the title of the open text panel, if any
 	body     string // the open text panel's text
 	input    textinput.Model
-	cols     int    // the terminal's width, 0 until it is known
-	counts   [2]int // the entries of the day before and the day after
+	cols     int       // the terminal's width, 0 until it is known
+	counts   [2]int    // the entries of the day before and the day after
+	reported time.Time // when the daily run reported the day; zero if not
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -77,14 +80,18 @@ func (m Model) WithRenderer(r *lipgloss.Renderer) Model {
 }
 
 // addedMsg is the outcome of a quick add.
-type addedMsg struct{ err error }
+type addedMsg struct {
+	text string
+	err  error
+}
 
 // dayMsg is a loaded day, with the entries of the day before and after.
 type dayMsg struct {
-	day    time.Time
-	events []event.Event
-	counts [2]int
-	err    error
+	day      time.Time
+	events   []event.Event
+	counts   [2]int
+	reported time.Time
+	err      error
 }
 
 // Init loads the day, or for the form alone its project suggestions.
@@ -97,7 +104,7 @@ func (m Model) Init() tea.Cmd {
 
 // load reads the model's day and counts the entries of its neighbours.
 func (m Model) load() tea.Cmd {
-	ctx, day, read, count := m.ctx, m.day, m.deps.Day, m.deps.Count
+	ctx, day, read, count, reported := m.ctx, m.day, m.deps.Day, m.deps.Count, m.deps.Reported
 	return func() tea.Msg {
 		evs, err := read(ctx, day)
 		msg := dayMsg{day: day, events: evs, err: err}
@@ -105,6 +112,10 @@ func (m Model) load() tea.Cmd {
 			if count != nil {
 				msg.counts[i], _ = count(ctx, day.AddDate(0, 0, offset)) // an error leaves no count
 			}
+		}
+		if reported != nil {
+			days, _ := reported(ctx) // an error leaves the day not reported
+			msg.reported = days[day.Format(time.DateOnly)]
 		}
 		return msg
 	}
@@ -142,8 +153,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.body += "\n" + errNote(msg.err) + "\n"
 		}
 		m.panel, m.body = msg.title, msg.body
+		if msg.title == runTitle {
+			return m, m.load()
+		}
 	case deletedMsg:
-		m.note = "Deleted."
+		m.note = done("Deleted", msg.text)
 		if msg.err != nil {
 			m.note = errNote(msg.err)
 		}
@@ -165,11 +179,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.closePrompt()
-		m.note = "Added."
+		m.note = done("Added", msg.text)
 		return m, m.load()
 	case dayMsg:
 		if msg.day.Equal(m.day) {
-			m.events, m.counts = byTime(msg.events, m.day.Location()), msg.counts
+			m.events, m.counts, m.reported = byTime(msg.events, m.day.Location()), msg.counts, msg.reported
 			m.sel = max(0, min(m.sel, len(m.events)-1))
 			if msg.err != nil {
 				m.note = errNote(msg.err)
@@ -212,7 +226,7 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "p":
 		return m.open("Preview", m.deps.Preview)
 	case "r":
-		return m.open("Daily run", m.deps.Run)
+		return m.open(runTitle, m.deps.Run)
 	case "s":
 		return m.open("Status", m.deps.Status)
 	case "?":
@@ -222,6 +236,9 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	return m, nil
 }
+
+// runTitle is the title of the daily run's panel.
+const runTitle = "Daily run"
 
 // help is the Help panel's text.
 const help = `←/→  previous and next day
@@ -307,9 +324,9 @@ func (m Model) save() tea.Cmd {
 	}
 	ctx, deps := m.ctx, m.deps
 	if t := m.form.target; t != nil {
-		return func() tea.Msg { return savedMsg{note: "Updated.", err: deps.Edit(ctx, *t, e)} }
+		return func() tea.Msg { return savedMsg{note: done("Updated", e.Text), err: deps.Edit(ctx, *t, e)} }
 	}
-	return func() tea.Msg { return savedMsg{note: "Added.", err: deps.Save(ctx, day, e)} }
+	return func() tea.Msg { return savedMsg{note: done("Added", e.Text), err: deps.Save(ctx, day, e)} }
 }
 
 // onFormKey handles a key in the entry form.
@@ -331,7 +348,10 @@ func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // deletedMsg is the outcome of a delete.
-type deletedMsg struct{ err error }
+type deletedMsg struct {
+	text string
+	err  error
+}
 
 // selected returns the selected entry when it is a manual one.
 func (m Model) selected() (event.Event, bool) {
@@ -348,7 +368,7 @@ func (m Model) onDeleteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	ctx, target, remove := m.ctx, m.events[m.sel], m.deps.Remove
-	return m, func() tea.Msg { return deletedMsg{err: remove(ctx, target)} }
+	return m, func() tea.Msg { return deletedMsg{text: target.Text, err: remove(ctx, target)} }
 }
 
 // onAddKey handles a key in the quick-add prompt.
@@ -359,7 +379,8 @@ func (m Model) onAddKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyEnter:
 		ctx, day, line, add := m.ctx, m.day, m.input.Value(), m.deps.Add
-		return m, func() tea.Msg { return addedMsg{err: add(ctx, day, line)} }
+		e, _ := collector.ParseEntry(line) // the add reports the error
+		return m, func() tea.Msg { return addedMsg{text: e.Text, err: add(ctx, day, line)} }
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
@@ -389,5 +410,11 @@ func byTime(evs []event.Event, loc *time.Location) []event.Event {
 	return evs
 }
 
-// errNote is how an error shows under the list or in a panel.
-func errNote(err error) string { return "Error: " + err.Error() }
+// errPrefix starts the note of an error.
+const errPrefix = "Error: "
+
+// errNote is how an error shows in the status line or in a panel.
+func errNote(err error) string { return errPrefix + err.Error() }
+
+// done is the note of an outcome: what was done to the entry text.
+func done(what, text string) string { return fmt.Sprintf("✓ %s %q", what, text) }

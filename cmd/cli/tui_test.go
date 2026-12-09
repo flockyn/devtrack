@@ -318,6 +318,21 @@ func TestTUIRunRunsDailyForTheDayAndReturnsItsLog(t *testing.T) {
 	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.jsonl"), `"text":"Review backlog"`)
 }
 
+func TestTUIReportedReadsTheDaysTheDailyRunReported(t *testing.T) {
+	useLogRepo(t, "")
+	deps := testDeps(t)
+	got, err := deps.Reported(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = deps.Run(context.Background(), tuesday)
+	require.NoError(t, err)
+
+	got, err = deps.Reported(context.Background())
+	require.NoError(t, err)
+	assert.Contains(t, got, "2026-12-01")
+}
+
 func TestTUIStatusShowsTheStatus(t *testing.T) {
 	useNotes(t, "")
 

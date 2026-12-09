@@ -14,6 +14,7 @@ import (
 	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/tui"
 )
 
@@ -94,6 +95,7 @@ func (f *inFlight) wait() {
 func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 	day, add, preview, run, status := d.Day, d.Add, d.Preview, d.Run, d.Status
 	remove, save, edit, projects, count := d.Remove, d.Save, d.Edit, d.Projects, d.Count
+	reported := d.Reported
 	text := func(fn func(context.Context, time.Time) (string, error)) func(context.Context, time.Time) (string, error) {
 		return func(ctx context.Context, t time.Time) (string, error) {
 			return tracked(f, func() (string, error) { return fn(ctx, t) })
@@ -123,6 +125,9 @@ func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 		},
 		Count: func(ctx context.Context, t time.Time) (int, error) {
 			return tracked(f, func() (int, error) { return count(ctx, t) })
+		},
+		Reported: func(ctx context.Context) (map[string]time.Time, error) {
+			return tracked(f, func() (map[string]time.Time, error) { return reported(ctx) })
 		},
 	}
 }
@@ -161,6 +166,13 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 		Count: func(ctx context.Context, day time.Time) (int, error) {
 			evs, err := n.store.Day(ctx, day)
 			return len(evs), err
+		},
+		Reported: func(context.Context) (map[string]time.Time, error) {
+			paths, err := platform.DefaultPaths()
+			if err != nil {
+				return nil, err
+			}
+			return pipeline.ReadReported(paths.State)
 		},
 	}, w.opened, nil
 }
