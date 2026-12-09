@@ -142,6 +142,42 @@ func TestDailyCommitsTheEventsTheSettingsAndTheReportInOneCommit(t *testing.T) {
 		fixtures.Git(t, remote, "show", "HEAD:logs/2026/2026_W49_Nov_30-Dec_04.md"))
 }
 
+func TestDailyCommitsTheReportOfADayChangedAfterItsRunWithTheNextRun(t *testing.T) {
+	remote := useLogRepo(t, "")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+	require.NoError(t, err)
+	_, err = run(t, "dev", "add", "Hotfix login", "--date", "2026-12-01")
+	require.NoError(t, err)
+
+	out, err := run(t, "dev", "daily", "--date", "2026-12-02", "--skip-lookup")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "catch-up: 2026-12-01 changed after its report; rebuilding it\n")
+	assert.Equal(t, "docs: 2026-12-01\ndocs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
+	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:logs/2026/2026_W49_Nov_30-Dec_04.md"),
+		"## Tuesday - Dec_01\n\n**✅ Done**\n\n- **Review backlog**\n- **Hotfix login**\n")
+}
+
+func TestDailyInRemoteModeCallsTheWebhookForADayChangedAfterItsRun(t *testing.T) {
+	n := fixtures.NewN8n(t, webhook.SignatureHeader, func(b []byte) string { return webhook.Sign("secret", b) })
+	useLogRepo(t, "[pipeline]\nmode = 'remote'\n[pipeline.remote]\nwebhook = '"+n.Webhook()+"'\nsecret = 'secret'\n")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+	require.NoError(t, err)
+	_, err = run(t, "dev", "add", "Hotfix login", "--date", "2026-12-01")
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-02", "--skip-lookup")
+
+	require.NoError(t, err)
+	require.Len(t, n.Received(), 3)
+	assert.Contains(t, string(n.Received()[1]), `"day":"2026-12-01","events":2`)
+	assert.Contains(t, string(n.Received()[2]), `"day":"2026-12-02","events":0`)
+}
+
 func TestDailyInRemoteModeCommitsTheEventsAndTheSettingsThenCallsTheWebhook(t *testing.T) {
 	n := fixtures.NewN8n(t, webhook.SignatureHeader, func(b []byte) string { return webhook.Sign("secret", b) })
 	remote := useLogRepo(t, "[pipeline]\nmode = 'remote'\n[pipeline.remote]\nwebhook = '"+n.Webhook()+"'\nsecret = 'secret'\n")
