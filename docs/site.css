@@ -77,6 +77,7 @@ h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line
 .tui { width: 1040px; height: 660px; display: flex; flex-direction: column; background: #08090A; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font: 14px/22px var(--mono); text-align: left; }
 .tui-bar { height: 44px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); }
 .tui-toggle { width: 44px; height: 44px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font: 500 12px var(--mono); visibility: hidden; }
+.tui-toggle:focus-visible { outline-offset: -4px; }
 .tui-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 24px 14px; background: var(--ink); }
 .tui-head { display: flex; justify-content: space-between; align-items: center; }
 .days { display: flex; gap: 6px; color: var(--dim); }
