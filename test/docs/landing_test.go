@@ -62,3 +62,12 @@ func TestSiteAssetsExist(t *testing.T) {
 		assert.NotEmpty(t, strings.TrimSpace(read(t, path)), "%s is empty", path)
 	}
 }
+
+func TestGuideLayoutMatchesTheLandingPage(t *testing.T) {
+	t.Parallel()
+	const layout = "docs/_layouts/default.html"
+	usesSiteAssets(t, layout, "../")
+	has(t, layout, `<link rel="icon" type="image/svg+xml" href="../logo.svg">`, "has no favicon")
+	has(t, layout, bowl, "does not show the logo")
+	has(t, layout, wordmark, "does not show the wordmark")
+}
