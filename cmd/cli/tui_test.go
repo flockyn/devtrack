@@ -206,6 +206,27 @@ func TestTUIEditShowsOnceWithTheNewTextInListAndTheReport(t *testing.T) {
 	assert.Contains(t, preview, "Review [REDACTED] backlog")
 }
 
+func TestTUIEditKeepsTheNotesTimeWithTheClockElsewhere(t *testing.T) {
+	useNotes(t, "")
+	opened := time.Date(2026, 12, 1, 9, 0, 0, 0, jakarta)
+	setClock(t, opened)
+	deps := testDeps(t)
+	ctx := context.Background()
+	require.NoError(t, deps.Save(ctx, opened, collector.Entry{Kind: "work", Text: "Review backlog"}))
+	evs, err := deps.Day(ctx, opened)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	setClock(t, time.Date(2026, 12, 1, 16, 30, 0, 0, jakarta))
+
+	require.NoError(t, deps.Edit(ctx, evs[0], collector.Entry{Kind: "work", Text: "Review the backlog"}))
+
+	evs, err = deps.Day(ctx, opened)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, "Review the backlog", evs[0].Text)
+	assert.Equal(t, opened, evs[0].Time.In(jakarta))
+}
+
 func TestTUIRemoveAppendsNoteRemoved(t *testing.T) {
 	s := useNotes(t, "")
 	deps := testDeps(t)
