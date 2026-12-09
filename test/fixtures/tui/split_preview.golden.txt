@@ -7,6 +7,18 @@ devtrack › Today › Preview                                                  
   10:00-11:00  ● meeting   Planning                        │   - Review backlog
   11:00        ● blocker   Waiting for VPN access          │ ▌ - Fix login (app, main)
                                                            │   - Planning 10:00-11:00
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
+                                                           │ 
 
                                                                                                         not reported yet
-↑↓ select  r run daily  p esc close  q quit
+↑↓ select  pgup pgdn scroll  r run daily  p esc close  q quit

@@ -439,7 +439,10 @@ func (m Model) View() string {
 	case m.panel == previewTitle && m.form == nil:
 		return m.previewView()
 	case m.panel != "" && m.form == nil:
-		return m.header(m.panel) + m.body + "\n" + m.hints(panelKeys)
+		head, foot := m.header(m.panel), "\n"+m.hints(panelKeys)
+		text, room := m.panelText()
+		shown, _ := m.scrollLines(text, m.scroll, room)
+		return m.frame(head, strings.Join(shown, "\n"), "", foot)
 	}
 	return m.listView()
 }
@@ -501,9 +504,24 @@ func (m Model) listRows(source bool, width, room int) ([]string, int) {
 	return m.scrolled(pane{lines: rows, sel: sel, top: m.top}, room)
 }
 
-// listTop is the first of the list's rows that shows.
+// listTop is the first of the list's rows that shows, beside the preview
+// when it is open there.
 func (m Model) listTop() int {
+	if m.panel == previewTitle && m.form == nil && m.width() >= splitWidth {
+		_, room := m.panelText()
+		_, top := m.listRows(false, m.leftWidth(), room)
+		return top
+	}
 	head, dock, foot := m.listFrame()
 	_, top := m.listRows(true, m.width(), m.room(head, dock, foot))
 	return top
+}
+
+// panelText is the open panel's lines and how many the body has for them.
+func (m Model) panelText() ([]string, int) {
+	if m.panel == previewTitle {
+		head, foot := m.previewFrame()
+		return m.reportLines(m.reportWidth()), m.room(head, "", foot)
+	}
+	return splitLines(m.body), m.room(m.header(m.panel), "", "\n"+m.hints(panelKeys))
 }

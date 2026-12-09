@@ -6,5 +6,19 @@ devtrack › Today › Preview                   ‹ Mon 30 2  [Tue 01 4]  Wed 0
   - Fix login (app, main)
   - Planning 10:00-11:00
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                                                                 not reported yet
-↑↓ select  r run daily  p esc close  q quit
+↑↓ select  pgup pgdn scroll  r run daily  p esc close  q quit

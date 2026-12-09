@@ -181,6 +181,14 @@ func key(s string) tea.KeyMsg {
 		return tea.KeyMsg{Type: tea.KeyCtrlU}
 	case "ctrl+c":
 		return tea.KeyMsg{Type: tea.KeyCtrlC}
+	case "pgup":
+		return tea.KeyMsg{Type: tea.KeyPgUp}
+	case "pgdown":
+		return tea.KeyMsg{Type: tea.KeyPgDown}
+	case "home":
+		return tea.KeyMsg{Type: tea.KeyHome}
+	case "end":
+		return tea.KeyMsg{Type: tea.KeyEnd}
 	}
 	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)}
 }
@@ -310,6 +318,58 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 	assert.Regexp(t, `e +edit the selected entry`, m.View())
 	assert.Regexp(t, `d +delete the selected entry`, m.View())
 	assert.Regexp(t, `q +quit`, m.View())
+}
+
+func TestAPanelFillsTheBodyAndScrollsWhenLonger(t *testing.T) {
+	first, last := "←/→  previous and next day", "q    quit; esc closes a panel, the form or the prompt"
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := press(t, sizedTo(t, newModel(t, twoEntries()), width, height), key("?"))
+		foot := "\n" + m.hints(panelKeys)
+		view := m.View()
+		if !assertFrame(t, view, width, height, foot) {
+			continue
+		}
+		if height >= 24 {
+			assert.Contains(t, view, last, "%dx%d: the help fits", width, height)
+			continue
+		}
+		assert.Contains(t, view, first)
+		assert.NotContains(t, view, last)
+		assert.Contains(t, view, "  ↓ ", "%dx%d: says more is below", width, height)
+
+		for _, k := range []string{"end", "home", "pgdown", "pgup", "down", "up"} {
+			m = press(t, m, key(k))
+			view = m.View()
+			assertFrame(t, view, width, height, foot)
+			switch k {
+			case "end":
+				assert.Contains(t, view, last, "%dx%d: end shows the last line", width, height)
+				assert.Contains(t, view, "  ↑ ")
+			case "home", "pgup", "up":
+				assert.Contains(t, view, first, "%dx%d: %s goes back to the top", width, height, k)
+			case "pgdown":
+				assert.NotContains(t, view, first, "%dx%d: pgdown moves a page", width, height)
+			}
+		}
+		assert.NotContains(t, press(t, m, key("down")).View(), first, "down scrolls a line")
+	}
+}
+
+func TestALongStatusScrolls(t *testing.T) {
+	var body strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&body, "line %02d\n", i+1)
+	}
+	m := sizedTo(t, newModel(t, twoEntries()), 80, 24)
+	next, _ := m.Update(panelMsg{title: "Status", body: body.String()})
+	m = next.(Model)
+	assert.Contains(t, m.View(), "\nline 01\n")
+	assert.NotContains(t, m.View(), "line 40")
+
+	m = press(t, m, key("end"))
+	assert.Contains(t, m.View(), "line 40\n")
+	assert.NotContains(t, m.View(), "line 01")
 }
 
 func TestListShowsTheKeyHints(t *testing.T) {

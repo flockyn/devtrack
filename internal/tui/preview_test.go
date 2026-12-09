@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -53,7 +54,7 @@ func TestPOpensThePreviewBesideTheListOnAWideTerminal(t *testing.T) {
 	assert.Regexp(t, `^▌ 08:00 +● work +Review backlog +│ +## Tuesday - Dec_01`, line(view, 4))
 	assert.NotContains(t, view, "manual", "the list drops the source column")
 	assert.Contains(t, reportRow(t, view, "- Review backlog"), "│ ▌ - Review backlog")
-	assert.Equal(t, []string{"↑↓ select  r run daily  p esc close  q quit"}, lastLines(view, 1))
+	assert.Equal(t, []string{"↑↓ select  pgup pgdn scroll  r run daily  p esc close  q quit"}, lastLines(view, 1))
 
 	view = press(t, m, key("down")).View()
 	assert.Contains(t, reportRow(t, view, "- Fix login"), "│ ▌ - Fix login (app, main)")
@@ -66,6 +67,56 @@ func TestThePreviewTakesTheWholeWidthBelow100Columns(t *testing.T) {
 	assert.NotContains(t, view, "08:00")
 	assert.Contains(t, view, "\n▌ - Review backlog\n")
 	assert.Contains(t, view, "\n  ## Tuesday - Dec_01\n")
+}
+
+// longPreview returns m with the preview of twentyEntries open, one line
+// per entry.
+func longPreview(t *testing.T, m Model) Model {
+	t.Helper()
+	body := "## Tuesday - Dec_01\n\n"
+	for i := range 20 {
+		body += fmt.Sprintf("- Entry %02d\n", i+1)
+	}
+	next, _ := m.Update(panelMsg{title: previewTitle, body: body})
+	return next.(Model)
+}
+
+func TestThePreviewFillsTheTerminalAndKeepsTheMarkedLineInView(t *testing.T) {
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := longPreview(t, sizedTo(t, newModel(t, twentyEntries()), width, height))
+		foot := "\n" + m.statusLine(true) + "\n" + m.hints(previewKeys)
+		if !assertFrame(t, m.View(), width, height, foot) {
+			continue
+		}
+		for range 15 {
+			m = press(t, m, key("down"))
+		}
+		view := m.View()
+		assertFrame(t, view, width, height, foot)
+		assert.Contains(t, view, "▌ - Entry 16", "%dx%d: the marked line shows:\n%s", width, height, view)
+		if width >= splitWidth {
+			assert.Equal(t, "16", selectedRow(t, view), "%dx%d: the list keeps the selection", width, height)
+		}
+	}
+}
+
+func TestPgUpPgDnHomeAndEndScrollThePreview(t *testing.T) {
+	m := longPreview(t, sizedTo(t, newModel(t, twentyEntries()), 80, 12))
+	assert.Contains(t, m.View(), "## Tuesday")
+
+	m = press(t, m, key("end"))
+	assert.Contains(t, m.View(), "- Entry 20")
+	assert.NotContains(t, m.View(), "## Tuesday")
+
+	m = press(t, m, key("pgup"))
+	assert.NotContains(t, m.View(), "- Entry 20")
+
+	m = press(t, m, key("home"))
+	assert.Contains(t, m.View(), "## Tuesday")
+
+	m = press(t, m, key("pgdown"))
+	assert.NotContains(t, m.View(), "## Tuesday")
 }
 
 func TestPAndEscCloseThePreviewAndRRunsTheDay(t *testing.T) {

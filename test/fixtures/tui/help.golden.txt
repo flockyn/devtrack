@@ -15,4 +15,10 @@ c    settings: see and change the config file
 ?    help
 q    quit; esc closes a panel, the form or the prompt
 
-esc back  q quit
+
+
+
+
+
+
+↑↓ pgup pgdn scroll  esc back  q quit

@@ -269,8 +269,8 @@ func TestEachPanelShowsOnlyItsOwnKeys(t *testing.T) {
 	tests := map[string]string{
 		"i": "enter add  tab complete  ctrl+f form  esc cancel",
 		"a": "tab ↑↓ field  enter save  esc cancel",
-		"?": "esc back  q quit",
-		"s": "esc back  q quit",
+		"?": "↑↓ pgup pgdn scroll  esc back  q quit",
+		"s": "↑↓ pgup pgdn scroll  esc back  q quit",
 		"d": "y delete  any other key cancel",
 	}
 	for k, want := range tests {
