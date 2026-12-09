@@ -353,3 +353,14 @@ func TestLandingPageHasNoStatsRowOrRepeatedCallToAction(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(html, cmd), "%s should show %q once, in the hero", page, cmd)
 	}
 }
+
+// Every control of the landing page is a button or link with a name: its
+// text or an aria-label.
+func TestLandingPageControlsAreLabelled(t *testing.T) {
+	t.Parallel()
+	for _, m := range regexp.MustCompile(`(?s)<(button|a)\b([^>]*)>(.*?)</(?:button|a)>`).FindAllStringSubmatch(fixtures.Read(t, page), -1) {
+		text := strings.TrimSpace(regexp.MustCompile(`(?s)<svg.*?</svg>|<[^>]*>`).ReplaceAllString(m[3], ""))
+		named := text != "" || strings.Contains(m[2], `aria-label="`)
+		assert.True(t, named, "%s has a %s without a name: %s", page, m[1], m[0])
+	}
+}

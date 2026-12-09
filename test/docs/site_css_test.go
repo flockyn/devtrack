@@ -106,6 +106,17 @@ func TestStandardScrollbarPropertiesStayOutOfChromium(t *testing.T) {
 	}
 }
 
+// Below the nav's breakpoint the hero stacks its copy over the tiles; the
+// copy may not grow past the screen to fit the install command, which
+// scrolls inside its box instead.
+func TestHeroCopyShrinksToNarrowScreens(t *testing.T) {
+	t.Parallel()
+	narrow := element(t, fixtures.Read(t, stylesheet), "@media (max-width: 860px) {", "\n}\n")
+	assert.Contains(t, narrow, ".hero-in { order: -1; min-width: 0; width: 100%;", "the hero copy grows past narrow screens")
+	fixtures.Has(t, stylesheet, ".get { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;", "the install box grows past its column")
+	fixtures.Has(t, stylesheet, ".cmd-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0;", "the command box grows past its column")
+}
+
 func TestGuideStripKeepsItsScrollbarHidden(t *testing.T) {
 	t.Parallel()
 	hidden := regexp.MustCompile(`\.guide-strip \{[^}]*scrollbar-width: none;`)
