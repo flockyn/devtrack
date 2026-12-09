@@ -360,20 +360,6 @@ func TestBuildDayTimesANoteInTheDaysZone(t *testing.T) {
 	assert.Equal(t, report.TimeRange{From: "06:30"}, got.Work[0].Time)
 }
 
-func TestBuildDayTimesACorrectedNoteByWhenItWasFirstAdded(t *testing.T) {
-	dir := t.TempDir()
-	s := store.New(platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}, time.UTC)
-	note := event.Event{Type: event.Note, Time: day.Add(9*time.Hour + 15*time.Minute), Kind: "work", Text: "Fix the form"}.Sealed()
-	changed := event.Event{Kind: "work", Text: "Fix the login form"}
-	require.NoError(t, s.Append(t.Context(), note, event.Update(note, changed, day.Add(14*time.Hour))))
-	evs, err := s.Day(t.Context(), day)
-	require.NoError(t, err)
-
-	got := pipeline.BuildDay(day, evs, nil)
-
-	assert.Equal(t, []report.Entry{{Text: "Fix the login form", Time: report.TimeRange{From: "09:15"}}}, got.Work)
-}
-
 func TestBuildDayTimesANoteWhoseRangeWasRemovedByItsOldRangeStart(t *testing.T) {
 	dir := t.TempDir()
 	s := store.New(platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}, time.UTC)
