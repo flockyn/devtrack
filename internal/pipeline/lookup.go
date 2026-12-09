@@ -49,6 +49,10 @@ type Lookup struct {
 	Reach func(ctx context.Context, rawURL string) error
 	Now   func() time.Time
 	Sleep func(ctx context.Context, d time.Duration) error
+
+	// gaveUp holds the VPN hosts skipped earlier in the run, by name, so its
+	// other days skip them at once; nil remembers none.
+	gaveUp map[string]bool
 }
 
 // Result holds the changes found and notes on hosts that were skipped.
@@ -72,6 +76,10 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 		if len(own) == 0 && !t.Mine {
 			continue
 		}
+		if t.VPN && l.gaveUp[t.Name] {
+			res.Notes = append(res.Notes, t.Name+": lookup skipped earlier in this run")
+			continue
+		}
 		if t.VPN {
 			note, err := l.wait(ctx, t)
 			if err != nil {
@@ -79,6 +87,9 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 			}
 			if note != "" {
 				res.Notes = append(res.Notes, note)
+				if l.gaveUp != nil {
+					l.gaveUp[t.Name] = true
+				}
 				continue
 			}
 		}

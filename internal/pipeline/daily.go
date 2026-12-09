@@ -104,6 +104,7 @@ func (d *Daily) alert(ctx context.Context, text string) {
 // archive; see Run.
 func (d *Daily) run(ctx context.Context) error {
 	d.readReported()
+	d.Lookup.gaveUp = map[string]bool{}
 	late := d.catchUp(ctx)
 	err := d.runDay(ctx)
 	if err != nil && !errors.Is(err, ErrPartial) {

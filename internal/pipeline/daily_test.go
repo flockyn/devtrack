@@ -825,6 +825,46 @@ func TestDailyCatchesUpNoDayOfAnArchivedYear(t *testing.T) {
 	assert.NotContains(t, log.String(), "catch-up")
 }
 
+// latePushes makes d's run day the day after day, with a push on its day
+// and a late one on day, both of a branch on the VPN host gitlab.
+func latePushes(t *testing.T) *pipeline.Daily {
+	t.Helper()
+	d, _, _ := reportedDaily(t)
+	for _, at := range []time.Time{day.Add(21 * time.Hour), day.AddDate(0, 0, 1).Add(10 * time.Hour)} {
+		require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: at, Remote: remote, Branch: "feature"}.Sealed()))
+	}
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), later, later))
+	return d
+}
+
+func TestDailyAsksOnceARunWhetherToKeepWaitingForAHost(t *testing.T) {
+	d := latePushes(t)
+	asker := outputs.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
+	l, f := vpnLookup(100, vpnHost(owning(t)))
+	f.holdAt = 1
+	l.Asker = asker
+	d.Lookup = l
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{vpnURL}, f.checked, "checked on the caught-up day alone")
+	assert.Equal(t, []string{"gitlab: lookup skipped earlier in this run"}, d.Found.Notes)
+}
+
+func TestDailyWaitsOnceARunForAHostUnreachableByTheDeadline(t *testing.T) {
+	d := latePushes(t)
+	l, f := vpnLookup(100, vpnHost(owning(t)))
+	l.Deadline = start.Add(90 * time.Second)
+	d.Lookup = l
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{vpnURL, vpnURL, vpnURL}, f.checked, "one wait, on the caught-up day")
+	assert.Equal(t, []string{"gitlab: lookup skipped earlier in this run"}, d.Found.Notes)
+}
+
 func TestDailyCatchesUpSeveralLateDaysOldestFirst(t *testing.T) {
 	d, log, published := twoLateDays(t)
 
