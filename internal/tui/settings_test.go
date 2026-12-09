@@ -285,6 +285,30 @@ func TestCtrlSSavesOnlyTheChangedValue(t *testing.T) {
 	assert.Equal(t, "▌ time           17:30", rowOf(t, view, "time"), "no longer marked")
 }
 
+func TestCtrlSIsIgnoredWhileASaveRuns(t *testing.T) {
+	c := newConfig()
+	m := press(t, section(t, c, 3), key("enter"), key("ctrl+u"))
+	m = press(t, m, keys(runes("~/log"), []tea.KeyMsg{key("enter")})...)
+	next, first := m.Update(key("ctrl+s"))
+	require.NotNil(t, first)
+	next, second := next.(Model).Update(key("ctrl+s"))
+	assert.Nil(t, second, "a second save waits for the first")
+	m = do(t, next.(Model), first)
+	require.Len(t, c.saved, 1)
+
+	m = press(t, m, key("ctrl+s"))
+	assert.Contains(t, status(m.View()), "Nothing to save.", "and saving works again after")
+}
+
+func TestCtrlSInATextInputSetsItThenSaves(t *testing.T) {
+	c := newConfig()
+	m := section(t, c, 2)
+	m = press(t, m, keys([]tea.KeyMsg{key("down"), key("enter"), key("ctrl+u")}, runes("17:30"), []tea.KeyMsg{key("ctrl+s")})...)
+	require.Len(t, c.saved, 1)
+	assert.Contains(t, c.saved[0], `time = "17:30"`)
+	assert.Nil(t, m.settings.edit, "the input is closed")
+}
+
 func TestSaveIsRefusedWhileTheConfigHasProblems(t *testing.T) {
 	c := newConfig()
 	m := press(t, section(t, c, 5), key("space"), key("ctrl+s"))

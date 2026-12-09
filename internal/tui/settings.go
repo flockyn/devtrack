@@ -33,6 +33,7 @@ type settings struct {
 	pick        int      // the kind the add dialog points at
 	asking      []string // the required keys of a new entry still to ask for
 	leaving     bool     // leave once the save or its dialog is done
+	saving      bool     // a save runs
 	install     []string // the keys of the last save that need devtrack install
 	output      string   // the output of devtrack install
 	note        string
@@ -531,6 +532,9 @@ func (s *settings) changedAt(path string) (change, bool) {
 // save writes the edited text over the file, refusing it while it has
 // problems; force overwrites a file that changed on disk.
 func (s *settings) save(deps Deps, force bool) tea.Cmd {
+	if s.saving {
+		return nil
+	}
 	if !s.dirty() {
 		s.note = "Nothing to save."
 		return nil
@@ -539,14 +543,26 @@ func (s *settings) save(deps Deps, force bool) tea.Cmd {
 		s.dialog, s.leaving = refusedDialog, false
 		return nil
 	}
-	s.dialog, s.note = noDialog, "Saving…"
+	s.dialog, s.note, s.saving = noDialog, "Saving…", true
 	was, data, write := s.was.Bytes(), s.doc.Bytes(), deps.SaveConfig
 	return func() tea.Msg { return configSavedMsg{data: data, err: write(was, data, force)} }
 }
 
+// saveTyped sets the typed value, as enter does, then saves, unless the
+// typed text cannot be set.
+func (s *settings) saveTyped(deps Deps) tea.Cmd {
+	s.asking = nil
+	s.onEditKey(tea.KeyMsg{Type: tea.KeyEnter})
+	if s.edit != nil && s.edit.typing {
+		return nil
+	}
+	s.edit = nil
+	return s.save(deps, false)
+}
+
 // onSaved takes the outcome of a save. It returns whether to leave Settings.
 func (s *settings) onSaved(msg configSavedMsg) bool {
-	s.note = ""
+	s.note, s.saving = "", false
 	switch {
 	case errors.Is(msg.err, config.ErrChanged):
 		s.dialog = overwriteDialog
@@ -753,6 +769,8 @@ func (m Model) onSettingsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		leave = true
 	case s.asks():
 		cmd, leave = s.onDialogKey(m.ctx, msg, m.deps)
+	case s.edit != nil && s.edit.typing && msg.String() == "ctrl+s":
+		cmd = s.saveTyped(m.deps)
 	case s.edit != nil:
 		cmd = s.onEditKey(msg)
 	default:
