@@ -1,6 +1,9 @@
 package docs_test
 
 import (
+	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -68,4 +71,45 @@ func TestDemoDimsTheEntryBeingTyped(t *testing.T) {
 	t.Parallel()
 	fixtures.Has(t, page, `<div class="row sel" id="t-new">`, "has no row for the entry quick add types")
 	fixtures.Has(t, "docs/site.css", ".row.ghost > span { color: var(--dim); }", "does not dim the entry being typed")
+}
+
+func TestDemoScalesToItsColumnInsteadOfScrolling(t *testing.T) {
+	t.Parallel()
+	fixtures.Has(t, page, "<div class=\"demo-fit\" id=\"demo-fit\">\n                        <div class=\"demo\" id=\"demo\">", "does not wrap the demo in a box that scales it to fit")
+	fixtures.Has(t, "docs/site.css", ".demo-fit { transform-origin: 0 0; }", "does not scale the demo from its top left corner")
+	fixtures.Has(t, "docs/site.css", ".demo-scroll.fit { display: flow-root; overflow: clip; }", "still scrolls the demo once it fits")
+	fixtures.Has(t, script, "frame.style.transform = fits ? 'scale(' + scale.toFixed(4) + ')' : '';", "does not scale the demo to its column")
+	fixtures.Has(t, script, "frame.style.marginBottom = fits ? (-box.offsetHeight * (1 - scale)).toFixed(2) + 'px' : '';", "does not give the demo's box its scaled height")
+	fixtures.Has(t, script, "column.classList.toggle('fit', fits);", "does not stop the demo scrolling once it fits")
+	fixtures.Has(t, script, "window.addEventListener('resize', fitDemo);", "does not fit the demo again on resize")
+}
+
+// The hero's column is the window less the side padding of .wrap, which
+// narrows below the phone breakpoint.
+func TestDemoFitsWithoutScrollingFromLaptopsDownTo640(t *testing.T) {
+	t.Parallel()
+	css := fixtures.Read(t, "docs/site.css")
+	px := func(re string) float64 {
+		m := regexp.MustCompile(re).FindStringSubmatch(css)
+		require.NotNil(t, m, "docs/site.css lacks %s", re)
+		v, err := strconv.ParseFloat(m[1], 64)
+		require.NoError(t, err)
+		return v
+	}
+	demo := px(`\.demo \{ width: (\d+)px;`)
+	pad := px(`\.wrap \{ max-width: \d+px; margin: 0 auto; padding: 0 (\d+)px; \}`)
+	phonePad := px(`@media \(max-width: 759px\) \{\s*\.wrap \{ padding: 0 (\d+)px; \}`)
+	m := regexp.MustCompile(`var smallest = ([0-9.]+);`).FindStringSubmatch(fixtures.Read(t, script))
+	require.NotNil(t, m, "%s does not set the smallest scale of the demo", script)
+	smallest, err := strconv.ParseFloat(m[1], 64)
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, smallest, 0.5, "the demo should not shrink much below 0.6 before it scrolls")
+	for _, width := range []float64{1440, 1280, 1100, 1024, 900, 760, 640} {
+		p := pad
+		if width < 760 {
+			p = phonePad
+		}
+		scale := math.Min(1, (width-2*p)/demo)
+		assert.GreaterOrEqual(t, scale, smallest, "at %vpx the demo would scroll instead of fitting (scale %.3f)", width, scale)
+	}
 }

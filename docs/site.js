@@ -302,6 +302,21 @@
             var tilt = p === 1 ? '' : 'perspective(1600px) rotateX(' + ((1 - p) * 16).toFixed(2) + 'deg) scale(' + (0.9 + 0.1 * p).toFixed(3) + ')';
             if (box.style.transform !== tilt) return function () { box.style.transform = tilt; };
         });
+
+        // The demo scales down to fit its column, its box taking the scaled
+        // height; narrower than the smallest scale, on phones, it scrolls.
+        var frame = byId('demo-fit');
+        var column = frame.parentNode;
+        var smallest = 0.55;
+        var fitDemo = function () {
+            var scale = Math.min(1, column.clientWidth / box.offsetWidth);
+            var fits = scale >= smallest;
+            column.classList.toggle('fit', fits);
+            frame.style.transform = fits ? 'scale(' + scale.toFixed(4) + ')' : '';
+            frame.style.marginBottom = fits ? (-box.offsetHeight * (1 - scale)).toFixed(2) + 'px' : '';
+        };
+        settles.push(fitDemo);
+        window.addEventListener('resize', fitDemo);
     }
 
     // How it works: on wide screens tall enough to show all of it under the nav,
