@@ -386,6 +386,9 @@ func (s *settings) remove() {
 	switch l := s.list(); {
 	case s.entry != "":
 		path = s.entry
+	case l != nil && l.Single && !s.onSelector():
+		s.note = "D on the provider row removes the LLM."
+		return
 	case l != nil && l.Single:
 		path = l.Table
 	}
@@ -394,6 +397,14 @@ func (s *settings) remove() {
 	}
 	s.apply(s.doc.Delete(path))
 	s.entry, s.asking = "", nil
+}
+
+// onSelector reports whether the selected row is the kind of a single
+// table's plugin, such as the LLM's provider.
+func (s *settings) onSelector() bool {
+	it, ok := s.selected()
+	l := s.list()
+	return ok && l != nil && it.field.Path == l.Table+"."+l.Kind.Selector()
 }
 
 // openAdd asks for the kind of a new entry, or adds one to a list of

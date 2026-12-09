@@ -534,7 +534,7 @@ func (s *settings) hints() [][][2]string {
 	}
 	if l := s.list(); l != nil && !l.Single {
 		keys = append(keys, [][2]string{{"a", "add " + l.Noun}, {"D", "remove"}})
-	} else if l != nil {
+	} else if l != nil && s.onSelector() {
 		keys = append(keys, [][2]string{{"D", "remove"}})
 	}
 	return append(keys, [][2]string{{"ctrl+s", "save"}, {"esc", "back"}})

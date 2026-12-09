@@ -213,6 +213,13 @@ func TestTheLLMsProviderCanBeChangedOrRemoved(t *testing.T) {
 	assert.Equal(t, "openai", value(t, m, "llm.provider"))
 	assert.Equal(t, "env:DEVTRACK_TEST_LLM", value(t, m, "llm.api_key"), "the keys it shares stay")
 
+	m = press(t, m, key("down"), key("D"))
+	assert.Equal(t, "openai", value(t, m, "llm.provider"), "D works only on the provider row")
+	assert.Contains(t, status(m.View()), "D on the provider row removes the LLM")
+	assert.NotContains(t, m.View(), "D remove")
+
+	m = press(t, m, key("up"))
+	assert.Contains(t, m.View(), "D remove")
 	m = press(t, m, key("D"))
 	_, set := m.settings.doc.Value("llm")
 	assert.False(t, set)
