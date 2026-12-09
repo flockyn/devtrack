@@ -104,3 +104,40 @@ func TestDemoFitsWithoutScrollingFromLaptopsDownTo640(t *testing.T) {
 	}
 	assert.Less(t, scale(390), smallest, "at 390px the demo should scroll rather than shrink to %.3f", scale(390))
 }
+
+// The TUI fills the terminal: the status line and key hints stay on its last
+// lines while the body between them and the header takes what is left.
+func TestDemoKeepsTheFooterOnTheTerminalsLastLines(t *testing.T) {
+	t.Parallel()
+	html := fixtures.Read(t, page)
+	start, end := strings.Index(html, `<div class="tui-body"`), strings.Index(html, "<figcaption>")
+	require.True(t, start >= 0 && end > start, "%s has no terminal body in the demo", page)
+	body := fixtures.Div(t, html[start:end], `<div class="tui-body"`)
+	foot := fixtures.Div(t, body, `<div class="tui-foot">`)
+	inner := strings.TrimSpace(strings.TrimSuffix(body, "</div>"))
+	assert.True(t, strings.HasSuffix(inner, foot), "%s does not end the demo's terminal with its footer", page)
+	holds := regexp.MustCompile(`(?s)^<div class="tui-foot">\s*<div class="tui-status">.*?</div>\s*<div class="tui-hints" id="t-hints">.*?</div>\s*</div>$`)
+	assert.True(t, holds.MatchString(foot), "%s's demo footer does not hold the status line and key hints", page)
+}
+
+// As in the TUI, the selected-entry box and quick add sit right above the
+// footer, the list taking the room above them.
+func TestDemoDocksTheBoxAndQuickAddAboveTheFooter(t *testing.T) {
+	t.Parallel()
+	docked := regexp.MustCompile(`(?s)<div class="tui-left">\s*<div class="tui-rows" id="t-rows">.*?<div class="tui-box" id="t-box">.*?<div class="tui-add" id="t-add" hidden>`)
+	assert.True(t, docked.MatchString(fixtures.Read(t, page)), "%s does not put the selected-entry box and quick add under the demo's list", page)
+}
+
+func TestDemoHintsMatchTheTUI(t *testing.T) {
+	t.Parallel()
+	groups := fixtures.Balanced(t, fixtures.Read(t, script), `\bgroups\s*=\s*\{`, '{', '}')
+	for _, c := range []struct{ golden, demo string }{
+		{"today", "today"},
+		{"quick_add", "add"},
+		{"preview", "preview"},
+	} {
+		want := fixtures.TUIHints(t, c.golden)
+		got := fixtures.HintText(t, fixtures.Balanced(t, groups, `\b`+c.demo+`\s*:\s*\[`, '[', ']'))
+		assert.Equal(t, want, got, "%s's %s hints differ from the TUI's %s screen", script, c.demo, c.golden)
+	}
+}

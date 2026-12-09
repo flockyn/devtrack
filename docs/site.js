@@ -180,9 +180,9 @@
 
         var groups = {
             today: [[['←→', 'day'], ['↑↓', 'select']], [['i', 'quick add'], ['a', 'form'], ['e', 'edit'], ['d', 'delete']],
-                [['p', 'preview'], ['r', 'run'], ['s', 'status']], [['?', 'help'], ['q', 'quit']]],
+                [['p', 'preview'], ['r', 'run'], ['s', 'status'], ['c', 'settings']], [['?', 'help'], ['q', 'quit']]],
             add: [[['enter', 'add'], ['tab', 'complete'], ['ctrl+f', 'form'], ['esc', 'cancel']]],
-            preview: [[['↑↓', 'select'], ['r', 'run daily'], ['p esc', 'close'], ['q', 'quit']]]
+            preview: [[['↑↓', 'select'], ['pgup pgdn home end', 'scroll'], ['r', 'run daily'], ['p esc', 'close'], ['q', 'quit']]]
         };
         var rows = byId('t-rows').children;
         var report = byId('t-report').children;
