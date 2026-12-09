@@ -1,6 +1,7 @@
 package docs_test
 
 import (
+	"fmt"
 	"html"
 	"regexp"
 	"strconv"
@@ -260,4 +261,69 @@ func TestOneDayPictureFollowsTheStep(t *testing.T) {
 	}
 	fixtures.Has(t, script, "frames.forEach(function (f, k) { f.classList.toggle('on', k === at); });", "does not show the picture of the step in view")
 	fixtures.Has(t, stylesheet, ".how.pinned .how-in { position: sticky; top: var(--nav);", "does not pin the section under the nav")
+}
+
+// readme returns the README-style section of short entries.
+func readme(t *testing.T) string {
+	t.Helper()
+	return element(t, fixtures.Read(t, page), `<section id="readme" class="wrap readme">`, "\n        </section>")
+}
+
+// The entries, in order: their ids and headings.
+var entries = []struct{ id, heading string }{
+	{"r-today", "The Today view"},
+	{"r-log", "Your log, your repo"},
+	{"r-deliver", "Delivered where you read"},
+	{"privacy", "Private by design"},
+	{"install", "Set up"},
+	{"r-faq", "Questions"},
+}
+
+func TestReadmeEntriesHaveANumberedTableOfContents(t *testing.T) {
+	t.Parallel()
+	r := readme(t)
+	toc := element(t, r, `<nav class="toc" aria-label="On this page">`, "</nav>")
+	last := -1
+	for i, e := range entries {
+		link := fmt.Sprintf(`<a href="#%s"><span class="n">%02d</span>%s</a>`, e.id, i+1, e.heading)
+		assert.Contains(t, toc, link, "the table of contents does not link %s", e.heading)
+		at := strings.Index(r, `<article id="`+e.id+`" class="entry">`)
+		assert.Greater(t, at, last, "the %s entry is missing or out of order", e.heading)
+		last = at
+		assert.Contains(t, r, `<h2><span class="hash" aria-hidden="true">##</span>`+e.heading+`</h2>`, "the %s entry has no heading", e.heading)
+	}
+	fixtures.Has(t, stylesheet, ".toc { position: sticky; top: calc(var(--nav) + 40px);", "does not keep the table of contents in view")
+}
+
+func TestTodayEntryShowsTheTUIInTabs(t *testing.T) {
+	t.Parallel()
+	today := element(t, readme(t), `<article id="r-today" class="entry">`, "</article>")
+	assert.Contains(t, today, `<div class="chips" role="tablist" aria-label="Screens of the TUI">`, "the Today entry has no labelled tab list")
+	for i, c := range []struct{ id, label, screen string }{
+		{"today", "Today", "today"},
+		{"add", "Quick add", "quick_add"},
+		{"preview", "Preview", "preview"},
+		{"settings", "Settings", "settings"},
+	} {
+		tab := regexp.MustCompile(`<button type="button" class="chip" role="tab" id="tab-` + c.id + `" aria-controls="panel-` + c.id + `" aria-selected="(true|false)"[^>]*>` + c.label + ` <span class="n">` + strconv.Itoa(i+1) + `</span></button>`)
+		assert.True(t, tab.MatchString(today), "the Today entry has no %s tab", c.label)
+		panel := element(t, today, `<div class="shot" role="tabpanel" id="panel-`+c.id+`" aria-labelledby="tab-`+c.id+`">`, "</figure>")
+		assert.Contains(t, panel, `<div class="term" data-screen="`+c.screen+`"`, "the %s tab does not show the TUI's %s screen", c.label, c.screen)
+		assert.Contains(t, panel, "<figcaption>", "the %s tab has no caption", c.label)
+	}
+}
+
+func TestDeliveredEntryListsWhatItWorksWith(t *testing.T) {
+	t.Parallel()
+	deliver := element(t, readme(t), `<article id="r-deliver" class="entry">`, "</article>")
+	list := element(t, deliver, `<ul class="works" aria-label="Works with">`, "</ul>")
+	for _, name := range []string{"GitLab", "GitHub", "Anthropic", "OpenAI-compatible", "Ollama", "Telegram", "Google Drive", "Webhook", "Folder"} {
+		assert.Contains(t, list, `<li class="tag">`+name+`</li>`, "the Delivered entry does not say it works with %s", name)
+	}
+}
+
+func TestQuestionsEntryAnswersInDisclosures(t *testing.T) {
+	t.Parallel()
+	faq := element(t, readme(t), `<article id="r-faq" class="entry">`, "</article>")
+	assert.Equal(t, 4, strings.Count(faq, "<details><summary>"), "the Questions entry should answer four questions")
 }

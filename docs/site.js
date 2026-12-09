@@ -27,22 +27,24 @@
         if (!queued) { queued = true; requestAnimationFrame(measure); }
     };
 
-    // Nav: a background once the page scrolls, and the link of the section in view.
-    var nav = byId('nav');
-    var links = nav ? nav.querySelectorAll('[data-section]') : [];
-    var sections = ['how', 'why', 'privacy', 'install', 'guides'].map(byId).filter(Boolean);
-    if (nav) {
+    // The link of the section in view, in the nav and in the README's table
+    // of contents. The last entry can't scroll up to the nav: at the bottom of
+    // the page it is the one in view.
+    var follow = function (list, ids, line) {
+        var targets = ids.map(byId).filter(Boolean);
         measures.push(function () {
             var active = '';
-            sections.forEach(function (s) { if (s.getBoundingClientRect().top <= 140) active = s.id; });
-            // The last section can't scroll up to the nav: at the bottom of the page it is the one in view.
-            if (sections.length && window.innerHeight + window.scrollY >= root.scrollHeight - 2) active = sections[sections.length - 1].id;
+            targets.forEach(function (s) { if (s.getBoundingClientRect().top <= line) active = s.id; });
+            if (targets.length && active && window.innerHeight + window.scrollY >= root.scrollHeight - 2) active = targets[targets.length - 1].id;
             return function () {
-                nav.classList.toggle('scrolled', window.scrollY > 24);
-                links.forEach(function (a) { a.classList.toggle('on', a.dataset.section === active); });
+                list.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + active); });
             };
         });
-    }
+    };
+    var nav = byId('nav');
+    if (nav) follow(nav.querySelectorAll('[data-section]'), ['see', 'readme', 'privacy', 'install'], 140);
+    var toc = document.querySelectorAll('.toc a');
+    if (toc.length) follow(toc, Array.prototype.map.call(toc, function (a) { return a.getAttribute('href').slice(1); }), 160);
 
     // TUI pictures: one copy of each screen sits in the page or in the screens
     // template; every other place that shows it gets a clone.
@@ -190,18 +192,6 @@
         });
     }
 
-    // The sections below fade up once as they scroll into view, or at once when jumped past.
-    var reveals = Array.prototype.slice.call(document.querySelectorAll('.rv'));
-    if (reveals.length && !still.matches) {
-        root.classList.add('reveal');
-        measures.push(function () {
-            var shown = reveals.filter(function (el) { return el.getBoundingClientRect().top < window.innerHeight * 0.88; });
-            if (!shown.length) return null;
-            reveals = reveals.filter(function (el) { return shown.indexOf(el) < 0; });
-            return function () { shown.forEach(function (el) { el.classList.add('in'); }); };
-        });
-    }
-
     // Tabs: each tab list shows the panel of its selected tab; the arrow keys,
     // Home and End move between its tabs.
     document.querySelectorAll('[role="tablist"]').forEach(function (list) {
@@ -260,7 +250,14 @@
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
     if (still.addEventListener) still.addEventListener('change', settle);
-    if (document.fonts) document.fonts.ready.then(settle);
+    // Pinning makes the page taller once the pictures and fonts are in: a
+    // link to a section below lands on it again.
+    var land = function () {
+        settle();
+        var target = location.hash && byId(location.hash.slice(1));
+        if (target) target.scrollIntoView();
+    };
+    if (document.fonts) document.fonts.ready.then(land);
     settles.forEach(function (fn) { fn(); });
     measure();
 })();
