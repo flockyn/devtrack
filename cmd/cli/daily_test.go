@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +104,22 @@ func TestDailyRecordsHowTheRunEnded(t *testing.T) {
 	last, err = pipeline.ReadLastRun(paths.State)
 	require.NoError(t, err)
 	assert.Equal(t, "ok", last.Outcome)
+}
+
+func TestDailyRecordsTheDayItReportedAtTheRunsStart(t *testing.T) {
+	useLogRepo(t, "")
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+
+	require.NoError(t, err)
+	last, err := pipeline.ReadLastRun(paths.State)
+	require.NoError(t, err)
+	got, err := pipeline.ReadReported(paths.State)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"2026-12-01"}, slices.Collect(maps.Keys(got)))
+	assert.True(t, last.At.Equal(got["2026-12-01"]), "reported at %v, the run started at %v", got["2026-12-01"], last.At)
 }
 
 func TestDailyCommitsTheEventsTheSettingsAndTheReportInOneCommit(t *testing.T) {
