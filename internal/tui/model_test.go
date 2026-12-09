@@ -369,6 +369,9 @@ func TestScreens(t *testing.T) {
 	t.Run("delete", func(t *testing.T) { assertScreen(t, "delete.golden.txt", "y/n", key("d")) })
 	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
 	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
+	t.Run("selected commit", func(t *testing.T) {
+		assertScreen(t, "selected_commit.golden.txt", "read-only", key("down"))
+	})
 	t.Run("day strip", func(t *testing.T) { assertScreen(t, "day_strip.golden.txt", "Tag the release", key("left")) })
 }
 

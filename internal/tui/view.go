@@ -251,6 +251,27 @@ func cut(s string, width int) string {
 	return strings.TrimRight(string(r), " ") + "…"
 }
 
+// selectedBox is the selected entry's text, kind, time and project in a box
+// width wide, with what can be done to it; nothing on an empty day.
+func (m Model) selectedBox(width int) string {
+	if m.sel >= len(m.events) {
+		return ""
+	}
+	s, e := m.style, m.events[m.sel]
+	text, _ := entryText(e)
+	parts := []string{text, s.kind(e.Label()).Render(e.Label()), e.When(m.day.Location())}
+	if p := project(e); p != "" {
+		parts = append(parts, s.accent.Render(p))
+	}
+	hint := s.dim.Render("Commits come from Git and are read-only.")
+	if e.Type == event.Note {
+		hint = "e" + s.dim.Render(" edit · ") + "d" + s.dim.Render(" delete")
+	}
+	box := s.r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorRule).
+		Padding(0, 1).Width(width - 2)
+	return box.Render(strings.Join(parts, s.dim.Render(" · "))+"\n"+hint) + "\n"
+}
+
 // View renders the current screen.
 func (m Model) View() string {
 	if m.formOnly && m.form == nil {
@@ -284,6 +305,9 @@ func (m Model) View() string {
 	b.WriteString(m.style.summary(m.events) + "\n")
 	b.WriteString(m.style.rule.Render(strings.Repeat("─", m.width())) + "\n")
 	b.WriteString(m.list(true, m.width()))
+	if box := m.selectedBox(m.width()); box != "" {
+		b.WriteString("\n" + box)
+	}
 	if m.note != "" {
 		b.WriteString("\n" + m.note + "\n")
 	}

@@ -7,6 +7,11 @@ devtrack › Today                             ‹ Mon 30 2  [Tue 01 4]  Wed 02 
   10:00-11:00  ● meeting   Planning                                 manual      
   11:00        ● blocker   Waiting for VPN access                   manual      
 
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Review backlog · work · 08:00 · #app                                         │
+│ e edit · d delete                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
 Delete "Review backlog"? y/n
 
 ←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit

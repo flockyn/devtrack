@@ -106,6 +106,21 @@ func TestRowsCutALongTextToTheWidth(t *testing.T) {
 	assert.Contains(t, row, "word…  manual")
 }
 
+func TestTheSelectedEntryShowsInABoxUnderTheList(t *testing.T) {
+	m := sized(t, newModel(t, twoEntries()), 80)
+	view := m.View()
+	assert.Contains(t, view, "│ Review backlog · work · 08:00")
+	assert.Contains(t, view, "│ e edit · d delete")
+	assert.NotContains(t, view, "read-only")
+
+	view = press(t, m, key("down")).View()
+	assert.Contains(t, view, "│ Fix login · commit · 09:30 · #app")
+	assert.Contains(t, view, "│ Commits come from Git and are read-only.")
+	assert.NotContains(t, view, "│ e edit")
+
+	assert.NotContains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "╭", "no box on an empty day")
+}
+
 func TestTheSelectedRowHasAnAccentBarAndABackground(t *testing.T) {
 	r := lipgloss.NewRenderer(io.Discard)
 	r.SetColorProfile(termenv.ANSI256)
