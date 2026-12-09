@@ -115,6 +115,14 @@ func (f *form) entry(at time.Time) (collector.Entry, time.Time, error) {
 	return e, day, err
 }
 
+// crumb is the form's name in the header.
+func (f *form) crumb() string {
+	if f.target != nil {
+		return "Edit"
+	}
+	return "Add"
+}
+
 // view renders the fields, the focused one marked.
 func (f *form) view() string {
 	var b strings.Builder

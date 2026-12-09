@@ -153,7 +153,7 @@ func (m Model) load() tea.Cmd {
 // the selected row in view.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
-	if n, ok := next.(Model); ok && n.panel == "" && n.form == nil && n.settings == nil && !n.settingsOnly {
+	if n, ok := next.(Model); ok && (n.panel == "" || n.form != nil) && n.settings == nil && !n.settingsOnly && !n.formOnly {
 		n.top = n.listTop()
 		next = n
 	}

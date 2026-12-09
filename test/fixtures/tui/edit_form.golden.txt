@@ -1,8 +1,24 @@
 devtrack › Today › Edit                      ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
 
+4 entries · ● 1 commit · ● 1h meeting · ● 1 blocker
+────────────────────────────────────────────────────────────────────────────────
+  08:00        ● work      Review backlog                           manual  #app
+  09:30        ● commit    Fix login app · main                     git     #app
+▌ 10:00-11:00  ● meeting   Planning                                 manual      
+  11:00        ● blocker   Waiting for VPN access                   manual      
+
+
+
+
+
+
+
+
+
   Kind     meeting 
 > Text     Planning 
   Time     10:00-11:00 
   Project   
+
 
 tab ↑↓ field  enter save  esc cancel

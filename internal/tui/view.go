@@ -430,26 +430,22 @@ func (m Model) View() string {
 		return ""
 	case m.settings != nil:
 		return m.settingsView()
-	case m.form != nil:
-		crumb := "Add"
-		if m.form.target != nil {
-			crumb = "Edit"
-		}
+	case m.formOnly:
 		status := ""
 		if m.note != "" {
 			status = m.statusLine(false) + "\n"
 		}
-		return m.header(crumb) + m.form.view() + "\n" + status + m.hints(formKeys)
-	case m.panel == previewTitle:
+		return m.header(m.form.crumb()) + m.form.view() + "\n" + status + m.hints(formKeys)
+	case m.panel == previewTitle && m.form == nil:
 		return m.previewView()
-	case m.panel != "":
+	case m.panel != "" && m.form == nil:
 		return m.header(m.panel) + m.body + "\n" + m.hints(panelKeys)
 	}
 	return m.listView()
 }
 
-// listView is the day's list with its summary, the selected entry or the
-// quick-add prompt right above the status line and the key hints.
+// listView is the day's list with its summary, then the selected entry, the
+// quick-add prompt or the form right above the status line and key hints.
 func (m Model) listView() string {
 	head, dock, foot := m.listFrame()
 	rows, _ := m.listRows(true, m.width(), m.room(head, dock, foot))
@@ -457,26 +453,38 @@ func (m Model) listView() string {
 }
 
 // listFrame is what shows around the list: the header, summary and rule
-// above it, the selected entry or the quick-add prompt under it, and the
-// status line and key hints at the bottom.
+// above it, what is open under it, and the status line and key hints at the
+// bottom. On a short terminal what is under it gives way first.
 func (m Model) listFrame() (head, dock, foot string) {
 	rule := m.style.rule.Render(strings.Repeat("─", m.width())) + "\n"
-	crumb, keys := "", listKeys
+	crumb, keys, report := "", listKeys, true
 	switch {
+	case m.form != nil:
+		crumb, keys, report = m.form.crumb(), formKeys, false
 	case m.adding:
 		crumb, keys = "Quick add", addKeys
 	case m.delete:
 		keys = deleteKeys
 	}
 	head = m.header(crumb) + m.style.summary(m.events) + "\n" + rule
-	if m.adding {
-		dock = "\n" + m.prompt() + "\n" + rule + m.parsePanel()
-	} else if box := m.selectedBox(m.width()); box != "" {
-		dock = "\n" + box
-	}
-	foot = "\n" + m.statusLine(true) + "\n" + m.hints(keys)
-	if !m.adding && m.height > 0 && m.room(head, dock, foot) < minListLines {
-		dock = ""
+	foot = "\n" + m.statusLine(report) + "\n" + m.hints(keys)
+	short := func() bool { return m.height > 0 && m.room(head, dock, foot) < minListLines }
+	switch {
+	case m.form != nil:
+		if dock = "\n" + m.form.view(); short() {
+			dock = m.form.view()
+		}
+	case m.adding:
+		if dock = "\n" + m.prompt() + "\n" + rule + m.parsePanel(); short() {
+			dock = "\n" + m.prompt()
+		}
+	default:
+		if dock = m.selectedBox(m.width()); dock != "" {
+			dock = "\n" + dock
+		}
+		if short() {
+			dock = ""
+		}
 	}
 	return head, dock, foot
 }
@@ -499,4 +507,3 @@ func (m Model) listTop() int {
 	_, top := m.listRows(true, m.width(), m.room(head, dock, foot))
 	return top
 }
-
