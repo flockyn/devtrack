@@ -422,15 +422,12 @@ func (m Model) hints(groups [][][2]string) string {
 	return strings.Join(append(lines, cur), "\n") + "\n"
 }
 
-// View renders the current screen.
+// View renders the current screen, checking what is open in the order the
+// keys go to it.
 func (m Model) View() string {
 	switch {
 	case m.formOnly && m.form == nil:
 		return ""
-	case m.panel == previewTitle:
-		return m.previewView()
-	case m.panel != "":
-		return m.header(m.panel) + m.body + "\n" + m.hints(panelKeys)
 	case m.form != nil:
 		crumb := "Add"
 		if m.form.target != nil {
@@ -441,6 +438,10 @@ func (m Model) View() string {
 			status = m.statusLine(false) + "\n"
 		}
 		return m.header(crumb) + m.form.view() + "\n" + status + m.hints(formKeys)
+	case m.panel == previewTitle:
+		return m.previewView()
+	case m.panel != "":
+		return m.header(m.panel) + m.body + "\n" + m.hints(panelKeys)
 	}
 	return m.listView()
 }

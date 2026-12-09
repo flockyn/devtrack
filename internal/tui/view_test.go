@@ -164,6 +164,17 @@ func TestTheBoxCutsALongProjectInsteadOfWrappingIt(t *testing.T) {
 	}
 }
 
+func TestTheOpenFormShowsWhenAPanelFinishesBehindIt(t *testing.T) {
+	next, _ := newModel(t, twoEntries()).Update(key("s")) // the status is still being read
+	m := press(t, next.(Model), key("a"))
+	next, _ = m.Update(panelMsg{title: "Status", body: "Events today:       3\n"})
+	m = next.(Model)
+
+	view := m.View()
+	assert.Contains(t, view, "Kind     work", "the form gets the keys, so it shows")
+	assert.NotContains(t, view, "Events today")
+}
+
 // status returns the view's status line, the first after its last blank line.
 func status(view string) string {
 	lines := strings.Split(strings.TrimRight(view, "\n"), "\n")
