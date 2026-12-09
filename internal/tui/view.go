@@ -121,6 +121,136 @@ func (m Model) strip() string {
 		day(1, m.counts[1]) + m.style.rule.Render("  ›")
 }
 
+// look is how a row shows.
+type look struct {
+	width    int  // the row's width
+	project  int  // the width of the project column
+	source   bool // show the source column
+	selected bool
+}
+
+// list is the day's rows, width wide, with the source column when source.
+func (m Model) list(source bool, width int) string {
+	l := look{width: width, source: source}
+	for _, e := range m.events {
+		if p := project(e); p != "" {
+			l.project = max(l.project, lipgloss.Width(p))
+		}
+	}
+	var b strings.Builder
+	for i, e := range m.events {
+		l.selected = i == m.sel
+		b.WriteString(m.row(e, l) + "\n")
+	}
+	return b.String()
+}
+
+// project is the #project of a note, or the repo of a Git event.
+func project(e event.Event) string {
+	p := e.Project
+	if e.Type != event.Note {
+		p = e.Repo
+	}
+	if p == "" {
+		return ""
+	}
+	return "#" + p
+}
+
+// Column widths of a row.
+const (
+	timeWidth   = 11
+	kindWidth   = 10
+	sourceWidth = 6
+)
+
+// row is one entry: its time, kind, text, source and project, the selected
+// one with an accent bar and a background across the width.
+func (m Model) row(e event.Event, l look) string {
+	s := m.style
+	base := s.r.NewStyle()
+	bar := "  "
+	if l.selected {
+		base = base.Background(colorSelect)
+		bar = s.accent.Render("▌") + " "
+	}
+	in := func(st lipgloss.Style, text string) string { return st.Inherit(base).Render(text) }
+	right := ""
+	if l.source {
+		src := "manual"
+		if e.Type != event.Note {
+			src = "git"
+		}
+		right += in(base, "  ") + in(s.dim, fmt.Sprintf("%-*s", sourceWidth, src))
+	}
+	if l.project > 0 {
+		right += in(base, "  ") + in(s.accent, fmt.Sprintf("%*s", l.project, project(e)))
+	}
+	fixed := 2 + timeWidth + 2 + kindWidth + 2
+	text, meta := entryText(e)
+	text, meta = fit(text, meta, max(0, l.width-fixed-lipgloss.Width(right)))
+	middle := in(base, text)
+	if meta != "" {
+		middle += in(base, " ") + in(s.dim, meta)
+	}
+	pad := max(0, l.width-fixed-lipgloss.Width(right)-lipgloss.Width(text)-lipgloss.Width(meta)-boolInt(meta != ""))
+	return in(base, bar) + in(s.time, fmt.Sprintf("%-*s", timeWidth, e.When(m.day.Location()))) + in(base, "  ") +
+		in(s.kind(e.Label()), fmt.Sprintf("%-*s", kindWidth, "● "+e.Label())) + in(base, "  ") +
+		middle + in(base, strings.Repeat(" ", pad)) + right
+}
+
+// boolInt is 1 when b, else 0.
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// entryText is a note's text, or a Git event's subject and its repo and
+// branch to show dimmed after it.
+func entryText(e event.Event) (text, meta string) {
+	if e.Type == event.Note {
+		return e.Text, ""
+	}
+	var where []string
+	for _, s := range []string{e.Repo, e.Branch} {
+		if s != "" {
+			where = append(where, s)
+		}
+	}
+	return e.Subject, strings.Join(where, " · ")
+}
+
+// fit cuts text, then meta after it, to width columns.
+func fit(text, meta string, width int) (string, string) {
+	if lipgloss.Width(text) > width {
+		return cut(text, width), ""
+	}
+	if text == "" {
+		return "", cut(meta, width)
+	}
+	if lipgloss.Width(text)+1+lipgloss.Width(meta) > width {
+		meta = cut(meta, width-lipgloss.Width(text)-1)
+	}
+	return text, meta
+}
+
+// cut shortens s to width columns, ending in "…" when it is cut.
+func cut(s string, width int) string {
+	if lipgloss.Width(s) <= width {
+		return s
+	}
+	if width <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	for lipgloss.Width(string(r))+1 > width {
+		r = r[:len(r)-1]
+	}
+	return strings.TrimRight(string(r), " ") + "…"
+}
+
 // View renders the current screen.
 func (m Model) View() string {
 	if m.formOnly && m.form == nil {
@@ -153,15 +283,7 @@ func (m Model) View() string {
 	b.WriteString(m.header(crumb))
 	b.WriteString(m.style.summary(m.events) + "\n")
 	b.WriteString(m.style.rule.Render(strings.Repeat("─", m.width())) + "\n")
-	loc := m.day.Location()
-	for i, e := range m.events {
-		mark := "  "
-		if i == m.sel {
-			mark = "> "
-		}
-		fmt.Fprintf(&b, "%s%s  %s  %s\n", mark, m.style.time.Render(fmt.Sprintf("%-11s", e.When(loc))),
-			m.style.kind(e.Label()).Render(fmt.Sprintf("%-8s", e.Label())), e.Describe())
-	}
+	b.WriteString(m.list(true, m.width()))
 	if m.note != "" {
 		b.WriteString("\n" + m.note + "\n")
 	}

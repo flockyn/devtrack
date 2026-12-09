@@ -15,6 +15,7 @@ const (
 	colorNext    = lipgloss.Color("115")
 	colorDim     = lipgloss.Color("245")
 	colorRule    = lipgloss.Color("241")
+	colorSelect  = lipgloss.Color("236") // the selected row's background
 )
 
 // styles are the view's styles, made by one renderer so that its color

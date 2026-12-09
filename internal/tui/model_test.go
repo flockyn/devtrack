@@ -154,9 +154,9 @@ func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
 	view := newModel(t, f).View()
 
 	require.Contains(t, view, "[Tue 01")
-	assert.Regexp(t, `(?s)08:00 +work +Review backlog #app\n`+
-		`  09:30 +commit +app main: Fix login\n`+
-		`  10:00-11:00 +meeting +Planning\n`, view)
+	assert.Regexp(t, `(?s)08:00 +● work +Review backlog +manual +#app\n`+
+		`  09:30 +● commit +Fix login app · main +git +#app\n`+
+		`  10:00-11:00 +● meeting +Planning +manual +\n`, view)
 }
 
 func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
@@ -378,14 +378,14 @@ func TestUpAndDownSelectAnEntry(t *testing.T) {
 		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
 	}}}
 	m := newModel(t, f)
-	assert.Contains(t, m.View(), "> 08:00")
+	assert.Contains(t, m.View(), "▌ 08:00")
 
 	m = press(t, m, key("down"), key("down"))
 	assert.Contains(t, m.View(), "  08:00")
-	assert.Contains(t, m.View(), "> 09:30", "the selection stops at the last entry")
+	assert.Contains(t, m.View(), "▌ 09:30", "the selection stops at the last entry")
 
 	m = press(t, m, key("k"))
-	assert.Contains(t, m.View(), "> 08:00")
+	assert.Contains(t, m.View(), "▌ 08:00")
 }
 
 // twoEntries is a day with a manual entry, selected first, and a commit.

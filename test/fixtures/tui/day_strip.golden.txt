@@ -2,7 +2,7 @@ devtrack › Today                             ‹ Sun 29 –  [Mon 30 2]  Tue 0
 
 2 entries · ● 1 next step
 ────────────────────────────────────────────────────────────────────────────────
-> 09:00        work      Write the release notes
-  16:00        next      Tag the release
+▌ 09:00        ● work      Write the release notes                        manual
+  16:00        ● next      Tag the release                                manual
 
 ←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit

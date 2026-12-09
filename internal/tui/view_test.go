@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"context"
 	"io"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/flockyn/devtrack/internal/event"
@@ -80,4 +82,38 @@ func TestSummaryAndARuleFollowTheHeader(t *testing.T) {
 	view := sized(t, newModel(t, twoEntries()), 80).View()
 	assert.Equal(t, "2 entries · ● 1 commit", line(view, 2))
 	assert.Equal(t, strings.Repeat("─", 80), line(view, 3))
+}
+
+func TestRowsShowTheKindTheSourceAndTheProject(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog", Project: "app"},
+		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
+		{Type: event.Note, Time: at(10, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
+	}}}
+	view := sized(t, newModel(t, f), 80).View()
+
+	assert.Equal(t, "▌ 08:00        ● work      Review backlog                           manual  #app", line(view, 4))
+	assert.Equal(t, "  09:30        ● commit    Fix login app · main                     git     #app", line(view, 5))
+	assert.Equal(t, "  10:00-11:00  ● meeting   Planning                                 manual      ", line(view, 6))
+}
+
+func TestRowsCutALongTextToTheWidth(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{"2026-12-01": {
+		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: strings.Repeat("word ", 20)},
+	}}}
+	row := line(sized(t, newModel(t, f), 60).View(), 4)
+	assert.Equal(t, 60, len([]rune(row)), row)
+	assert.Contains(t, row, "word…  manual")
+}
+
+func TestTheSelectedRowHasAnAccentBarAndABackground(t *testing.T) {
+	r := lipgloss.NewRenderer(io.Discard)
+	r.SetColorProfile(termenv.ANSI256)
+	m := New(context.Background(), twoEntries().deps(), tuesday).WithRenderer(r)
+	view := do(t, m, m.Init()).View()
+
+	assert.Contains(t, line(view, 4), "48;5;236", "the selected row")
+	assert.Contains(t, line(view, 4), "38;5;214m▌", "the accent bar")
+	assert.NotContains(t, line(view, 5), "48;5;236")
+	assert.Contains(t, line(view, 5), "38;5;111m● commit")
 }
