@@ -2,10 +2,12 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -53,18 +55,23 @@ func TestReportPreviewPrintsThePlainListWithoutAnLLM(t *testing.T) {
 }
 
 func TestReportPreviewPrintsTheLLMMerge(t *testing.T) {
-	answer := "## Tuesday - Dec_01\n\n- **Review backlog** · 09:00–10:00\n- Called the bank\n"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		prompt, _ := io.ReadAll(r.Body)
+		added := regexp.MustCompile(`\*\*Review backlog\*\* · (\d{2}:\d{2})`).FindSubmatch(prompt)
+		if !assert.NotNil(t, added, "the prompt gives the note's time") {
+			return
+		}
+		answer := "## Tuesday - Dec_01\n\n- **Review backlog** · " + string(added[1]) + "\n- Called the bank\n"
 		_ = json.NewEncoder(w).Encode(map[string]any{"content": []map[string]string{{"type": "text", "text": answer}}})
 	}))
 	t.Cleanup(srv.Close)
 	useReportFile(t, "## Tuesday - Dec_01\n\n- Called the bank\n",
 		"[llm]\nprovider = 'anthropic'\napi_key = 'sk-test'\nbase_url = '"+srv.URL+"'\n")
-	_, err := run(t, "dev", "add", "Review backlog 09:00-10:00", "--date", "2026-12-01")
+	_, err := run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
 	require.NoError(t, err)
 
 	out, err := run(t, "dev", "report", "preview", "--date", "2026-12-01")
 
 	require.NoError(t, err)
-	assert.Equal(t, answer, out)
+	assert.Regexp(t, `^## Tuesday - Dec_01\n\n- \*\*Review backlog\*\* · \d{2}:\d{2}\n- Called the bank\n$`, out)
 }
