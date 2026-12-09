@@ -120,7 +120,8 @@ func TestDailyRecordsTheDayItReportedWhenItReadItsEvents(t *testing.T) {
 	got, err := pipeline.ReadReported(paths.State)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"2026-12-01"}, slices.Collect(maps.Keys(got)))
-	assert.True(t, got["2026-12-01"].After(last.At), "reported at %v, not after the run's start %v", got["2026-12-01"], last.At)
+	// Both times can fall on the same clock tick, so equal counts as after.
+	assert.False(t, got["2026-12-01"].Before(last.At), "reported at %v, before the run's start %v", got["2026-12-01"], last.At)
 	assert.False(t, got["2026-12-01"].After(time.Now()))
 }
 
