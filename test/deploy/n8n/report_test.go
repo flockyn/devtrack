@@ -336,6 +336,10 @@ func TestDailyMakesTheSameReportAsLocalMode(t *testing.T) {
 			local: requests, changes: "mine.input.json", answers: []answer{dataOnly}},
 		{name: "checkouts left out", format: "weekly-days", day: "2026-12-04",
 			local: []string{"checkouts.input.jsonl"}, answers: []answer{dataOnly}},
+		// Notes without a range, one added just before midnight UTC and one corrected
+		// later, timed by when they were added in the configured zone.
+		{name: "notes timed by when they were added", format: "weekly-days", day: "2026-12-07",
+			local: []string{"notes.input.jsonl"}, answers: []answer{dataOnly}},
 		{name: "commit changes given as context", format: "weekly-days", day: "2026-12-01", local: local, remote: remote,
 			diffs: "diffs.input.jsonl", answers: []answer{titled}},
 		{name: "an answer quoting the changes asked again", format: "daily", day: "2026-12-01", local: local, remote: remote,

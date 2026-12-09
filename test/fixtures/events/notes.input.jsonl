@@ -1,0 +1,4 @@
+{"v":1,"id":"a0d0000000000001","type":"note","time":"2026-12-06T23:45:00Z","kind":"work","text":"Early fix"}
+{"v":1,"id":"a0d0000000000002","type":"note","time":"2026-12-07T09:15:00+07:00","kind":"work","text":"Fix the form"}
+{"v":1,"id":"a0d0000000000003","type":"note","time":"2026-12-07T10:00:00+07:00","kind":"meeting","text":"Planning","time_from":"10:00","time_to":"11:00"}
+{"v":1,"id":"a0d0000000000004","type":"note_updated","time":"2026-12-07T14:00:00+07:00","kind":"work","text":"Fix the login form","target":"a0d0000000000002","target_time":"2026-12-07T09:15:00+07:00"}
