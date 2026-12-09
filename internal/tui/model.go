@@ -43,6 +43,8 @@ type Deps struct {
 	SaveConfig func(was, data []byte, force bool) error
 	Install    func(ctx context.Context) (string, error) // runs devtrack install; returns its output
 	LookupEnv  func(name string) (string, bool)          // reads the environment env: secrets name
+	// Reload reads the config again for the other calls, once Settings saved it.
+	Reload func() error
 }
 
 // Model is the Today view.

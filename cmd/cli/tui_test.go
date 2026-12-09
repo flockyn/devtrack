@@ -89,6 +89,23 @@ func TestTUIAddParsesRedactsAndStoresTheLine(t *testing.T) {
 	assert.Equal(t, "2026-12-01", evs[0].Time.In(jakarta).Format(time.DateOnly))
 }
 
+func TestTUIReloadAppliesASavedRedactionToTheNextNote(t *testing.T) {
+	useNotes(t, "")
+	deps := testDeps(t)
+	ctx := context.Background()
+	_, was, err := deps.Config()
+	require.NoError(t, err)
+	data := string(was) + "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n"
+	require.NoError(t, deps.SaveConfig(was, []byte(data), false))
+	require.NoError(t, deps.Reload())
+
+	require.NoError(t, deps.Add(ctx, tuesday, "Call Customer-42"))
+	evs, err := deps.Day(ctx, tuesday)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
+}
+
 func TestTUISaveRedactsAndStoresTheFormsEntry(t *testing.T) {
 	useNotes(t, "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
 	deps := testDeps(t)

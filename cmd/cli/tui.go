@@ -100,13 +100,13 @@ func (f *inFlight) wait() {
 func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 	day, add, preview, run, status := d.Day, d.Add, d.Preview, d.Run, d.Status
 	remove, save, edit, projects, count := d.Remove, d.Save, d.Edit, d.Projects, d.Count
-	reported, readConfig, saveConfig, install := d.Reported, d.Config, d.SaveConfig, d.Install
+	reported, readConfig, saveConfig, install, reload := d.Reported, d.Config, d.SaveConfig, d.Install, d.Reload
 	text := func(fn func(context.Context, time.Time) (string, error)) func(context.Context, time.Time) (string, error) {
 		return func(ctx context.Context, t time.Time) (string, error) {
 			return tracked(f, func() (string, error) { return fn(ctx, t) })
 		}
 	}
-	return tui.Deps{
+	out := tui.Deps{
 		Day: func(ctx context.Context, t time.Time) ([]event.Event, error) {
 			return tracked(f, func() ([]event.Event, error) { return day(ctx, t) })
 		},
@@ -149,7 +149,12 @@ func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 			return tracked(f, func() (string, error) { return install(ctx) })
 		},
 		LookupEnv: d.LookupEnv,
+		Reload:    func() error { return f.do(reload) },
 	}
+	if reload == nil {
+		out.Reload = nil
+	}
+	return out
 }
 
 // tracked is f.do for a call that returns a value.
@@ -172,7 +177,9 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 	}
 	w := &tuiWiring{cmd: cmd, version: version, notes: n, opened: clock().In(n.loc)}
 	deps := tui.Deps{
-		Day:     n.store.Day,
+		Day: func(ctx context.Context, day time.Time) ([]event.Event, error) {
+			return w.current().store.Day(ctx, day)
+		},
 		Add:     w.add,
 		Preview: w.preview,
 		Run: func(ctx context.Context, day time.Time) (string, error) {
@@ -184,7 +191,7 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 		Remove:   w.remove,
 		Projects: w.projects,
 		Count: func(ctx context.Context, day time.Time) (int, error) {
-			evs, err := n.store.Day(ctx, day)
+			evs, err := w.current().store.Day(ctx, day)
 			return len(evs), err
 		},
 		Reported: func(context.Context) (map[string]time.Time, error) {
@@ -196,6 +203,7 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 		},
 	}
 	wireSettings(&deps, cmd, version)
+	deps.Reload = w.reload
 	return deps, w.opened, nil
 }
 
@@ -203,9 +211,30 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 type tuiWiring struct {
 	cmd     *cobra.Command
 	version string
-	notes   *notes
+	mu      sync.RWMutex
+	notes   *notes        // read through current, as reload replaces it
 	opened  time.Time     // the clock's time when the view opened
 	added   []event.Event // the notes save stored
+}
+
+// current is the notes of the config as last read.
+func (w *tuiWiring) current() *notes {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.notes
+}
+
+// reload reads the config again, so its time zone, aliases, redaction,
+// schedule and archive apply to the calls after it.
+func (w *tuiWiring) reload() error {
+	n, err := openNotes(w.cmd)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	w.notes = n
+	w.mu.Unlock()
+	return nil
 }
 
 // add parses line as "devtrack add" does and stores it on day.
@@ -220,13 +249,14 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 // save stores the form's entry e at the clock's time in the configured zone,
 // or on day at that time of day when day is not the one the view opened on.
 func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
-	e.Text = w.notes.redact.Redact(e.Text)
-	at := clock().In(w.notes.loc).Truncate(time.Second)
-	if day = day.In(w.notes.loc); day.Format(time.DateOnly) != w.opened.Format(time.DateOnly) {
-		at = time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), at.Second(), 0, w.notes.loc)
+	n := w.current()
+	e.Text = n.redact.Redact(e.Text)
+	at := clock().In(n.loc).Truncate(time.Second)
+	if day = day.In(n.loc); day.Format(time.DateOnly) != w.opened.Format(time.DateOnly) {
+		at = time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), at.Second(), 0, n.loc)
 	}
 	note := e.Note(at)
-	if err := w.notes.append(ctx, note); err != nil {
+	if err := n.append(ctx, note); err != nil {
 		return err
 	}
 	w.added = append(w.added, note)
@@ -235,14 +265,15 @@ func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) 
 
 // edit appends a note_updated event that gives target the fields of e.
 func (w *tuiWiring) edit(ctx context.Context, target event.Event, e collector.Entry) error {
-	e.Text = w.notes.redact.Redact(e.Text)
-	now := time.Now().In(w.notes.loc)
-	return w.notes.append(ctx, event.Update(target, e.Note(target.Time), now))
+	n := w.current()
+	e.Text = n.redact.Redact(e.Text)
+	return n.append(ctx, event.Update(target, e.Note(target.Time), time.Now().In(n.loc)))
 }
 
 // remove appends a note_removed event for target.
 func (w *tuiWiring) remove(ctx context.Context, target event.Event) error {
-	return w.notes.append(ctx, event.Remove(target, time.Now().In(w.notes.loc)))
+	n := w.current()
+	return n.append(ctx, event.Remove(target, time.Now().In(n.loc)))
 }
 
 // recentDays is how many days, through the shown one, the form takes its
@@ -253,11 +284,12 @@ const recentDays = 14
 // days through day, sorted and without repeats.
 func (w *tuiWiring) projects(ctx context.Context, day time.Time) ([]string, error) {
 	var names []string
-	for _, alias := range w.notes.aliases {
+	n := w.current()
+	for _, alias := range n.aliases {
 		names = append(names, alias)
 	}
 	for i := range recentDays {
-		evs, err := w.notes.store.Day(ctx, day.AddDate(0, 0, -i))
+		evs, err := n.store.Day(ctx, day.AddDate(0, 0, -i))
 		if err != nil {
 			return nil, err
 		}
@@ -278,7 +310,7 @@ func (w *tuiWiring) preview(ctx context.Context, day time.Time) (string, error) 
 	}
 	plain := *cfg
 	plain.LLM = nil
-	d := &pipeline.Daily{Day: day, Store: w.notes.store, Lookup: pipeline.Lookup{Skip: true}}
+	d := &pipeline.Daily{Day: day, Store: w.current().store, Lookup: pipeline.Lookup{Skip: true}}
 	if err := runPreview(ctx, &plain, d); err != nil {
 		return "", err
 	}
