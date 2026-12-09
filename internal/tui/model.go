@@ -133,11 +133,14 @@ func (m Model) Init() tea.Cmd {
 }
 
 // load reads the model's day and counts the entries of its neighbours,
-// leaving out the day after today.
+// leaving out the day after today; on a day after today it reads nothing.
 func (m Model) load() tea.Cmd {
 	ctx, day, read, count, reported := m.ctx, m.day, m.deps.Day, m.deps.Count, m.deps.Reported
-	today := m.daysAgo() <= 0
+	today, future := m.daysAgo() <= 0, m.daysAgo() < 0
 	return func() tea.Msg {
+		if future {
+			return dayMsg{day: day}
+		}
 		evs, err := read(ctx, day)
 		msg := dayMsg{day: day, events: evs, err: err}
 		for i, offset := range []int{-1, 1} {

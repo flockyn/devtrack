@@ -298,6 +298,17 @@ func TestAClockBehindTheOpenDayNamesItsDateAndOnlyGoesBack(t *testing.T) {
 	assert.Contains(t, m.View(), "[Mon 30")
 }
 
+func TestAnOpenDayAfterTodayIsNeitherReadNorCounted(t *testing.T) {
+	f := twoEntries()
+	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, -1) }
+	m = do(t, m, m.Init())
+
+	assert.Empty(t, f.asked)
+	assert.Empty(t, f.counted)
+	assert.Contains(t, m.View(), "[Tue 01")
+}
+
 // typeText sends s to m as one key per rune.
 func typeText(t *testing.T, m Model, s string) Model {
 	t.Helper()
