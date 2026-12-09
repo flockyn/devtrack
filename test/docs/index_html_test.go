@@ -2,7 +2,6 @@ package docs_test
 
 import (
 	"html"
-	"math"
 	"regexp"
 	"strings"
 	"testing"
@@ -39,11 +38,7 @@ func TestCopyButtonsAnnounceTheirResult(t *testing.T) {
 // hero returns the landing page's hero section.
 func hero(t *testing.T) string {
 	t.Helper()
-	html := fixtures.Read(t, page)
-	start := strings.Index(html, `<section class="hero">`)
-	end := strings.Index(html, `<figure class="demo-fig`)
-	require.True(t, start >= 0 && end > start, "%s has no hero copy before the demo", page)
-	return html[start:end]
+	return element(t, fixtures.Read(t, page), `<section class="hero">`, "</section>")
 }
 
 func TestHeroShowsTheWholeInstallCommandAlone(t *testing.T) {
@@ -53,95 +48,44 @@ func TestHeroShowsTheWholeInstallCommandAlone(t *testing.T) {
 	assert.Contains(t, h, "curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash", "the hero should show the install command in full")
 }
 
-// script is the landing page's script, which drives the demo.
+// script is the landing page's script.
 const script = "docs/site.js"
 
-func TestDemoShowsTheSelectedEntryBox(t *testing.T) {
+func TestHeroLeadsWithTheHeadlineAndSubLine(t *testing.T) {
 	t.Parallel()
-	fixtures.Has(t, page, `<div class="tui-box" id="t-box">`, "has no selected-entry box in the demo")
-	fixtures.Has(t, script, "Commits come from Git and are read-only.", "does not say that a selected commit is read-only")
+	h := hero(t)
+	assert.Contains(t, h, `<h1>Stop writing your daily report<br> <span class="quiet">from memory.</span></h1>`, "the hero has no headline")
+	assert.Contains(t, h, "DevTrack records your Git work as you go and writes the day up for you.", "the hero has no sub-line")
 }
 
-func TestDemoShowsTheQuickAddParsePanel(t *testing.T) {
-	t.Parallel()
-	fixtures.Has(t, page, `<div class="tui-parse" id="t-parse">`, "has no quick add parse panel in the demo")
-	fixtures.Has(t, script, "Type an entry: its parse shows here.", "does not prompt for an entry in the parse panel")
-}
+// tileRE is a hero tile: the picture it zooms and its label.
+var tileRE = regexp.MustCompile(`<button type="button" class="tile" data-zoom="([a-z_]+)" aria-label="Zoom: ([^"]+)"></button>`)
 
-func TestDemoDimsTheEntryBeingTyped(t *testing.T) {
+func TestHeroTilesZoomTheTUIPictures(t *testing.T) {
 	t.Parallel()
-	fixtures.Has(t, page, `<div class="row sel" id="t-new">`, "has no row for the entry quick add types")
-	fixtures.Has(t, "docs/site.css", ".row.ghost > span { color: var(--dim); }", "does not dim the entry being typed")
-}
-
-func TestDemoScalesToItsColumnInsteadOfScrolling(t *testing.T) {
-	t.Parallel()
-	wrapped := regexp.MustCompile(`id="demo-fit"[^>]*>\s*<div class="demo" id="demo">`)
-	assert.True(t, wrapped.MatchString(fixtures.Read(t, page)), "%s does not wrap the demo in a box that scales it to fit", page)
-	fixtures.Has(t, "docs/site.css", ".demo-fit { transform-origin: 0 0; }", "does not scale the demo from its top left corner")
-	fixtures.Has(t, "docs/site.css", ".demo-scroll.fit { display: flow-root; overflow: clip; overflow-clip-margin: 4px; }", "still scrolls the demo once it fits, or clips its edge while it tilts")
-	fixtures.Has(t, script, "window.addEventListener('resize', fitDemo);", "does not fit the demo again on resize")
-	smallest := regexp.MustCompile(`var smallest = [0-9.]+;`)
-	assert.True(t, smallest.MatchString(fixtures.Read(t, script)), "%s does not set the smallest scale of the demo", script)
-}
-
-// The hero's column is the window less the side padding of .wrap, which
-// narrows below the phone breakpoint.
-func TestDemoFitsWithoutScrollingFromLaptopsDownTo640(t *testing.T) {
-	t.Parallel()
-	demo := fixtures.Number(t, "docs/site.css", `\.demo \{ width: (\d+)px;`)
-	pad := fixtures.Number(t, "docs/site.css", `\.wrap \{ max-width: \d+px; margin: 0 auto; padding: 0 (\d+)px; \}`)
-	phonePad := fixtures.Number(t, "docs/site.css", `@media \(max-width: 759px\) \{\s*\.wrap \{ padding: 0 (\d+)px; \}`)
-	smallest := fixtures.Number(t, script, `var smallest = ([0-9.]+);`)
-	assert.InDelta(t, 0.575, smallest, 0.03, "the demo should shrink to about 0.575 before it scrolls")
-	scale := func(width float64) float64 {
-		p := pad
-		if width < 760 {
-			p = phonePad
-		}
-		return math.Min(1, (width-2*p)/demo)
+	h := hero(t)
+	assert.Equal(t, 3, strings.Count(h, `<div class="col`), "the hero should show three columns of tiles")
+	tiles := tileRE.FindAllStringSubmatch(h, -1)
+	assert.GreaterOrEqual(t, len(tiles), 8, "the hero should show the TUI's screens as tiles")
+	all := screens(t)
+	shown := map[string]bool{}
+	for _, tile := range tiles {
+		assert.Contains(t, all, tile[1], "the tile %q zooms a picture the page does not have", tile[2])
+		shown[tile[1]] = true
 	}
-	for _, width := range []float64{1440, 1280, 1100, 1024, 900, 760, 640} {
-		assert.GreaterOrEqual(t, scale(width), smallest, "at %vpx the demo would scroll instead of fitting (scale %.3f)", width, scale(width))
+	for _, name := range []string{"today", "quick_add", "preview", "settings"} {
+		assert.True(t, shown[name], "no hero tile shows the %s picture", name)
 	}
-	assert.Less(t, scale(390), smallest, "at 390px the demo should scroll rather than shrink to %.3f", scale(390))
+	fixtures.Has(t, page, `<dialog class="zoom" id="zoom" aria-labelledby="zoom-label">`, "has no dialog to zoom a tile into")
+	fixtures.Has(t, page, `<button type="button" class="zoom-close" id="zoom-close">Close</button>`, "has no button to close the zoom")
+	fixtures.Has(t, script, "if (e.target === zoom) zoom.close();", "does not close the zoom on a click outside the picture")
 }
 
-// The TUI fills the terminal: the status line and key hints stay on its last
-// lines while the body between them and the header takes what is left.
-func TestDemoKeepsTheFooterOnTheTerminalsLastLines(t *testing.T) {
+func TestHeroTilesStopMovingForReducedMotion(t *testing.T) {
 	t.Parallel()
-	html := fixtures.Read(t, page)
-	start, end := strings.Index(html, `<div class="tui-body"`), strings.Index(html, "<figcaption>")
-	require.True(t, start >= 0 && end > start, "%s has no terminal body in the demo", page)
-	body := fixtures.Div(t, html[start:end], `<div class="tui-body"`)
-	foot := fixtures.Div(t, body, `<div class="tui-foot">`)
-	inner := strings.TrimSpace(strings.TrimSuffix(body, "</div>"))
-	assert.True(t, strings.HasSuffix(inner, foot), "%s does not end the demo's terminal with its footer", page)
-	holds := regexp.MustCompile(`(?s)^<div class="tui-foot">\s*<div class="tui-status">.*?</div>\s*<div class="tui-hints" id="t-hints">.*?</div>\s*</div>$`)
-	assert.True(t, holds.MatchString(foot), "%s's demo footer does not hold the status line and key hints", page)
-}
-
-// As in the TUI, the selected-entry box and quick add sit right above the
-// footer, the list taking the room above them.
-func TestDemoDocksTheBoxAndQuickAddAboveTheFooter(t *testing.T) {
-	t.Parallel()
-	docked := regexp.MustCompile(`(?s)<div class="tui-left">\s*<div class="tui-rows" id="t-rows">.*?<div class="tui-box" id="t-box">.*?<div class="tui-add" id="t-add" hidden>`)
-	assert.True(t, docked.MatchString(fixtures.Read(t, page)), "%s does not put the selected-entry box and quick add under the demo's list", page)
-}
-
-func TestDemoHintsMatchTheTUI(t *testing.T) {
-	t.Parallel()
-	groups := fixtures.Balanced(t, fixtures.Read(t, script), `\bgroups\s*=\s*\{`, '{', '}')
-	for _, c := range []struct{ golden, demo string }{
-		{"today", "today"},
-		{"quick_add", "add"},
-		{"preview", "preview"},
-	} {
-		want := fixtures.TUIHints(t, c.golden)
-		got := fixtures.HintText(t, fixtures.Balanced(t, groups, `\b`+c.demo+`\s*:\s*\[`, '[', ']'))
-		assert.Equal(t, want, got, "%s's %s hints differ from the TUI's %s screen", script, c.demo, c.golden)
-	}
+	fixtures.Has(t, stylesheet, ".mosaic .col { display: flex; flex-direction: column; gap: 18px; animation: up 90s linear infinite;", "does not scroll the tile columns")
+	reduce := element(t, fixtures.Read(t, stylesheet), "@media (prefers-reduced-motion: reduce) {", "\n}\n")
+	assert.Contains(t, reduce, ".mosaic .col { animation: none !important; }", "the tile columns keep moving when motion is reduced")
 }
 
 // element returns the text of html from the first start through the first end

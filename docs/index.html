@@ -39,70 +39,49 @@
         </div>
     </nav>
 
-    <main id="top" class="wrap">
+    <main id="top">
 
         <section class="hero">
-            <div class="hero-copy rise">
-                <p class="eyebrow">v1.0 · Linux · macOS · Windows · MIT</p>
-                <h1>Stop writing your<br> daily report from memory.</h1>
-                <p class="lede">DevTrack records your Git work as you go and writes the day up for you.</p>
-                <div class="cta">
-                    <a href="#install" class="pill"><span class="accent">$</span> curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</a>
+            <div class="mosaic" id="mosaic">
+                <div class="col up" style="animation-duration: 82s">
+                    <button type="button" class="tile" data-zoom="today" aria-label="Zoom: Today view"></button>
+                    <button type="button" class="tile" data-zoom="settings_host" aria-label="Zoom: Settings, a code host"></button>
+                    <button type="button" class="tile" data-zoom="preview" aria-label="Zoom: Preview beside the list"></button>
+                </div>
+                <div class="col down" style="animation-duration: 96s">
+                    <button type="button" class="tile" data-zoom="quick_add" aria-label="Zoom: Quick add"></button>
+                    <button type="button" class="tile" data-zoom="settings" aria-label="Zoom: Settings"></button>
+                    <button type="button" class="tile" data-zoom="settings_saved" aria-label="Zoom: Settings, saved"></button>
+                </div>
+                <div class="col up" style="animation-duration: 110s">
+                    <button type="button" class="tile" data-zoom="settings_error" aria-label="Zoom: Settings, save refused"></button>
+                    <button type="button" class="tile" data-zoom="today_commit" aria-label="Zoom: Today view, a commit selected"></button>
+                    <button type="button" class="tile" data-zoom="quick_add" aria-label="Zoom: Quick add"></button>
                 </div>
             </div>
-
-            <figure class="demo-fig rise late">
-                <div class="demo-scroll">
-                    <div class="demo-fit" id="demo-fit">
-                        <div class="demo" id="demo">
-                            <div class="tui" id="tui">
-                                <div class="tui-bar">
-                                    <span>devtrack today</span>
-                                    <button type="button" class="tui-toggle" id="demo-toggle" aria-label="Pause the demo">❚❚</button>
-                                </div>
-                                <div class="tui-body" aria-hidden="true">
-                                    <div class="tui-head">
-                                        <span><b class="t-amber">devtrack</b><span class="t-dim"> › </span>Today<span id="t-crumb"></span></span>
-                                        <span class="days"><span>‹</span><span class="day">Mon 30 <span class="t-dim">2</span></span><b class="day on">[Tue 01 <span id="t-count">4</span>]</b><span class="day">Wed 02 <span class="t-dim">–</span></span><span>›</span></span>
-                                    </div>
-                                    <div class="tui-sum" id="t-sum">4 entries<span class="t-dim"> · </span><span class="k-commit">●</span> 1 commit<span class="t-dim"> · </span><span class="k-meeting">●</span> 1h meeting<span class="t-dim"> · </span><span class="k-blocker">●</span> 1 blocker</div>
-                                    <div class="tui-main">
-                                        <div class="tui-left">
-                                            <div class="tui-rows" id="t-rows">
-                                                <div class="row" data-id="backlog"><span class="c-time">08:00</span><span class="c-kind">● work</span><span class="c-text">Review backlog</span><span class="c-src">manual</span><span class="c-proj">#app</span></div>
-                                                <div class="row sel" id="t-new"><span class="c-time">09:00-09:30</span><span class="c-kind k-blocker">● blocker</span><span class="c-text">Waiting for VPN access</span><span class="c-src">manual</span><span class="c-proj">#app</span></div>
-                                                <div class="row" data-id="commit"><span class="c-time">09:30</span><span class="c-kind k-commit">● commit</span><span class="c-text">Fix login <span class="t-dim">app · main</span></span><span class="c-src">git</span><span class="c-proj">#app</span></div>
-                                                <div class="row" data-id="meeting"><span class="c-time">10:00-11:00</span><span class="c-kind k-meeting">● meeting</span><span class="c-text">Planning</span><span class="c-src">manual</span><span class="c-proj"></span></div>
-                                            </div>
-                                            <div class="tui-box" id="t-box"><span class="box-line">Waiting for VPN access<span class="t-dim"> · </span><span class="k-blocker">blocker</span><span class="t-dim"> · </span>09:00-09:30<span class="t-dim"> · </span><span class="t-amber">#app</span></span><span class="box-line">e<span class="t-dim"> edit · </span>d<span class="t-dim"> delete</span></span></div>
-                                            <div class="tui-add" id="t-add" hidden>
-                                                <div class="tui-prompt"><b class="t-amber">add ›</b> <span class="typed" id="t-typed"></span></div>
-                                                <div class="tui-parse" id="t-parse"></div>
-                                            </div>
-                                        </div>
-                                        <div class="tui-pane">
-                                            <div class="pane-in" id="t-report">
-                                                <span class="rl rh">## Tuesday - Dec_01</span>
-                                                <span class="rl"> </span>
-                                                <span class="rl" data-id="backlog">- Review backlog</span>
-                                                <span class="rl" data-id="new">- Blocker: Waiting for VPN access</span>
-                                                <span class="rl" data-id="commit">- Fix login (app, main)</span>
-                                                <span class="rl" data-id="meeting">- Planning 10:00-11:00</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="tui-foot">
-                                        <div class="tui-status"><span id="t-note"><span class="k-next">✓</span> Added "Waiting for VPN access"</span><span class="t-dim">not reported yet</span></div>
-                                        <div class="tui-hints" id="t-hints"><span><span class="key">←→</span> day</span><span><span class="key">↑↓</span> select</span><span class="sep">│</span><span><span class="key">i</span> quick add</span><span><span class="key">a</span> form</span><span><span class="key">e</span> edit</span><span><span class="key">d</span> delete</span><span class="sep">│</span><span><span class="key">p</span> preview</span><span><span class="key">r</span> run</span><span><span class="key">s</span> status</span><span><span class="key">c</span> settings</span><span class="sep">│</span><span><span class="key">?</span> help</span><span><span class="key">q</span> quit</span></div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+            <div class="hero-shade" aria-hidden="true"></div>
+            <div class="wrap hero-in">
+                <div class="hero-copy">
+                    <h1>Stop writing your daily report<br> <span class="quiet">from memory.</span></h1>
+                    <p class="lede">DevTrack records your Git work as you go and writes the day up for you. <span class="hi">Every line lands in a repo you own.</span> Metadata only, never your code.</p>
+                    <div class="get" id="get">
+                        <a href="#install" class="pill"><span class="accent">$</span> curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</a>
                     </div>
+                    <p class="fine">Linux, macOS and Windows. One binary, MIT.</p>
                 </div>
-                <figcaption>devtrack today · the Today view, quick add and preview</figcaption>
-            </figure>
+                <p class="hint js-only" aria-hidden="true">Click any window ↗</p>
+            </div>
         </section>
+
+        <dialog class="zoom" id="zoom" aria-labelledby="zoom-label">
+            <div class="zoom-fit" id="zoom-fit"></div>
+            <div class="zoom-bar">
+                <span id="zoom-label"></span>
+                <button type="button" class="zoom-close" id="zoom-close">Close</button>
+            </div>
+        </dialog>
+
+        <div class="wrap">
 
         <section id="how" class="how">
             <div class="how-in" id="how-in">
@@ -206,6 +185,7 @@ devtrack doctor    <span class="t-dim"># check the whole setup</span></pre>
                 <a href="guides/formats.html" class="guide"><span class="guide-name">Formats</span><span class="guide-desc">Events, the log repo, webhooks and the formats stable from v1.0.</span><span class="arrow" aria-hidden="true">→</span></a>
             </div>
         </section>
+        </div>
     </main>
 
     <!-- The TUI as it runs, 100 columns by 30 lines: the script places copies where they show. -->
