@@ -157,6 +157,22 @@ func status(view string) string {
 	return ""
 }
 
+func TestStatusLineShowsNoReportedStateForADayOlderThanAWeek(t *testing.T) {
+	f := twoEntries()
+	f.reported = map[string]time.Time{"2026-12-01": at(17, 2)}
+	m := sized(t, newModel(t, f), 80)
+
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, 7) }
+	assert.True(t, strings.HasSuffix(status(m.View()), " reported 17:02"), "7 days before today: %s", status(m.View()))
+
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, 8) }
+	assert.NotContains(t, m.View(), "reported", "8 days before today")
+
+	m = sized(t, newModel(t, twoEntries()), 80)
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, 8) }
+	assert.NotContains(t, m.View(), "reported", "nor not reported yet")
+}
+
 func TestStatusLineSaysWhetherTheOpenDayWasReported(t *testing.T) {
 	f := twoEntries()
 	f.reported = map[string]time.Time{"2026-11-30": at(9, 10)}

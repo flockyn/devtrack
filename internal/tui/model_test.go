@@ -121,6 +121,7 @@ func (f *fake) deps() Deps {
 func newModel(t *testing.T, f *fake) Model {
 	t.Helper()
 	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	m.now = func() time.Time { return tuesday }
 	return do(t, m, m.Init())
 }
 
@@ -367,6 +368,7 @@ func assertScreenAt(t *testing.T, width int, name, want string, keys ...tea.KeyM
 		{Type: event.Note, Time: at(16, 0).AddDate(0, 0, -1), Kind: "next", Text: "Tag the release"},
 	}}}
 	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	m.now = func() time.Time { return tuesday }
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(width, 24))
 	shows := func(s string) func([]byte) bool {
 		return func(b []byte) bool { return strings.Contains(string(b), s) }

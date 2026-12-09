@@ -351,15 +351,25 @@ func (m Model) statusLine(report bool) string {
 	if strings.HasPrefix(left, errPrefix) {
 		left = s.kind(collector.KindBlocker).Render(left)
 	}
-	if !report {
+	right := m.reportedText()
+	if !report || right == "" {
 		return left
 	}
-	return m.spread(left, s.dim.Render(m.reportedText()))
+	return m.spread(left, s.dim.Render(right))
 }
 
+// reportedDays is how many days before today the daily run's record of the
+// reported days keeps.
+const reportedDays = 7
+
 // reportedText says when the open day was reported, with the day when that
-// was on another, or "reported ?" when the record could not be read.
+// was on another, or "reported ?" when the record could not be read; ""
+// for a day older than the record keeps.
 func (m Model) reportedText() string {
+	oldest := m.now().In(m.day.Location()).AddDate(0, 0, -reportedDays).Format(time.DateOnly)
+	if m.day.Format(time.DateOnly) < oldest {
+		return ""
+	}
 	if m.reportedErr != nil {
 		return "reported ?"
 	}
