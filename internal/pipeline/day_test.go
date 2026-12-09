@@ -330,3 +330,14 @@ func TestBuildDayTimesANoteWithoutARangeByWhenItWasAdded(t *testing.T) {
 	assert.Equal(t, report.TimeRange{From: "14:05"}, got.Work[0].Time, "without a range")
 	assert.Equal(t, report.TimeRange{From: "10:00", To: "11:00"}, got.Meetings[0].Time, "with a range")
 }
+
+func TestBuildDayTimesANoteInTheDaysZone(t *testing.T) {
+	jakarta, err := time.LoadLocation("Asia/Jakarta")
+	require.NoError(t, err)
+	tuesday := time.Date(2026, 12, 1, 0, 0, 0, 0, jakarta)
+	evs := []event.Event{{Type: event.Note, Time: time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC), Kind: "work", Text: "Early fix"}}
+
+	got := pipeline.BuildDay(tuesday, evs, nil)
+
+	assert.Equal(t, report.TimeRange{From: "06:30"}, got.Work[0].Time)
+}

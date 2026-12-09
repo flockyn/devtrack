@@ -21,7 +21,7 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 	for _, e := range evs {
 		switch {
 		case e.Type == event.Note:
-			addNote(&d, e)
+			addNote(&d, e, day.Location())
 		case e.Repo != "" && e.Type != event.Checkout:
 			i := slices.IndexFunc(repos, func(r *repoWork) bool { return r.name == e.Repo })
 			if i < 0 {
@@ -66,11 +66,11 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 }
 
 // addNote adds a manual entry to the list of its kind, timed by its range,
-// else by when it was added.
-func addNote(d *report.Day, e event.Event) {
+// else by when it was added in loc.
+func addNote(d *report.Day, e event.Event, loc *time.Location) {
 	entry := report.Entry{Text: e.Text, Time: report.TimeRange{From: e.TimeFrom, To: e.TimeTo}, Project: e.Project}
 	if e.TimeFrom == "" {
-		entry.Time.From = e.Time.Format("15:04")
+		entry.Time.From = e.Time.In(loc).Format("15:04")
 	}
 	switch e.Kind {
 	case "meeting":
