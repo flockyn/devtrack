@@ -3,7 +3,6 @@ package docs_test
 import (
 	"math"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -88,21 +87,10 @@ func TestDemoScalesToItsColumnInsteadOfScrolling(t *testing.T) {
 // narrows below the phone breakpoint.
 func TestDemoFitsWithoutScrollingFromLaptopsDownTo640(t *testing.T) {
 	t.Parallel()
-	css := fixtures.Read(t, "docs/site.css")
-	px := func(re string) float64 {
-		m := regexp.MustCompile(re).FindStringSubmatch(css)
-		require.NotNil(t, m, "docs/site.css lacks %s", re)
-		v, err := strconv.ParseFloat(m[1], 64)
-		require.NoError(t, err)
-		return v
-	}
-	demo := px(`\.demo \{ width: (\d+)px;`)
-	pad := px(`\.wrap \{ max-width: \d+px; margin: 0 auto; padding: 0 (\d+)px; \}`)
-	phonePad := px(`@media \(max-width: 759px\) \{\s*\.wrap \{ padding: 0 (\d+)px; \}`)
-	m := regexp.MustCompile(`var smallest = ([0-9.]+);`).FindStringSubmatch(fixtures.Read(t, script))
-	require.NotNil(t, m, "%s does not set the smallest scale of the demo", script)
-	smallest, err := strconv.ParseFloat(m[1], 64)
-	require.NoError(t, err)
+	demo := fixtures.Number(t, "docs/site.css", `\.demo \{ width: (\d+)px;`)
+	pad := fixtures.Number(t, "docs/site.css", `\.wrap \{ max-width: \d+px; margin: 0 auto; padding: 0 (\d+)px; \}`)
+	phonePad := fixtures.Number(t, "docs/site.css", `@media \(max-width: 759px\) \{\s*\.wrap \{ padding: 0 (\d+)px; \}`)
+	smallest := fixtures.Number(t, script, `var smallest = ([0-9.]+);`)
 	assert.InDelta(t, 0.575, smallest, 0.03, "the demo should shrink to about 0.575 before it scrolls")
 	scale := func(width float64) float64 {
 		p := pad
