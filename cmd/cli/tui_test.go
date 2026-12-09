@@ -129,6 +129,21 @@ func TestTUISaveTimesANoteWhenItIsSaved(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 1, 16, 30, 15, 0, jakarta), evs[0].Time.In(jakarta))
 }
 
+func TestTUISaveKeepsTheShownDayWithTheSavesTime(t *testing.T) {
+	useNotes(t, "")
+	deps := testDeps(t)
+	ctx := context.Background()
+	moved := time.Date(2026, 11, 28, 9, 0, 0, 0, jakarta)
+	setClock(t, time.Date(2026, 12, 1, 16, 30, 0, 0, jakarta))
+
+	require.NoError(t, deps.Save(ctx, moved, collector.Entry{Kind: "work", Text: "Review backlog"}))
+
+	evs, err := deps.Day(ctx, moved)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, time.Date(2026, 11, 28, 16, 30, 0, 0, jakarta), evs[0].Time.In(jakarta))
+}
+
 func TestTUIEditShowsOnceWithTheNewTextInListAndTheReport(t *testing.T) {
 	useReportFile(t, "## Tuesday - Dec_01\n", "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
 	paths, err := platform.DefaultPaths()
