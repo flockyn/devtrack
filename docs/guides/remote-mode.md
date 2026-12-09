@@ -82,6 +82,10 @@ then removed. `gdoc` keeps the Google Doc, and `md` uploads the report file as i
 report settings, so changing it needs no change in n8n. Since Google's converter makes the copy, its layout can differ
 from the `.docx` local mode uploads.
 
+Changing the format in the middle of a week leaves the week's copy in the old format in Drive, and `/week` links the
+copy in the new format only after the next daily run. The Drive folder must be in My Drive; shared drives are not
+supported.
+
 ## Hosts behind a VPN
 
 The lookup runs on your machine, so it still waits for a host with `requires_vpn` until `schedule.wait_deadline`. The

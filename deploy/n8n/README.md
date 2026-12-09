@@ -124,6 +124,10 @@ failure too, and its error says to update the n8n workflows.
 The temporary Google Doc is removed after the copy is uploaded; when it can be neither deleted nor trashed, the card
 says it was left in the folder, to delete by hand.
 
+Changing the format in the middle of a week leaves the week's copy in the old format in the folder, next to the new
+one, and `/week` links the copy in the new format only once the next daily run has made it. Only folders in My Drive
+are supported, not shared drives: **Upload to Drive** uploads to My Drive.
+
 ## The log repo lock
 
 Every run that writes to the clone takes a lock first, so two runs at once (a push, `/today`, the fallback,
