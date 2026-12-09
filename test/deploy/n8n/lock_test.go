@@ -633,13 +633,25 @@ func TestAStoppedTakeoverRemovesItsGuard(t *testing.T) {
 	assert.NoDirExists(t, guardDir(dir), "the guard goes with the run")
 }
 
+func TestAStoppedRunLeavesAGuardTakenAfterItsOwn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows can't send SIGTERM; the lock runs only under Linux sh")
+	}
+	dir := emptyClone(t)
+	staleLock(t, dir, 1201*time.Second)
+	cmd := command(t, load(t, dailyFile), "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
+	// Another run takes the guard once this one has removed its own.
+	stopAtGuard(t, cmd, "rmdir", func() { require.NoError(t, os.Mkdir(guardDir(dir), 0o755)) })
+	assert.DirExists(t, guardDir(dir), "the other run's guard stays")
+}
+
 // stopAtGuard runs cmd with mkdir and rmdir that stall at a takeover guard,
 // calls before once the run has done step there, then stops it with SIGTERM.
 func stopAtGuard(t *testing.T, cmd *exec.Cmd, step string, before func()) {
 	t.Helper()
 	gate := t.TempDir()
 	cmd.Args[2] = string(fixtures.N8nFile(t, "slowguard.sh")) + cmd.Args[2]
-	cmd.Env = append(os.Environ(), "GUARD_GATE="+gate)
+	cmd.Env = append(os.Environ(), "GUARD_GATE="+gate, "GUARD_STEP="+step)
 	done := background(t, cmd)
 	require.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(gate, step)); return err == nil },
 		10*time.Second, 10*time.Millisecond, "the run does %s at the guard", step)
