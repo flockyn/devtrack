@@ -422,13 +422,15 @@ func (m Model) selected() (event.Event, bool) {
 	return m.events[m.sel], true
 }
 
-// onDeleteKey deletes the selected entry on y and cancels on any other key.
+// onDeleteKey deletes the selected entry on y, if it is still a manual
+// one, and cancels on any other key.
 func (m Model) onDeleteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.delete, m.note = false, ""
-	if msg.String() != "y" {
+	target, ok := m.selected()
+	if msg.String() != "y" || !ok {
 		return m, nil
 	}
-	ctx, target, remove := m.ctx, m.events[m.sel], m.deps.Remove
+	ctx, remove := m.ctx, m.deps.Remove
 	return m, func() tea.Msg { return deletedMsg{text: target.Text, err: remove(ctx, target)} }
 }
 

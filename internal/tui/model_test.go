@@ -469,6 +469,16 @@ func TestDDoesNothingUnlessConfirmed(t *testing.T) {
 	assert.Contains(t, m.View(), "Review backlog")
 }
 
+func TestYDeletesNothingWhenTheEntryIsGoneMeanwhile(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("d"))
+	next, _ := m.Update(dayMsg{day: tuesday})
+	m = next.(Model)
+
+	assert.NotPanics(t, func() { m = press(t, m, key("y")) })
+	assert.Empty(t, f.removed)
+}
+
 func TestDRefusesAGitEvent(t *testing.T) {
 	f := twoEntries()
 	m := press(t, newModel(t, f), key("down"), key("d"), key("y"))
