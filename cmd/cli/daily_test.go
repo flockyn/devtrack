@@ -107,7 +107,7 @@ func TestDailyRecordsHowTheRunEnded(t *testing.T) {
 	assert.Equal(t, "ok", last.Outcome)
 }
 
-func TestDailyRecordsTheDayItReportedAtTheRunsStart(t *testing.T) {
+func TestDailyRecordsTheDayItReportedWhenItReadItsEvents(t *testing.T) {
 	useLogRepo(t, "")
 	paths, err := platform.DefaultPaths()
 	require.NoError(t, err)
@@ -120,7 +120,8 @@ func TestDailyRecordsTheDayItReportedAtTheRunsStart(t *testing.T) {
 	got, err := pipeline.ReadReported(paths.State)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"2026-12-01"}, slices.Collect(maps.Keys(got)))
-	assert.True(t, last.At.Equal(got["2026-12-01"]), "reported at %v, the run started at %v", got["2026-12-01"], last.At)
+	assert.True(t, got["2026-12-01"].After(last.At), "reported at %v, not after the run's start %v", got["2026-12-01"], last.At)
+	assert.False(t, got["2026-12-01"].After(time.Now()))
 }
 
 func TestDailyCommitsTheEventsTheSettingsAndTheReportInOneCommit(t *testing.T) {

@@ -580,8 +580,31 @@ func TestUseRemoteInLocalModeLeavesTheRunAlone(t *testing.T) {
 	assert.Nil(t, d.Lookup.Asker)
 }
 
-// reportedAt is the start of the runs that report day in the tests.
+// reportedAt is when the runs that report day in the tests read its events.
 var reportedAt = day.Add(17 * time.Hour)
+
+// clock returns a clock stopped at at.
+func clock(at time.Time) func() time.Time {
+	return func() time.Time { return at }
+}
+
+func TestDailyRecordsEachDayWhenItReadItsEvents(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	require.NoError(t, d.Run(t.Context()))
+	d.Day = d.Day.AddDate(0, 0, 1)
+	lateNote(t, d, day)
+	now := time.Now().Add(2 * time.Hour)
+	d.Now = func() time.Time {
+		now = now.Add(time.Minute)
+		return now
+	}
+
+	require.NoError(t, d.Run(t.Context()))
+
+	got := reported(t, d)
+	assert.True(t, got["2026-03-03"].After(got["2026-03-02"]), "the run's own day %v is read after the caught-up day %v", got["2026-03-03"], got["2026-03-02"])
+}
 
 // reported returns the days recorded as reported in d's state dir.
 func reported(t *testing.T, d *pipeline.Daily) map[string]time.Time {
@@ -594,7 +617,7 @@ func reported(t *testing.T, d *pipeline.Daily) map[string]time.Time {
 func TestDailyRecordsWhenItReportedTheDay(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.State = t.TempDir()
-	d.Started = reportedAt
+	d.Now = clock(reportedAt)
 
 	require.NoError(t, d.Run(t.Context()))
 
@@ -614,7 +637,7 @@ func TestDailyRecordsNoReportOfADayItDidNotFinish(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d, _, _ := newDaily(t)
 			d.State = t.TempDir()
-			d.Started = reportedAt
+			d.Now = clock(reportedAt)
 			fail(t, d)
 
 			require.Error(t, d.Run(t.Context()))
@@ -629,7 +652,7 @@ func TestDailyRecordsTheReportThatWentOutDespiteAFailedLookup(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			d, _, _ := newDaily(t)
 			d.State = t.TempDir()
-			d.Started = reportedAt
+			d.Now = clock(reportedAt)
 			if mode == config.ModeRemote {
 				remoteDaily(t, d)
 			}
@@ -646,7 +669,7 @@ func TestDailyRecordsTheReportThatWentOutDespiteAFailedLookup(t *testing.T) {
 func TestDailyForgetsTheReportsOfDaysItNoLongerCatchesUp(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.State = t.TempDir()
-	d.Started = reportedAt
+	d.Now = clock(reportedAt)
 	own := d.Day
 	for _, back := range []int{8, 7, 0} {
 		d.Day = own.AddDate(0, 0, -back)
@@ -659,7 +682,7 @@ func TestDailyForgetsTheReportsOfDaysItNoLongerCatchesUp(t *testing.T) {
 func TestDailyRecordsTheReportEvenWhenOnlyTheArchiveFails(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.State = t.TempDir()
-	d.Started = reportedAt
+	d.Now = clock(reportedAt)
 	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
 
 	require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
@@ -826,7 +849,7 @@ func TestDailyStartsFromNoReportedDaysWhenTheirFileIsMissingOrUnreadable(t *test
 		t.Run(name, func(t *testing.T) {
 			d, log, _ := newDaily(t)
 			d.State = t.TempDir()
-			d.Started = reportedAt
+			d.Now = clock(reportedAt)
 			if tt.content != nil {
 				require.NoError(t, os.WriteFile(filepath.Join(d.State, "daily.reported"), tt.content, 0o600))
 			}

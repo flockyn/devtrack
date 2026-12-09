@@ -39,9 +39,9 @@ type Daily struct {
 	Archive func(ctx context.Context, now time.Time) (archive.Plan, error)
 	Log     io.Writer
 	// State is the state dir that records when each day was reported; ""
-	// records nothing. Started is when the run started; zero means Run's start.
-	State   string
-	Started time.Time
+	// records nothing. Now is the clock; nil is the system clock.
+	State string
+	Now   func() time.Time
 
 	Reporter Reporter
 	Outputs  []output.Output
@@ -50,6 +50,7 @@ type Daily struct {
 	Diffs   []diffs.Record // the day's commit changes, set by collect
 	Found   Result         // the changes and notes, set by lookup
 	Summary Summary        // the day's report, set by summarize
+	Read    time.Time      // when the day's events were read, set by collect
 
 	reported map[string]time.Time // when each day was reported, read by run
 }
@@ -100,13 +101,9 @@ func (d *Daily) alert(ctx context.Context, text string) {
 // run catches up the late days, then runs the run's own day and the
 // archive; see Run.
 func (d *Daily) run(ctx context.Context) error {
-	started := d.Started
-	if started.IsZero() {
-		started = time.Now()
-	}
 	d.readReported()
-	late := d.catchUp(ctx, started)
-	err := d.runDay(ctx, started)
+	late := d.catchUp(ctx)
+	err := d.runDay(ctx)
 	if err != nil && !errors.Is(err, ErrPartial) {
 		return err
 	}
@@ -114,15 +111,15 @@ func (d *Daily) run(ctx context.Context) error {
 }
 
 // runDay runs the run day's stages, all but the archive, and records the day
-// as reported at started once its report went out, even past a failed
-// optional stage.
-func (d *Daily) runDay(ctx context.Context, started time.Time) error {
+// as reported when its events were read once its report went out, even past
+// a failed optional stage.
+func (d *Daily) runDay(ctx context.Context) error {
 	err := d.runStages(ctx, stages[:len(stages)-1])
 	if err != nil && !errors.Is(err, ErrPartial) || d.State == "" || !d.wentOut() {
 		return err
 	}
 	date := d.Day.Format(time.DateOnly)
-	if rerr := d.record(started); rerr != nil {
+	if rerr := d.record(d.Read); rerr != nil {
 		d.logf("record", "%s failed: %v", date, rerr)
 		err = errors.Join(err, fmt.Errorf("%w: record %s: %w", ErrPartial, date, rerr))
 	}
@@ -153,7 +150,7 @@ func (d *Daily) readReported() {
 // catchUp rebuilds, oldest first, each of the last catchUpDays days whose
 // events or diffs changed after its report, then sets the run back to its
 // day. A day that fails is logged and left for the next run.
-func (d *Daily) catchUp(ctx context.Context, started time.Time) error {
+func (d *Daily) catchUp(ctx context.Context) error {
 	own := d.Day
 	defer d.at(own)
 	late, err := d.lateDays(ctx)
@@ -166,7 +163,7 @@ func (d *Daily) catchUp(ctx context.Context, started time.Time) error {
 		date := day.Format(time.DateOnly)
 		d.logf("catch-up", "%s changed after its report; rebuilding it", date)
 		d.at(day)
-		if err := d.runDay(ctx, started); err != nil {
+		if err := d.runDay(ctx); err != nil {
 			d.logf("catch-up", "%s failed: %v", date, err)
 			partial = fmt.Errorf("%w: catch-up %s: %w", ErrPartial, date, err)
 		}
@@ -202,7 +199,7 @@ func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
 // at points the run at day, clearing what the stages set for another day.
 func (d *Daily) at(day time.Time) {
 	d.Day = day
-	d.Events, d.Diffs, d.Found, d.Summary = nil, nil, Result{}, Summary{}
+	d.Events, d.Diffs, d.Found, d.Summary, d.Read = nil, nil, Result{}, Summary{}, time.Time{}
 }
 
 // runStages runs ss in order, going on past a failed optional stage.
@@ -234,6 +231,14 @@ func (d *Daily) runStages(ctx context.Context, ss []stage) error {
 	return partial
 }
 
+// now returns the time on the run's clock.
+func (d *Daily) now() time.Time {
+	if d.Now == nil {
+		return time.Now()
+	}
+	return d.Now()
+}
+
 // remote reports whether the run is in remote mode, which ends at the webhook.
 func (d *Daily) remote() bool {
 	return d.Mode == config.ModeRemote
@@ -251,6 +256,7 @@ func (d *Daily) pushStarts() string {
 // collect reads the day's events from the store, leaving out the checkouts
 // older versions recorded.
 func (d *Daily) collect(ctx context.Context) error {
+	d.Read = d.now()
 	evs, err := d.Store.Day(ctx, d.Day)
 	if err != nil {
 		return err
