@@ -533,7 +533,7 @@ func (s *settings) save(deps Deps, force bool) tea.Cmd {
 		return nil
 	}
 	if len(s.problems) > 0 {
-		s.dialog = refusedDialog
+		s.dialog, s.leaving = refusedDialog, false
 		return nil
 	}
 	s.dialog, s.note = noDialog, "Saving…"

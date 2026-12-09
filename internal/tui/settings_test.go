@@ -360,6 +360,18 @@ func TestSaveAndLeaveGoesBackToTodayOnceSaved(t *testing.T) {
 	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Today"), line(m.View(), 0))
 }
 
+func TestARefusedSaveAndLeaveDoesNotLeaveOnALaterSave(t *testing.T) {
+	c := newConfig()
+	m := press(t, section(t, c, 5), key("space"), key("esc"), key("s"))
+	assert.Contains(t, m.View(), "Not saved: 1 problem")
+	require.NotNil(t, m.settings)
+
+	m = press(t, m, key("space"), key("ctrl+s"))
+	require.Len(t, c.saved, 1)
+	require.NotNil(t, m.settings, "still in Settings")
+	assert.Contains(t, status(m.View()), "✓ Saved 1 change")
+}
+
 func TestSavingAScheduleChangeOffersToRunInstall(t *testing.T) {
 	c := newConfig()
 	m := press(t, setTime(t, c, "17:30"), key("ctrl+s"))
