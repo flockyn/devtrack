@@ -1,6 +1,18 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.10...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.1.0...1.x)
+
+## [v1.1.0](https://github.com/flockyn/devtrack/compare/v1.0.10...v1.1.0) - 2026-12-09
+
+* [1.x] feat: redesign the Today view by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/165
+* [1.x] feat: redesign the landing page by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/164
+* [1.x] fix: two tests fail now and then on Windows CI by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/169
+* [1.x] feat: edit the config from a Settings screen in the TUI by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/168
+* [1.x] fix: the hero shows a heavy scrollbar on laptop-sized windows by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/172
+* [1.x] feat: the TUI fills the terminal, with the footer fixed at the bottom by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/173
+* [1.x] fix: the landing demo keeps the TUI's footer at the bottom by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/175
+* [1.x] feat: the TUI never opens a future day, and the header names the open day by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/178
+* [1.x] feat: landing page v2 by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/179
 
 ## [v1.0.10](https://github.com/flockyn/devtrack/compare/v1.0.9...v1.0.10) - 2026-12-09
 
