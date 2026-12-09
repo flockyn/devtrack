@@ -308,6 +308,23 @@ func finished(t *testing.T, done <-chan error, cmd *exec.Cmd) {
 	}
 }
 
+// firstToFinish returns which of the runs started together finishes first,
+// as either can take the lock first; it fails the test unless one does soon.
+func firstToFinish(t *testing.T, done [2]<-chan error, cmds [2]*exec.Cmd) int {
+	t.Helper()
+	select {
+	case err := <-done[0]:
+		require.NoError(t, err, output(cmds[0]))
+		return 0
+	case err := <-done[1]:
+		require.NoError(t, err, output(cmds[1]))
+		return 1
+	case <-time.After(5 * time.Second):
+		require.Fail(t, "neither run took the free lock")
+		return -1
+	}
+}
+
 // dailyRun runs the daily workflow's nodes from the pull to the push for day
 // in the log repo clone at dir, in execution id, after Take lock.
 func dailyRun(t *testing.T, w workflow, dir, day, id string) {
@@ -340,22 +357,26 @@ func twoDays(t *testing.T) (string, string) {
 func TestTwoDailyRunsStartedTogetherTakeTurns(t *testing.T) {
 	dir, remote := twoDays(t)
 	w := load(t, dailyFile)
-	first := command(t, w, "Take lock", "1", nil, dailyNodes(dir, "2026-12-01"))
-	firstDone := background(t, first)
-	second := command(t, w, "Take lock", "2", nil, dailyNodes(dir, "2026-12-02"))
-	secondDone := background(t, second)
-	finished(t, firstDone, first)
+	days, ids := [2]string{"2026-12-01", "2026-12-02"}, [2]string{"1", "2"}
+	var cmds [2]*exec.Cmd
+	var done [2]<-chan error
+	for i := range cmds {
+		cmds[i] = command(t, w, "Take lock", ids[i], nil, dailyNodes(dir, days[i]))
+		done[i] = background(t, cmds[i])
+	}
+	a := firstToFinish(t, done, cmds)
+	b := 1 - a
 
-	waiting(t, secondDone, second)
-	dailyRun(t, w, dir, "2026-12-01", "1")
+	waiting(t, done[b], cmds[b])
+	dailyRun(t, w, dir, days[a], ids[a])
 	// The waiting run may take the freed lock at once, so check who holds it.
-	finished(t, secondDone, second)
-	assert.Empty(t, output(second)[0], "the push releases the lock, so no takeover")
-	assert.Equal(t, "2\n", lockFile(t, dir, "execution"))
-	dailyRun(t, w, dir, "2026-12-02", "2")
+	finished(t, done[b], cmds[b])
+	assert.Empty(t, output(cmds[b])[0], "the push releases the lock, so no takeover")
+	assert.Equal(t, ids[b]+"\n", lockFile(t, dir, "execution"))
+	dailyRun(t, w, dir, days[b], ids[b])
 	assert.NoDirExists(t, lockDir(dir))
 
-	assert.Equal(t, "docs: 2026-12-02\ndocs: 2026-12-01\ninit", fixtures.Git(t, remote, "log", "--format=%s", "main"))
+	assert.Equal(t, "docs: "+days[b]+"\ndocs: "+days[a]+"\ninit", fixtures.Git(t, remote, "log", "--format=%s", "main"))
 	week := fixtures.Git(t, remote, "show", "main:logs/2026/2026_W49_Nov_30-Dec_04.md")
 	assert.Regexp(t, `(?s)## Tuesday - Dec_01.*## Wednesday - Dec_02`, week, "both days, in order")
 }
