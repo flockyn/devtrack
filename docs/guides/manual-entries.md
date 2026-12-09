@@ -7,8 +7,8 @@ next. Add those as manual entries; they go into the same day's section of the re
 
 | Kind | Prefix | Lands in the report |
 |---|---|---|
-| `work` | none | under **✅ Done**, with its project and time range |
-| `meeting` | `@` | under **✅ Done**, marked `meeting`, with its project and time range |
+| `work` | none | under **✅ Done**, with its project and time |
+| `meeting` | `@` | under **✅ Done**, marked `meeting`, with its project and time |
 | `blocker` | `!` | under **🚧 Blockers** |
 | `next` | `>` | under **➡️ Next** |
 
@@ -23,6 +23,9 @@ Support QA with the release 09:00-12:00
 ! Waiting for database access from the infrastructure team
 > Finish the refund flow #shop
 ```
+
+An entry without a time range shows the time it was added, `HH:MM` in your time zone, as a Git task in one minute
+does; with `--date` that is the same time of day on the given date. Editing the entry later keeps that time.
 
 The project is a repository's name or alias, as in the day's Git events. A `#` followed by digits only, such as
 `#123`, is an issue reference and stays in the text.
