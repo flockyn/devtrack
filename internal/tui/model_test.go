@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
 
 // fake records what the model asks of it and answers from its fields.
 type fake struct {
+	mu      sync.Mutex // guards asked and counted, which loads running at once append to
 	days    map[string][]event.Event
 	asked   []string // the days asked for, YYYY-MM-DD
 	counted []string // the days counted, YYYY-MM-DD
@@ -52,6 +54,8 @@ func (f *fake) deps() Deps {
 	return Deps{
 		Day: func(_ context.Context, day time.Time) ([]event.Event, error) {
 			d := day.Format(time.DateOnly)
+			f.mu.Lock()
+			defer f.mu.Unlock()
 			f.asked = append(f.asked, d)
 			return f.days[d], nil
 		},
@@ -86,6 +90,8 @@ func (f *fake) deps() Deps {
 		},
 		Count: func(_ context.Context, day time.Time) (int, error) {
 			d := day.Format(time.DateOnly)
+			f.mu.Lock()
+			defer f.mu.Unlock()
 			f.counted = append(f.counted, d)
 			return len(f.days[d]), f.countErr[d]
 		},
