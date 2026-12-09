@@ -3,12 +3,14 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/event"
 )
 
 // Roles of a segment of the quick-add line besides a kind's prefix.
@@ -183,6 +185,21 @@ func (m Model) parsed() (lines []string, failure string) {
 		}
 	}
 	return []string{label("kind") + kind, label("text") + e.Text, label("time") + when, label("project") + project}, ""
+}
+
+// pending is the entry the quick-add line would add, at the time of day it
+// would be stored at, while the parser takes the line.
+func (m Model) pending() (event.Event, bool) {
+	if !m.adding {
+		return event.Event{}, false
+	}
+	e, err := collector.ParseEntry(m.input.Value())
+	if err != nil {
+		return event.Event{}, false
+	}
+	now := m.now().In(m.day.Location())
+	at := time.Date(m.day.Year(), m.day.Month(), m.day.Day(), now.Hour(), now.Minute(), 0, 0, m.day.Location())
+	return e.Note(at), true
 }
 
 // typedProject is the #project being typed at the end of the line, if any.

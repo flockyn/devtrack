@@ -99,6 +99,21 @@ func TestCtrlFKeepsALineTheParserRefusesAsText(t *testing.T) {
 	assert.Contains(t, view, "Text     Late 25:00-26:00")
 }
 
+func TestTheTypedEntryShowsAsADimmedRowAtItsPlace(t *testing.T) {
+	m := typeText(t, press(t, sized(t, newModel(t, twoEntries()), 80), key("i")), "@ Standup 09:00-09:15")
+	view := m.View()
+
+	assert.Equal(t, "▌ 08:00        ● work      Review backlog                           manual      ", line(view, 4))
+	assert.Equal(t, "  09:00-09:15  ● meeting   Standup                                  new         ", line(view, 5))
+	assert.Equal(t, "  09:30        ● commit    Fix login app · main                     git     #app", line(view, 6))
+
+	colour := typeText(t, press(t, colourModel(t), key("i")), "@ Standup 09:00-09:15")
+	assert.Contains(t, line(colour.View(), 5), "38;5;245m● meeting", "the row is dimmed")
+
+	m = typeText(t, press(t, newModel(t, twoEntries()), key("i")), "Late 25:00-26:00")
+	assert.NotContains(t, m.View(), " new ", "no row for a line the parser refuses")
+}
+
 // colourModel returns a model on twoEntries rendered for a 256-colour terminal.
 func colourModel(t *testing.T) Model {
 	t.Helper()

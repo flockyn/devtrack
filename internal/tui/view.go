@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -129,20 +131,39 @@ type look struct {
 	project  int  // the width of the project column
 	source   bool // show the source column
 	selected bool
+	pending  bool // the quick-add entry not yet added, dimmed
 }
 
-// list is the day's rows, width wide, with the source column when source.
+// list is the day's rows, width wide, with the source column when source,
+// and the quick-add entry dimmed at its place.
 func (m Model) list(source bool, width int) string {
 	l := look{width: width, source: source}
-	for _, e := range m.events {
+	evs := m.events
+	pending, ok := m.pending()
+	if ok {
+		evs = append(slices.Clone(evs), pending)
+	}
+	for _, e := range evs {
 		if p := project(e); p != "" {
 			l.project = max(l.project, lipgloss.Width(p))
 		}
 	}
 	var b strings.Builder
+	at := len(m.events)
+	if ok {
+		at = sort.Search(len(m.events), func(i int) bool {
+			return m.events[i].When(m.day.Location()) > pending.When(m.day.Location())
+		})
+	}
 	for i, e := range m.events {
+		if i == at {
+			b.WriteString(m.row(pending, look{width: width, source: source, project: l.project, pending: true}) + "\n")
+		}
 		l.selected = i == m.sel
 		b.WriteString(m.row(e, l) + "\n")
+	}
+	if ok && at == len(m.events) {
+		b.WriteString(m.row(pending, look{width: width, source: source, project: l.project, pending: true}) + "\n")
 	}
 	return b.String()
 }
@@ -174,7 +195,12 @@ func (m Model) row(e event.Event, l look) string {
 	if l.selected {
 		base = base.Background(colorSelect)
 	}
-	in := func(st lipgloss.Style, text string) string { return st.Inherit(base).Render(text) }
+	in := func(st lipgloss.Style, text string) string {
+		if l.pending {
+			st = s.dim
+		}
+		return st.Inherit(base).Render(text)
+	}
 	bar := in(base, "  ")
 	if l.selected {
 		bar = in(s.accent, "▌") + in(base, " ")
@@ -182,7 +208,10 @@ func (m Model) row(e event.Event, l look) string {
 	right := ""
 	if l.source {
 		src := "manual"
-		if e.Type != event.Note {
+		switch {
+		case l.pending:
+			src = "new"
+		case e.Type != event.Note:
 			src = "git"
 		}
 		right += in(base, "  ") + in(s.dim, fmt.Sprintf("%-*s", sourceWidth, src))

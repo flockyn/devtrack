@@ -57,6 +57,7 @@ type Model struct {
 	counts   [2]int    // the entries of the day before and the day after
 	reported time.Time // when the daily run reported the day; zero if not
 	projects []string  // the known projects, which quick add completes
+	now      func() time.Time
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -64,7 +65,7 @@ func New(ctx context.Context, deps Deps, day time.Time) Model {
 	in := textinput.New()
 	in.Placeholder = "@ meeting, ! blocker, > next; HH:MM-HH:MM #project"
 	in.Cursor.SetMode(cursor.CursorStatic)
-	return Model{ctx: ctx, deps: deps, style: newStyles(lipgloss.DefaultRenderer()), day: day, input: in}
+	return Model{ctx: ctx, deps: deps, style: newStyles(lipgloss.DefaultRenderer()), day: day, input: in, now: time.Now}
 }
 
 // panelMsg is text to show in a panel, or why it could not be made.
