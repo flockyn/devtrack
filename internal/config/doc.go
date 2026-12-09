@@ -25,4 +25,14 @@
 // built-in plugins are registered here; a plugin package may register its
 // own spec under the same name to replace it. Keys of type [TypeSecret] are
 // masked and checked like any other secret.
+//
+// # Editing
+//
+// [Doc] changes the file's text in place, one value at a time, so comments,
+// key order, blank lines and unknown keys stay as written; a new key goes at
+// the end of its table. [Save] writes the result atomically, keeping the
+// file's permissions, once it passes the same check as [Load], and refuses a
+// file that changed on disk since it was read. [Groups] and [EntryFields]
+// describe every key for the Settings screen: its type, a one-line
+// description and its default.
 package config
