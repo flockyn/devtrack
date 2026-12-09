@@ -1,6 +1,7 @@
 package pipeline_test
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -8,10 +9,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/host"
 	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/internal/store"
 )
 
 // midnight is the time of a task whose events are all at day's midnight.
@@ -44,7 +48,7 @@ func TestBuildDay(t *testing.T) {
 	assert.Equal(t, report.Day{
 		Date:     day,
 		Work:     []report.Entry{{Text: "Support testing", Time: report.TimeRange{From: "09:00", To: "12:00"}}},
-		Meetings: []report.Entry{{Text: "Rollout review", Project: "payment-service"}},
+		Meetings: []report.Entry{{Text: "Rollout review", Time: report.TimeRange{From: "08:00"}, Project: "payment-service"}},
 		Blockers: []report.Entry{{Text: "No DB access"}},
 		Next:     []report.Entry{{Text: "Pair on tokens"}},
 		Tasks: []report.Task{
@@ -317,4 +321,55 @@ func TestBuildDayShowsARequestTheUserOnlyReviewedAsReviewed(t *testing.T) {
 
 		assert.Equal(t, tt.want, got.Tasks[0].Changes[0].State, "%s, approved %v", tt.role, tt.approved)
 	}
+}
+
+func TestBuildDayTimesANoteWithoutARangeByWhenItWasAdded(t *testing.T) {
+	evs := []event.Event{
+		{Type: event.Note, Time: day.Add(14*time.Hour + 5*time.Minute), Kind: "work", Text: "Fix the login form"},
+		{Type: event.Note, Time: day.Add(14 * time.Hour), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
+	}
+
+	got := pipeline.BuildDay(day, evs, nil)
+
+	assert.Equal(t, report.TimeRange{From: "14:05"}, got.Work[0].Time, "without a range")
+	assert.Equal(t, report.TimeRange{From: "10:00", To: "11:00"}, got.Meetings[0].Time, "with a range")
+}
+
+func TestBuildDayTimesBlockersAndNextItemsOnlyByTheirRange(t *testing.T) {
+	evs := []event.Event{
+		{Type: event.Note, Time: day.Add(9 * time.Hour), Kind: "blocker", Text: "No DB access"},
+		{Type: event.Note, Time: day.Add(9 * time.Hour), Kind: "next", Text: "Pair on tokens"},
+		{Type: event.Note, Time: day.Add(13 * time.Hour), Kind: "blocker", Text: "VPN down", TimeFrom: "13:00", TimeTo: "14:00"},
+		{Type: event.Note, Time: day.Add(15 * time.Hour), Kind: "next", Text: "Demo", TimeFrom: "15:00", TimeTo: "16:00"},
+	}
+
+	got := pipeline.BuildDay(day, evs, nil)
+
+	assert.Equal(t, []report.Entry{{Text: "No DB access"}, {Text: "VPN down", Time: report.TimeRange{From: "13:00", To: "14:00"}}}, got.Blockers)
+	assert.Equal(t, []report.Entry{{Text: "Pair on tokens"}, {Text: "Demo", Time: report.TimeRange{From: "15:00", To: "16:00"}}}, got.Next)
+}
+
+func TestBuildDayTimesANoteInTheDaysZone(t *testing.T) {
+	jakarta, err := time.LoadLocation("Asia/Jakarta")
+	require.NoError(t, err)
+	tuesday := time.Date(2026, 12, 1, 0, 0, 0, 0, jakarta)
+	evs := []event.Event{{Type: event.Note, Time: time.Date(2026, 11, 30, 23, 30, 0, 0, time.UTC), Kind: "work", Text: "Early fix"}}
+
+	got := pipeline.BuildDay(tuesday, evs, nil)
+
+	assert.Equal(t, report.TimeRange{From: "06:30"}, got.Work[0].Time)
+}
+
+func TestBuildDayTimesANoteWhoseRangeWasRemovedByItsOldRangeStart(t *testing.T) {
+	dir := t.TempDir()
+	s := store.New(platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}, time.UTC)
+	note := collector.Entry{Kind: "work", Text: "Support QA", TimeFrom: "10:00", TimeTo: "12:00"}.Note(day.Add(14 * time.Hour))
+	changed := event.Event{Kind: "work", Text: "Support QA"}
+	require.NoError(t, s.Append(t.Context(), note, event.Update(note, changed, day.Add(15*time.Hour))))
+	evs, err := s.Day(t.Context(), day)
+	require.NoError(t, err)
+
+	got := pipeline.BuildDay(day, evs, nil)
+
+	assert.Equal(t, []report.Entry{{Text: "Support QA", Time: report.TimeRange{From: "10:00"}}}, got.Work)
 }

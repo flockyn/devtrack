@@ -80,7 +80,7 @@ func TestDailySummarizesTheDay(t *testing.T) {
 	require.NoError(t, d.Run(t.Context()))
 
 	assert.Equal(t, "logs/2026/2026_W10_Mar_02-Mar_06.md", d.Summary.Path)
-	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n", string(d.Summary.Section))
+	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup** · 09:00\n", string(d.Summary.Section))
 }
 
 func TestDailyGivesTheLLMTheDaysCommitChanges(t *testing.T) {
@@ -91,7 +91,7 @@ func TestDailyGivesTheLLMTheDaysCommitChanges(t *testing.T) {
 	model := llms.NewMockLLM(t)
 	model.EXPECT().Complete(mock.Anything, mock.Anything, mock.MatchedBy(func(p string) bool {
 		return strings.Contains(p, `{"v":1,"repo":"app","sha":"aaaaaaa","mode":"stats","body":"Sign out cleanly.","files":[{"path":"auth/session.go","add":3,"del":0}]}`+"\n")
-	})).Return("## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n", nil).Once()
+	})).Return("## Monday - Mar_02\n\n**✅ Done**\n\n- **standup** · 09:00\n", nil).Once()
 	d.Reporter.Merger.LLM = model
 
 	require.NoError(t, d.Run(t.Context()))

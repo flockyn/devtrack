@@ -2,10 +2,12 @@ package cli
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -46,15 +48,20 @@ func TestReportPreviewPrintsThePlainListWithoutAnLLM(t *testing.T) {
 	out, err := run(t, "dev", "report", "preview", "--date", "2026-12-01")
 
 	require.NoError(t, err)
-	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n**✅ Done**\n\n- **Review backlog**\n", out)
+	assert.Regexp(t, `^## Tuesday - Dec_01\n\n- Called the bank\n\n\*\*✅ Done\*\*\n\n- \*\*Review backlog\*\* · \d{2}:\d{2}\n$`, out)
 	got, err := os.ReadFile(path)
 	require.NoError(t, err)
 	assert.Equal(t, doc, string(got), "preview writes nothing")
 }
 
 func TestReportPreviewPrintsTheLLMMerge(t *testing.T) {
-	answer := "## Tuesday - Dec_01\n\n- Review backlog\n- Called the bank\n"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		prompt, _ := io.ReadAll(r.Body)
+		added := regexp.MustCompile(`\*\*Review backlog\*\* · (\d{2}:\d{2})`).FindSubmatch(prompt)
+		if !assert.NotNil(t, added, "the prompt gives the note's time") {
+			return
+		}
+		answer := "## Tuesday - Dec_01\n\n- **Review backlog** · " + string(added[1]) + "\n- Called the bank\n"
 		_ = json.NewEncoder(w).Encode(map[string]any{"content": []map[string]string{{"type": "text", "text": answer}}})
 	}))
 	t.Cleanup(srv.Close)
@@ -66,5 +73,5 @@ func TestReportPreviewPrintsTheLLMMerge(t *testing.T) {
 	out, err := run(t, "dev", "report", "preview", "--date", "2026-12-01")
 
 	require.NoError(t, err)
-	assert.Equal(t, answer, out)
+	assert.Regexp(t, `^## Tuesday - Dec_01\n\n- \*\*Review backlog\*\* · \d{2}:\d{2}\n- Called the bank\n$`, out)
 }

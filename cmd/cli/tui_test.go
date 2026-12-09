@@ -180,7 +180,7 @@ func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
 	got, err := deps.Preview(context.Background(), tuesday)
 
 	require.NoError(t, err)
-	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n**✅ Done**\n\n- **Review backlog**\n", got)
+	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n**✅ Done**\n\n- **Review backlog** · 15:00\n", got)
 }
 
 func TestTUIPreviewDropsTheLinesAnEarlierRunGeneratedAsReportPreviewDoes(t *testing.T) {
@@ -192,7 +192,7 @@ func TestTUIPreviewDropsTheLinesAnEarlierRunGeneratedAsReportPreviewDoes(t *test
 	got, err := deps.Preview(context.Background(), tuesday)
 
 	require.NoError(t, err)
-	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n**✅ Done**\n\n- **Review backlog**\n", got)
+	assert.Equal(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n**✅ Done**\n\n- **Review backlog** · 15:00\n", got)
 	want, err := run(t, "dev", "report", "preview", "--date", "2026-12-01")
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
