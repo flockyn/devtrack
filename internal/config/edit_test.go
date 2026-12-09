@@ -104,6 +104,16 @@ func TestSetAddsARootKeyAfterTheLastRootKey(t *testing.T) {
 		"with no root keys, before the comments that lead the first table")
 }
 
+func TestSetIndentsANewKeyLikeTheKeysAboveIt(t *testing.T) {
+	in := "  version = 1\n\n[[hosts]]\n    type = \"github\"\n\n[pipeline]\n\tremote.webhook = \"https://n8n.example.com/x\"\n"
+	got := set(t, openDoc(t, in), "hosts[0].token", "env:GH")
+	assert.Equal(t, replaced(t, in, "    type = \"github\"\n", "    type = \"github\"\n    token = \"env:GH\"\n"), string(got.Bytes()))
+	got = set(t, openDoc(t, in), "pipeline.remote.trigger", "push")
+	assert.Equal(t, replaced(t, in, "/x\"\n", "/x\"\n\tremote.trigger = \"push\"\n"), string(got.Bytes()))
+	got = set(t, openDoc(t, in), "timezone", "UTC")
+	assert.Equal(t, replaced(t, in, "  version = 1\n", "  version = 1\n  timezone = \"UTC\"\n"), string(got.Bytes()))
+}
+
 func TestSetAddsAKeyBesideDottedKeysAndIntoInlineTables(t *testing.T) {
 	got := set(t, openDoc(t, "version = 1\npipeline.remote.webhook = \"https://n8n.example.com/x\"\n# end\n"),
 		"pipeline.remote.trigger", "push")

@@ -125,23 +125,34 @@ func (d *Doc) insert(path, text string) (*Doc, error) {
 		return d.insertInline(k, name+" = "+text)
 	}
 	if t, ok := d.idx.table(parent); ok {
-		return d.splice(t.end, t.end, name+" = "+text+"\n")
+		return d.splice(t.end, t.end, d.indent(parent)+name+" = "+text+"\n")
 	}
 	if k, ok := d.idx.dotted(parent); ok {
-		return d.splice(k.line[1], k.line[1], relative(path, k.table)+" = "+text+"\n")
+		return d.splice(k.line[1], k.line[1], d.indent(k.table)+relative(path, k.table)+" = "+text+"\n")
 	}
 	if parent == "" {
 		at := d.idx.rootEnd(len(d.data))
 		if len(d.idx.tables) > 0 && at == d.idx.tables[0].header[0] {
 			at = commentsAbove(d.data, at) // they lead the first table
 		}
-		return d.splice(at, at, name+" = "+text+"\n")
+		return d.splice(at, at, d.indent("")+name+" = "+text+"\n")
 	}
 	if strings.HasSuffix(parent, "]") {
 		return nil, fmt.Errorf("no entry %s", parent)
 	}
 	at := d.idx.newTableAt(parent, len(d.data))
 	return d.splice(at, at, "\n["+parent+"]\n"+name+" = "+text+"\n")
+}
+
+// indent is the indentation of the last key written in table, or none.
+func (d *Doc) indent(table string) string {
+	in := ""
+	for _, k := range d.idx.keys {
+		if k.table == table && !k.inline {
+			in = string(d.data[k.line[0]:k.start])
+		}
+	}
+	return in
 }
 
 // insertInline adds the key-value kv to the inline table that is k's value.
