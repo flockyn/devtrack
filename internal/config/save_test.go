@@ -87,3 +87,18 @@ func TestSaveKeepsThePermissionsAndMakesAFileWithSecretsPrivate(t *testing.T) {
 	require.NoError(t, Save(path, []byte(was), []byte("version = 1\n[[hosts]]\ntype = \"github\"\ntoken = \"env:GH\"\n")))
 	assert.Equal(t, os.FileMode(0o640), mode(path), "a reference is no secret")
 }
+
+func TestSaveThroughASymlinkKeepsTheLinkAndChangesTheTarget(t *testing.T) {
+	was := "version = 1\n"
+	target := savedFile(t, was, 0o600)
+	link := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks cannot be made here: %v", err)
+	}
+	require.NoError(t, Save(link, []byte(was), []byte("version = 1\ntimezone = \"UTC\"\n")))
+
+	info, err := os.Lstat(link)
+	require.NoError(t, err)
+	assert.NotZero(t, info.Mode()&os.ModeSymlink, "the link stays a link")
+	assert.Equal(t, "version = 1\ntimezone = \"UTC\"\n", readFile(t, target))
+}

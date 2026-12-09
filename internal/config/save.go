@@ -45,6 +45,10 @@ func Overwrite(path string, data []byte) error {
 // write replaces path with data through a renamed temporary file, keeping
 // path's permissions, without group and other access when cfg holds a secret.
 func write(path string, data []byte, cfg *Config) error {
+	path, err := filepath.EvalSymlinks(path) // replace a link's target, not the link
+	if err != nil {
+		return fmt.Errorf("save config: %w", err)
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return fmt.Errorf("save config: %w", err)
