@@ -348,8 +348,10 @@ func TestTwoDailyRunsStartedTogetherTakeTurns(t *testing.T) {
 
 	waiting(t, secondDone, second)
 	dailyRun(t, w, dir, "2026-12-01", "1")
-	assert.NoDirExists(t, lockDir(dir), "the push releases the lock")
+	// The waiting run may take the freed lock at once, so check who holds it.
 	finished(t, secondDone, second)
+	assert.Empty(t, output(second)[0], "the push releases the lock, so no takeover")
+	assert.Equal(t, "2\n", lockFile(t, dir, "execution"))
 	dailyRun(t, w, dir, "2026-12-02", "2")
 	assert.NoDirExists(t, lockDir(dir))
 
