@@ -227,14 +227,18 @@
         });
     });
     if (tabs.length) pick(tabs[0]);
+    // The label says whether the copy worked, then goes back to Copy.
     document.querySelectorAll('.copy').forEach(function (btn) {
+        var label = btn.querySelector('.copy-label');
+        var say = function (text) {
+            label.textContent = text;
+            clearTimeout(btn.timer);
+            btn.timer = setTimeout(function () { label.textContent = 'Copy'; }, 2000);
+        };
         btn.addEventListener('click', function () {
             var text = btn.parentNode.querySelector('.cmd-text').textContent;
-            navigator.clipboard.writeText(text).then(function () {
-                btn.textContent = 'Copied';
-                clearTimeout(btn.timer);
-                btn.timer = setTimeout(function () { btn.textContent = 'Copy'; }, 2000);
-            });
+            var copy = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
+            copy.then(function () { say('Copied'); }).catch(function () { say('Copy failed'); });
         });
     });
 
