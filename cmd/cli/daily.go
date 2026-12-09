@@ -65,6 +65,7 @@ func newDailyCmd() *cobra.Command {
 				Lookup:   lookup,
 				Reporter: rep,
 				Log:      cmd.ErrOrStderr(),
+				State:    paths.State,
 			}
 			if err := d.UseOutputs(cfg); err != nil {
 				return err
@@ -82,6 +83,7 @@ func newDailyCmd() *cobra.Command {
 			}
 			a.Outputs = d.Outputs
 			d.Archive = a.Auto
+			d.Archived = a.Archived
 			if err := d.UseLogRepo(repo); err != nil {
 				return err
 			}

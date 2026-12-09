@@ -389,3 +389,17 @@ func TestCommitPushesTheWrittenEventsAndTheFilesInOneCommit(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, last.IsZero(), "the checkpoint is set")
 }
+
+func TestCommitAfterWritingADayBeforeTheCheckpointCommitsTheFiles(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9)), note("c", at(3, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(3, 18)))
+	unchanged(t, m.store.Path(at(1, 0)))
+	require.NoError(t, m.repo.Write(t.Context(), at(1, 18)))
+
+	require.NoError(t, m.repo.Commit(t.Context(), "docs: 2026-12-01", File{Path: "logs/2026/12-01.md", Content: []byte("# Log\n")}))
+
+	assert.Equal(t, "docs: 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
+	assert.Equal(t, "# Log", remoteFile(t, remote, "logs/2026/12-01.md"))
+}

@@ -45,6 +45,19 @@ func TestFallbackRunsOnlyWithoutAWebhookThatDay(t *testing.T) {
 	assert.Len(t, onceADay(t, w, other, state).Out, 1, "the webhook of another day does not count")
 }
 
+func TestOnceADayRunsACaughtUpEarlierDayAgain(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	earlier := map[string]any{"v": 1, "day": "2026-03-02", "events": 5}
+	state := onceADay(t, w, earlier, map[string]any{}).StaticData
+	state = onceADay(t, w, map[string]any{"v": 1, "day": "2026-03-03", "events": 2}, state).StaticData
+
+	res := onceADay(t, w, map[string]any{"v": 1, "day": "2026-03-02", "events": 6}, state)
+
+	require.Len(t, res.Out, 1, "the next day's run catches the earlier day up")
+	assert.Equal(t, map[string]any{"day": "2026-03-02", "fallback": false, "rerun": false}, res.Out[0])
+}
+
 func TestOnceADayForgetsOldDays(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)

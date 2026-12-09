@@ -238,6 +238,20 @@ func TestDailyArchivesLastInEitherMode(t *testing.T) {
 	}
 }
 
+func TestDailyArchivesAfterAFailedLookup(t *testing.T) {
+	d, _, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+	archived := false
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) {
+		archived = true
+		return archive.Plan{}, nil
+	}
+
+	require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+	assert.True(t, archived)
+}
+
 func TestDailyOnlyPartlyFailsWhenTheArchiveFails(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
@@ -564,4 +578,435 @@ func TestUseRemoteInLocalModeLeavesTheRunAlone(t *testing.T) {
 
 	assert.Nil(t, d.Notify)
 	assert.Nil(t, d.Lookup.Asker)
+}
+
+// reportedAt is when the runs that report day in the tests read its events.
+var reportedAt = day.Add(17 * time.Hour)
+
+// clock returns a clock stopped at at.
+func clock(at time.Time) func() time.Time {
+	return func() time.Time { return at }
+}
+
+func TestDailyRecordsEachDayWhenItReadItsEvents(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	require.NoError(t, d.Run(t.Context()))
+	d.Day = d.Day.AddDate(0, 0, 1)
+	lateNote(t, d, day)
+	now := time.Now().Add(2 * time.Hour)
+	d.Now = func() time.Time {
+		now = now.Add(time.Minute)
+		return now
+	}
+
+	require.NoError(t, d.Run(t.Context()))
+
+	got := reported(t, d)
+	assert.True(t, got["2026-03-03"].After(got["2026-03-02"]), "the run's own day %v is read after the caught-up day %v", got["2026-03-03"], got["2026-03-02"])
+}
+
+// reported returns the days recorded as reported in d's state dir.
+func reported(t *testing.T, d *pipeline.Daily) map[string]time.Time {
+	t.Helper()
+	got, err := pipeline.ReadReported(d.State)
+	require.NoError(t, err)
+	return got
+}
+
+func TestDailyRecordsWhenItReportedTheDay(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	d.Now = clock(reportedAt)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
+}
+
+func TestDailyRecordsNoReportOfADayItDidNotFinish(t *testing.T) {
+	tests := map[string]func(t *testing.T, d *pipeline.Daily){
+		"failed": func(_ *testing.T, d *pipeline.Daily) {
+			d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
+		},
+		"summarize failed": func(_ *testing.T, d *pipeline.Daily) {
+			d.Reporter.Filename = "{{"
+		},
+	}
+	for name, fail := range tests {
+		t.Run(name, func(t *testing.T) {
+			d, _, _ := newDaily(t)
+			d.State = t.TempDir()
+			d.Now = clock(reportedAt)
+			fail(t, d)
+
+			require.Error(t, d.Run(t.Context()))
+
+			assert.Empty(t, reported(t, d))
+		})
+	}
+}
+
+func TestDailyRecordsTheReportThatWentOutDespiteAFailedLookup(t *testing.T) {
+	for _, mode := range []string{config.ModeLocal, config.ModeRemote} {
+		t.Run(mode, func(t *testing.T) {
+			d, _, _ := newDaily(t)
+			d.State = t.TempDir()
+			d.Now = clock(reportedAt)
+			if mode == config.ModeRemote {
+				remoteDaily(t, d)
+			}
+			require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+			d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+
+			require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+
+			assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
+		})
+	}
+}
+
+func TestDailyForgetsTheReportsOfDaysItNoLongerCatchesUp(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	d.Now = clock(reportedAt)
+	own := d.Day
+	for _, back := range []int{8, 7, 0} {
+		d.Day = own.AddDate(0, 0, -back)
+		require.NoError(t, d.Run(t.Context()))
+	}
+
+	assert.Equal(t, map[string]time.Time{"2026-02-23": reportedAt, "2026-03-02": reportedAt}, reported(t, d))
+}
+
+func TestDailyRecordsTheReportEvenWhenOnlyTheArchiveFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	d.Now = clock(reportedAt)
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
+
+	require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+
+	assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
+}
+
+// reportedDaily returns a local run of the day after day, whose state dir
+// records day as reported now, an hour after its events were written, and
+// the reports its output publishes.
+func reportedDaily(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, published *[]output.Report) {
+	t.Helper()
+	d, log, _ = newDaily(t)
+	d.State = t.TempDir()
+	require.NoError(t, d.Run(t.Context()))
+	before := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), before, before))
+	d.Day = d.Day.AddDate(0, 0, 1)
+	log.Reset()
+	published = &[]output.Report{}
+	o := outputs.NewMockOutput(t)
+	o.EXPECT().Publish(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r output.Report) error {
+		*published = append(*published, r)
+		return nil
+	}).Maybe()
+	d.Outputs = []output.Output{o}
+	return d, log, published
+}
+
+// lateNote adds a note to day at 21:00, written an hour after its report.
+func lateNote(t *testing.T, d *pipeline.Daily, day time.Time) {
+	t.Helper()
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Note, Time: day.Add(21 * time.Hour), Kind: "work", Text: "hotfix"}.Sealed()))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), later, later))
+}
+
+// days returns the days of reports, as YYYY-MM-DD.
+func days(reports []output.Report) []string {
+	var out []string
+	for _, r := range reports {
+		out = append(out, r.Day.Format(time.DateOnly))
+	}
+	return out
+}
+
+func TestDailyCatchesUpADayChangedAfterItsReport(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	lateNote(t, d, day)
+	first := reported(t, d)["2026-03-02"]
+
+	require.NoError(t, d.Run(t.Context()))
+
+	require.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(*published))
+	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup** · 09:00\n- **hotfix** · 21:00\n", string((*published)[0].Section))
+	assert.Empty(t, (*published)[1].Section, "the run's own day has no events")
+	assert.Regexp(t, `^catch-up: 2026-03-02 changed after its report; rebuilding it\ncollect: 2 events\n`, log.String())
+	assert.Contains(t, reported(t, d), "2026-03-03")
+	assert.True(t, reported(t, d)["2026-03-02"].After(first), "recorded again")
+}
+
+func TestDailyGoesOnPastAFailedCatchUpAndTriesItAgainNextRun(t *testing.T) {
+	d, log, _ := reportedDaily(t)
+	lateNote(t, d, day)
+	first := reported(t, d)["2026-03-02"]
+	var published []output.Report
+	broken := true
+	o := outputs.NewMockOutput(t)
+	o.EXPECT().Publish(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r output.Report) error {
+		if broken && r.Day.Day() == 2 {
+			return errors.New("drive offline")
+		}
+		published = append(published, r)
+		return nil
+	})
+	d.Outputs = []output.Output{o}
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	assert.EqualError(t, err, "partly failed: catch-up 2026-03-02: outputs: drive offline")
+	assert.Equal(t, []string{"2026-03-03"}, days(published))
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 failed: outputs: drive offline\n")
+	assert.Equal(t, first, reported(t, d)["2026-03-02"], "not recorded")
+	assert.Contains(t, reported(t, d), "2026-03-03")
+
+	broken, published = false, nil
+	require.NoError(t, d.Run(t.Context()))
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(published))
+}
+
+// twoLateDays makes d's run day the day after day, with day and the day
+// before reported and changed since.
+func twoLateDays(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, published *[]output.Report) {
+	t.Helper()
+	d, log, published = reportedDaily(t)
+	own := d.Day
+	d.Day = day.AddDate(0, 0, -1)
+	require.NoError(t, d.Run(t.Context()))
+	d.Day = own
+	lateNote(t, d, day.AddDate(0, 0, -1))
+	lateNote(t, d, day)
+	log.Reset()
+	*published = nil
+	return d, log, published
+}
+
+func TestDailyCatchesUpADayWhoseFileTimeIsCoarserThanItsReport(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	lateNote(t, d, day)
+	coarse := reported(t, d)["2026-03-02"].Add(-time.Second)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), coarse, coarse))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(*published))
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 changed after its report; rebuilding it\n")
+}
+
+func TestDailyCatchesUpADayWhoseDiffsAloneChanged(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	require.NoError(t, d.Store.AppendDiffs(t.Context(), day, diffs.Record{Repo: "api", SHA: "abc1234", Mode: "stats", Files: []diffs.File{{Path: "main.go", Add: 3}}}))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.DiffsPath(day), later, later))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(*published))
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 changed after its report; rebuilding it\n")
+}
+
+func TestDailyCatchesUpNoDayOfAnArchivedYear(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	lateNote(t, d, day)
+	d.Archived = func(year int) bool { return year == day.Year() }
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-03"}, days(*published))
+	assert.NotContains(t, log.String(), "catch-up")
+}
+
+// latePushes makes d's run day the day after day, with a push on its day
+// and a late one on day, both of a branch on the VPN host gitlab.
+func latePushes(t *testing.T) *pipeline.Daily {
+	t.Helper()
+	d, _, _ := reportedDaily(t)
+	for _, at := range []time.Time{day.Add(21 * time.Hour), day.AddDate(0, 0, 1).Add(10 * time.Hour)} {
+		require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: at, Remote: remote, Branch: "feature"}.Sealed()))
+	}
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), later, later))
+	return d
+}
+
+func TestDailyAsksOnceARunWhetherToKeepWaitingForAHost(t *testing.T) {
+	d := latePushes(t)
+	asker := outputs.NewMockAsker(t)
+	asker.EXPECT().KeepWaiting(mock.Anything, "gitlab").Return(false, nil).Once()
+	l, f := vpnLookup(100, vpnHost(owning(t)))
+	f.holdAt = 1
+	l.Asker = asker
+	d.Lookup = l
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{vpnURL}, f.checked, "checked on the caught-up day alone")
+	assert.Equal(t, []string{"gitlab: lookup skipped earlier in this run"}, d.Found.Notes)
+}
+
+func TestDailyWaitsOnceARunForAHostUnreachableByTheDeadline(t *testing.T) {
+	d := latePushes(t)
+	l, f := vpnLookup(100, vpnHost(owning(t)))
+	l.Deadline = start.Add(90 * time.Second)
+	d.Lookup = l
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{vpnURL, vpnURL, vpnURL}, f.checked, "one wait, on the caught-up day")
+	assert.Equal(t, []string{"gitlab: lookup skipped earlier in this run"}, d.Found.Notes)
+}
+
+func TestDailyCatchesUpSeveralLateDaysOldestFirst(t *testing.T) {
+	d, log, published := twoLateDays(t)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-01", "2026-03-02", "2026-03-03"}, days(*published))
+	assert.Regexp(t, `^catch-up: 2026-03-01 changed after its report; rebuilding it\n(.*\n)*`+
+		`catch-up: 2026-03-02 changed after its report; rebuilding it\n`, log.String())
+}
+
+func TestDailyFailsWithEveryFailureOfTheRun(t *testing.T) {
+	d, _, _ := twoLateDays(t)
+	own := d.Day
+	o := newAlertingOutput(t)
+	o.MockOutput.EXPECT().Publish(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r output.Report) error {
+		if r.Day.Before(own) {
+			return errors.New("drive offline")
+		}
+		return nil
+	})
+	var alerted string
+	o.MockAlerter.EXPECT().Alert(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, text string) error {
+		alerted = text
+		return nil
+	}).Once()
+	d.Outputs = []output.Output{o}
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	for _, want := range []string{"catch-up 2026-03-01: outputs: drive offline", "catch-up 2026-03-02: outputs: drive offline", "archive: "} {
+		assert.ErrorContains(t, err, want)
+		assert.Contains(t, alerted, want)
+	}
+}
+
+// remoteDaily turns d into a remote mode run whose webhook calls go to sent,
+// each after a push through its day.
+func remoteDaily(t *testing.T, d *pipeline.Daily) (sent *[]string, pushed *[]string) {
+	t.Helper()
+	d.Mode = config.ModeRemote
+	sent, pushed = &[]string{}, &[]string{}
+	d.Push = func(_ context.Context, through time.Time) error {
+		*pushed = append(*pushed, through.Format(time.DateOnly))
+		return nil
+	}
+	d.Notify = func(_ context.Context, p remotemode.Payload) error {
+		assert.Contains(t, *pushed, p.Day, "pushed before the webhook")
+		*sent = append(*sent, p.Day)
+		return nil
+	}
+	return sent, pushed
+}
+
+func TestDailyInRemoteModeCallsTheWebhookForTheCaughtUpDayAndItsOwn(t *testing.T) {
+	d, log, _ := reportedDaily(t)
+	sent, _ := remoteDaily(t, d)
+	lateNote(t, d, day)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, *sent)
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 changed after its report; rebuilding it\n")
+}
+
+func TestDailyCatchesUpNothingWhenThePushStartsTheReport(t *testing.T) {
+	d, log, _ := reportedDaily(t)
+	_, pushed := remoteDaily(t, d)
+	d.PushStarts = true
+	lateNote(t, d, day)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-03"}, *pushed, "the push holds the changed day")
+	assert.NotContains(t, log.String(), "catch-up")
+}
+
+func TestDailyCatchesUpOnlyRecentDaysChangedAfterTheirReport(t *testing.T) {
+	tests := map[string]func(t *testing.T, d *pipeline.Daily){
+		"unchanged since its report": func(*testing.T, *pipeline.Daily) {},
+		"older than 7 days": func(t *testing.T, d *pipeline.Daily) {
+			lateNote(t, d, day)
+			d.Day = d.Day.AddDate(0, 0, 7)
+		},
+		"never reported": func(t *testing.T, d *pipeline.Daily) {
+			lateNote(t, d, day.AddDate(0, 0, -1))
+		},
+	}
+	for name, setUp := range tests {
+		t.Run(name, func(t *testing.T) {
+			d, log, published := reportedDaily(t)
+			setUp(t, d)
+
+			require.NoError(t, d.Run(t.Context()))
+
+			assert.Equal(t, []string{d.Day.Format(time.DateOnly)}, days(*published))
+			assert.NotContains(t, log.String(), "catch-up")
+		})
+	}
+}
+
+func TestDailyStartsFromNoReportedDaysWhenTheirFileIsMissingOrUnreadable(t *testing.T) {
+	tests := map[string]struct {
+		content []byte // nil leaves the file out
+		logged  bool
+	}{
+		"missing": {},
+		"empty":   {content: []byte{}, logged: true},
+		"corrupt": {content: []byte(`{"2026-03-01":`), logged: true},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			d, log, _ := newDaily(t)
+			d.State = t.TempDir()
+			d.Now = clock(reportedAt)
+			if tt.content != nil {
+				require.NoError(t, os.WriteFile(filepath.Join(d.State, "daily.reported"), tt.content, 0o600))
+			}
+
+			require.NoError(t, d.Run(t.Context()))
+
+			assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
+			assert.Equal(t, tt.logged, strings.Contains(log.String(), "catch-up: cannot read the reported days, starting without them: "), log.String())
+		})
+	}
+}
+
+func TestDailyOnlyPartlyFailsAndStillArchivesWhenItCannotRecordTheReport(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.State = t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(d.State, "daily.reported", "in-the-way"), 0o700))
+	archived := false
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) {
+		archived = true
+		return archive.Plan{}, nil
+	}
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	assert.ErrorContains(t, err, "record 2026-03-02: ")
+	assert.True(t, archived)
+	assert.Contains(t, log.String(), "record: 2026-03-02 failed: ")
 }
