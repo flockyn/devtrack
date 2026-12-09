@@ -69,8 +69,8 @@ func GeneratedPath(day time.Time) string {
 	return path.Join(store.EventsDir, day.Format("2006/01/02")+".generated.md")
 }
 
-// Write writes the store's unpushed and changed days through the day of
-// through, and the settings, into the log repo without committing them.
+// Write writes the day of through and the store's unpushed and changed days
+// before it, and the settings, into the log repo without committing them.
 func (r *Repo) Write(ctx context.Context, through time.Time) error {
 	r.written = nil
 	started := time.Now()
@@ -126,9 +126,9 @@ func (r *Repo) Commit(ctx context.Context, message string, files ...File) error 
 // times and small clock steps; a day read again without changes is a no-op.
 const fileTimeSlack = 2 * time.Second
 
-// days returns the store days through the day of through that are on or
-// after the checkpoint day, or whose file changed since the last sync,
-// leaving out the archived years.
+// days returns the store days through the day of through that are the day
+// of through, on or after the checkpoint day, or whose file changed since the
+// last sync, leaving out the archived years.
 func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]time.Time, error) {
 	all, err := r.store.Days(ctx, time.Time{}, through)
 	if err != nil {
@@ -148,7 +148,7 @@ func (r *Repo) days(ctx context.Context, cp checkpoint, through time.Time) ([]ti
 		if err != nil {
 			return nil, err
 		}
-		if due {
+		if due || day.AddDate(0, 0, 1).After(through) {
 			days = append(days, day)
 		}
 	}

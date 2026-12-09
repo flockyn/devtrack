@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
@@ -159,6 +160,41 @@ func TestDailyCommitsTheReportOfADayChangedAfterItsRunWithTheNextRun(t *testing.
 	tuesday := section(t, remote, "## Tuesday - Dec_01\n")
 	assert.Contains(t, tuesday, "- **Review backlog**\n")
 	assert.Contains(t, tuesday, "- **Hotfix login**\n", "entries added in the same second come in either order")
+}
+
+// setReported records in the state dir that day was reported at.
+func setReported(t *testing.T, state, day string, at time.Time) {
+	t.Helper()
+	b, err := json.Marshal(map[string]time.Time{day: at})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(state, "daily.reported"), b, 0o600))
+}
+
+func TestDailyCommitsTheReportOfADayChangedAfterItsRunButPushedBeforeTheNextOne(t *testing.T) {
+	remote := useLogRepo(t, "")
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	_, err = run(t, "dev", "add", "Review backlog", "--date", "2026-12-01")
+	require.NoError(t, err)
+	_, err = run(t, "dev", "daily", "--date", "2026-12-01", "--skip-lookup")
+	require.NoError(t, err)
+	// A note added while the next day's run waits, after its catch-up and before its push.
+	_, err = run(t, "dev", "add", "Hotfix login", "--date", "2026-12-01")
+	require.NoError(t, err)
+	setReported(t, paths.State, "2026-12-01", time.Now().Add(time.Minute))
+	_, err = run(t, "dev", "daily", "--date", "2026-12-02", "--skip-lookup")
+	require.NoError(t, err)
+	require.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.jsonl"), "Hotfix login", "pushed by the next run")
+	added := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(paths.Data, "events", "2026", "12", "01.jsonl"), added, added))
+	setReported(t, paths.State, "2026-12-01", added.Add(-time.Hour))
+
+	out, err := run(t, "dev", "daily", "--date", "2026-12-03", "--skip-lookup")
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "catch-up: 2026-12-01 changed after its report; rebuilding it\n")
+	assert.Equal(t, "2", fixtures.Git(t, remote, "rev-list", "--count", "--grep=docs: 2026-12-01", "HEAD"))
+	assert.Contains(t, section(t, remote, "## Tuesday - Dec_01\n"), "- **Hotfix login**\n")
 }
 
 // section returns the part of the W49 report on the remote's HEAD from
