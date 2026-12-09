@@ -625,6 +625,19 @@ func TestDailyRecordsNoReportOfADayItDidNotFinish(t *testing.T) {
 	}
 }
 
+func TestDailyForgetsTheReportsOfDaysItNoLongerCatchesUp(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	d.Started = reportedAt
+	own := d.Day
+	for _, back := range []int{8, 7, 0} {
+		d.Day = own.AddDate(0, 0, -back)
+		require.NoError(t, d.Run(t.Context()))
+	}
+
+	assert.Equal(t, map[string]time.Time{"2026-02-23": reportedAt, "2026-03-02": reportedAt}, reported(t, d))
+}
+
 func TestDailyRecordsTheReportEvenWhenOnlyTheArchiveFails(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.State = t.TempDir()

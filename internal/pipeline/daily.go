@@ -325,12 +325,21 @@ func ReadReported(state string) (map[string]time.Time, error) {
 	return got, nil
 }
 
+// catchUpDays is how many days before its own a run rebuilds.
+const catchUpDays = 7
+
 // recordReported records in the state dir that the report of day was built
-// at.
+// at, forgetting the days too old for its catch-up.
 func recordReported(state string, day, at time.Time) error {
 	got, err := ReadReported(state)
 	if err != nil {
 		return err
+	}
+	oldest := day.AddDate(0, 0, -catchUpDays).Format(time.DateOnly)
+	for d := range got {
+		if d < oldest {
+			delete(got, d)
+		}
 	}
 	got[day.Format(time.DateOnly)] = at
 	b, err := json.Marshal(got)
