@@ -124,8 +124,8 @@ func TestRowsCutALongTextToTheWidth(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{"2026-12-01": {
 		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: strings.Repeat("word ", 20)},
 	}}}
-	row := line(sized(t, newModel(t, f), 60).View(), 4)
-	assert.Equal(t, 60, len([]rune(row)), row)
+	row := line(sized(t, newModel(t, f), 80).View(), 4)
+	assert.Equal(t, 80, len([]rune(row)), row)
 	assert.Contains(t, row, "word…  manual")
 }
 
@@ -235,4 +235,46 @@ func TestTheSelectedRowHasAnAccentBarAndABackground(t *testing.T) {
 	assert.Contains(t, line(view, 4), "38;5;214;48;5;236m▌", "the accent bar")
 	assert.NotContains(t, line(view, 5), "48;5;236")
 	assert.Contains(t, line(view, 5), "38;5;111m● commit")
+}
+
+// longNames is a day whose project, repo, branch and texts are all long.
+func longNames() *fake {
+	return &fake{days: map[string][]event.Event{"2026-12-01": {
+		{ID: "n1", Type: event.Note, Time: at(8, 0), Kind: "work", Project: "customer-portal-frontend-redesign",
+			Text: "Review the backlog with the whole team before the planning session starts"},
+		{ID: "c1", Type: event.Commit, Time: at(9, 30), Repo: "customer-portal-frontend-redesign",
+			Branch: "feature/a-very-long-branch-name", Subject: "Fix the login redirect loop on expired sessions"},
+	}}}
+}
+
+// screens are the keys that open each screen checked for its width.
+var screens = map[string][]tea.KeyMsg{
+	"list":          nil,
+	"split preview": {key("p")},
+}
+
+func TestNoLineIsWiderThanTheScreen(t *testing.T) {
+	for name, keys := range screens {
+		for _, width := range []int{60, 80, 100, 120} {
+			view := press(t, sized(t, newModel(t, longNames()), width), keys...).View()
+			for i, l := range strings.Split(view, "\n") {
+				assert.LessOrEqual(t, lipgloss.Width(l), width, "%s at %d, line %d: %q", name, width, i, l)
+			}
+		}
+	}
+}
+
+func TestALongProjectIsCutAndTheTextKeepsItsRoom(t *testing.T) {
+	view := sized(t, newModel(t, longNames()), 80).View()
+	assert.Contains(t, line(view, 4), "Review the backlog")
+	assert.True(t, strings.HasSuffix(line(view, 4), "  manual  #customer-porta…"), line(view, 4))
+
+	view = sized(t, newModel(t, longNames()), 60).View()
+	assert.NotContains(t, line(view, 4), "manual", "no source column below 70 columns")
+	assert.Contains(t, line(view, 4), "Review the")
+
+	view = press(t, sized(t, newModel(t, longNames()), 100), key("p")).View()
+	for i := 4; i < 6; i++ {
+		assert.Equal(t, 48, lipgloss.Width(strings.Split(line(view, i), " │ ")[0]), "the list keeps its half: %q", line(view, i))
+	}
 }

@@ -164,10 +164,15 @@ func (m Model) list(source bool, width int) string {
 			sel++
 		}
 	}
-	l := look{width: width, source: source}
+	l := look{width: width, source: source && width >= sourceMin}
 	for _, e := range evs {
 		l.project = max(l.project, lipgloss.Width(project(e)))
 	}
+	room := width - rowFixed - textMin - 2
+	if l.source {
+		room -= 2 + sourceWidth
+	}
+	l.project = max(0, min(l.project, projectMax, room))
 	var b strings.Builder
 	for i, e := range evs {
 		l.selected, l.pending = i == sel, i == at
@@ -193,6 +198,10 @@ const (
 	timeWidth   = 11
 	kindWidth   = 10
 	sourceWidth = 6
+	rowFixed    = 2 + timeWidth + 2 + kindWidth + 2 // the bar, time and kind with their gaps
+	projectMax  = 16                                // a longer project is cut
+	textMin     = 12                                // the project column narrows to leave the text this
+	sourceMin   = 70                                // a narrower row has no source column
 )
 
 // row is one entry: its time, kind, text, source and project, the selected
@@ -225,16 +234,15 @@ func (m Model) row(e event.Event, l look) string {
 		right += in(base, "  ") + in(s.dim, fmt.Sprintf("%-*s", sourceWidth, src))
 	}
 	if l.project > 0 {
-		right += in(base, "  ") + in(s.accent, fmt.Sprintf("%*s", l.project, project(e)))
+		right += in(base, "  ") + in(s.accent, fmt.Sprintf("%*s", l.project, cut(project(e), l.project)))
 	}
-	fixed := 2 + timeWidth + 2 + kindWidth + 2
 	text, meta := entryText(e)
-	text, meta = fit(text, meta, max(0, l.width-fixed-lipgloss.Width(right)))
+	text, meta = fit(text, meta, max(0, l.width-rowFixed-lipgloss.Width(right)))
 	middle := in(base, text)
 	if meta != "" {
 		middle += in(base, " ") + in(s.dim, meta)
 	}
-	pad := max(0, l.width-fixed-lipgloss.Width(right)-lipgloss.Width(middle))
+	pad := max(0, l.width-rowFixed-lipgloss.Width(right)-lipgloss.Width(middle))
 	return bar + in(s.dim, fmt.Sprintf("%-*s", timeWidth, e.When(m.day.Location()))) + in(base, "  ") +
 		in(s.kind(e.Label()), fmt.Sprintf("%-*s", kindWidth, "● "+e.Label())) + in(base, "  ") +
 		middle + in(base, strings.Repeat(" ", pad)) + right
