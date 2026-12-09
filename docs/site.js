@@ -139,6 +139,30 @@
         });
     }
 
+    // How it works: on wide screens it pins under the nav and steps through the stages.
+    var how = byId('how');
+    if (how) {
+        var inner = byId('how-in');
+        var bar = byId('how-bar');
+        var steps = how.querySelectorAll('.step');
+        measures.push(function () {
+            var pin = !still.matches && window.innerWidth >= 760;
+            how.classList.toggle('pinned', pin);
+            var progress = 1;
+            if (pin) {
+                var box = how.getBoundingClientRect();
+                var nav = parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 64;
+                progress = clamp((nav - box.top) / Math.max(1, box.height - inner.offsetHeight - 112));
+            }
+            var at = pin ? Math.min(steps.length - 1, Math.floor(progress * steps.length)) : -1;
+            bar.style.width = (progress * 100).toFixed(1) + '%';
+            steps.forEach(function (s, k) {
+                s.classList.toggle('done', at >= 0 && k <= at);
+                s.classList.toggle('off', at >= 0 && k !== at);
+            });
+        });
+    }
+
     root.classList.toggle('motion', !still.matches);
     if (still.addEventListener) still.addEventListener('change', function () { root.classList.toggle('motion', !still.matches); });
 

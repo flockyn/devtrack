@@ -129,6 +129,11 @@ h2 { margin: 0 0 48px; font-size: 40px; font-weight: 700; letter-spacing: -0.02e
 .step { padding: 28px 24px 8px 0; transition: opacity .35s; }
 .step p { margin: 0 0 18px; font-size: 15px; line-height: 1.6; color: var(--muted); }
 .step .step-label { margin-bottom: 14px; font: 13px var(--mono); color: var(--amber); transition: color .35s; }
+.how.pinned { height: 1700px; }
+.how.pinned .how-in { position: sticky; top: var(--nav); padding-top: 40px; }
+.how.pinned .step-label { color: var(--dim); }
+.how.pinned .step.done .step-label { color: var(--amber); }
+.how.pinned .step.off { opacity: .4; }
 .step code { display: block; padding: 10px 12px; border-radius: 8px; background: var(--raised); font-size: 12px; }
 
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; }
