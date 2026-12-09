@@ -283,6 +283,21 @@ func TestAfterMidnightTheOpenDayIsYesterdayAndTheUncountedDayAfterStaysHidden(t 
 	assert.Equal(t, "2026-12-02", f.asked[len(f.asked)-1])
 }
 
+func TestAClockBehindTheOpenDayNamesItsDateAndOnlyGoesBack(t *testing.T) {
+	f := twoEntries()
+	m := sized(t, newModel(t, f), 80)
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, -1) }
+	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Tue 01 "), line(m.View(), 0))
+
+	next, cmd := m.Update(key("right"))
+	assert.Nil(t, cmd, "→ loads nothing")
+	assert.Contains(t, next.(Model).View(), "[Tue 01")
+
+	m = press(t, m, key("left"))
+	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Today "), line(m.View(), 0))
+	assert.Contains(t, m.View(), "[Mon 30")
+}
+
 // typeText sends s to m as one key per rune.
 func typeText(t *testing.T, m Model, s string) Model {
 	t.Helper()
