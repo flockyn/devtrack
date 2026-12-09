@@ -137,6 +137,11 @@ func (m Model) keyLines(width int) (lines []string, sel int) {
 		title = strings.ToUpper(entryName(s.doc, s.list(), s.entry)) + st.dim.Render(" · "+s.entry)
 	}
 	lines = append(lines, cut(title, width))
+	for _, p := range s.problems {
+		if s.entry != "" && p.Key == s.entry {
+			lines = append(lines, cut(st.kind(collector.KindBlocker).Render("✗ "+p.Message), width))
+		}
+	}
 	items := s.items()
 	labelWidth := 0
 	for _, it := range items {
