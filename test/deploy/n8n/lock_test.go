@@ -82,7 +82,7 @@ func waitFor(nodes map[string][]map[string]any, wait float64) map[string][]map[s
 func guardDir(dir string) string { return lockDir(dir) + ".takeover" }
 
 // slowCat gives cmd's shell a cat function that stalls after it reads a
-// lock's since file: until gate opens, or for a second when gate is "".
+// lock's since file until gate opens.
 // A function, as Git for Windows' sh puts its own cat first on PATH.
 func slowCat(t *testing.T, cmd *exec.Cmd, gate string) {
 	t.Helper()
@@ -629,13 +629,36 @@ func TestAStoppedTakeoverRemovesItsGuard(t *testing.T) {
 	dir := emptyClone(t)
 	staleLock(t, dir, 1201*time.Second)
 	cmd := command(t, load(t, dailyFile), "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
-	slowCat(t, cmd, "")
-	done := background(t, cmd)
-	require.Eventually(t, func() bool { _, err := os.Stat(guardDir(dir)); return err == nil },
-		5*time.Second, 10*time.Millisecond, "the run takes the guard")
-	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
-	require.Error(t, <-done)
+	stopAtGuard(t, cmd, "mkdir", func() {})
 	assert.NoDirExists(t, guardDir(dir), "the guard goes with the run")
+}
+
+func TestAStoppedRunLeavesAGuardTakenAfterItsOwn(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows can't send SIGTERM; the lock runs only under Linux sh")
+	}
+	dir := emptyClone(t)
+	staleLock(t, dir, 1201*time.Second)
+	cmd := command(t, load(t, dailyFile), "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
+	// Another run takes the guard once this one has removed its own.
+	stopAtGuard(t, cmd, "rmdir", func() { require.NoError(t, os.Mkdir(guardDir(dir), 0o755)) })
+	assert.DirExists(t, guardDir(dir), "the other run's guard stays")
+}
+
+// stopAtGuard runs cmd until its step ("mkdir" or "rmdir") on the takeover
+// guard, holds it there, calls before, then stops the run with SIGTERM.
+func stopAtGuard(t *testing.T, cmd *exec.Cmd, step string, before func()) {
+	t.Helper()
+	gate := t.TempDir()
+	cmd.Args[2] = string(fixtures.N8nFile(t, "slowguard.sh")) + cmd.Args[2]
+	cmd.Env = append(os.Environ(), "GUARD_GATE="+filepath.ToSlash(gate), "GUARD_STEP="+step)
+	done := background(t, cmd)
+	require.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(gate, step)); return err == nil },
+		10*time.Second, 10*time.Millisecond, "the run does %s at the guard", step)
+	before()
+	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	openGate(t, gate)
+	require.Error(t, <-done, "the run stops")
 }
 
 // brokenLock leaves a lock in the clone at dir as staleLock does, whose
