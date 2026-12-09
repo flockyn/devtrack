@@ -83,6 +83,7 @@ func newDailyCmd() *cobra.Command {
 			}
 			a.Outputs = d.Outputs
 			d.Archive = a.Auto
+			d.Archived = a.Archived
 			if err := d.UseLogRepo(repo); err != nil {
 				return err
 			}

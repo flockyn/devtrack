@@ -814,6 +814,17 @@ func TestDailyCatchesUpADayWhoseDiffsAloneChanged(t *testing.T) {
 	assert.Contains(t, log.String(), "catch-up: 2026-03-02 changed after its report; rebuilding it\n")
 }
 
+func TestDailyCatchesUpNoDayOfAnArchivedYear(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	lateNote(t, d, day)
+	d.Archived = func(year int) bool { return year == day.Year() }
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-03"}, days(*published))
+	assert.NotContains(t, log.String(), "catch-up")
+}
+
 func TestDailyCatchesUpSeveralLateDaysOldestFirst(t *testing.T) {
 	d, log, published := twoLateDays(t)
 

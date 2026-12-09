@@ -36,7 +36,10 @@ type Daily struct {
 	PushStarts bool
 	// Archive archives a finished year once due; nil skips it.
 	Archive func(ctx context.Context, now time.Time) (archive.Plan, error)
-	Log     io.Writer
+	// Archived reports whether year is archived, so its days are not
+	// caught up; nil archives none.
+	Archived func(year int) bool
+	Log      io.Writer
 	// State is the state dir that records when each day was reported; ""
 	// records nothing. Now is the clock; nil is the system clock.
 	State string
@@ -170,9 +173,9 @@ func (d *Daily) catchUp(ctx context.Context) error {
 	return partial
 }
 
-// lateDays returns the days before the run's, at most catchUpDays back,
-// recorded as reported and changed since, oldest first. When the log repo's
-// push starts the report, the push already names them, so it returns none.
+// lateDays returns the days before the run's, at most catchUpDays back and
+// outside the archived years, recorded as reported and changed since, oldest
+// first. With the push trigger the push already names them, so it returns none.
 func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
 	if d.State == "" || d.PushStarts {
 		return nil, nil
@@ -181,7 +184,7 @@ func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
 	for back := catchUpDays; back > 0; back-- {
 		day := d.Day.AddDate(0, 0, -back)
 		at, ok := d.reported[day.Format(time.DateOnly)]
-		if !ok {
+		if !ok || d.Archived != nil && d.Archived(day.Year()) {
 			continue
 		}
 		changed, err := d.Store.DayChanged(ctx, day)
