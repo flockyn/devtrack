@@ -34,9 +34,10 @@
 // removed. Secrets show masked or as env:NAME and are never put in an input.
 // Changes go to a copy of the file's text, changed in place; ctrl+s saves
 // it once it is valid, asking first when the file changed on disk, and
-// offers devtrack install after a change that needs it. Leaving with
-// unsaved changes asks to save, discard or stay. OnlySettings is Settings
-// alone, for "devtrack config edit".
+// offers devtrack install after a change that needs it. A save calls
+// Deps.Reload, so the Today view uses the new config at once. Leaving with
+// unsaved changes, by esc or a first ctrl+c, asks to save, discard or stay.
+// OnlySettings is Settings alone, for "devtrack config edit".
 //
 // OnlyForm is the form alone, for "devtrack add": saving or esc quits it.
 //

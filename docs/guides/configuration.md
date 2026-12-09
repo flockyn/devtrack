@@ -35,24 +35,30 @@ description. The file stays the source of truth; editing it by hand keeps workin
 
 - `↑` `↓` select a key, and `tab` `shift+tab` the next or previous section.
 - `enter` edits the key: text, a number, a list (`a` adds a line, `d` removes it, `K` `J` move it),
-  `collect.aliases` as `path = name` lines, or the days to run.
+  `collect.aliases` as `path = name` lines, or the days to run. An alias line splits at its last `=`; quote a path
+  that holds ` = `, as in `"~/code/a = b" = name`. Empty lines are dropped. `ctrl+s` in a text input sets it, then
+  saves.
 - `space` turns an on/off key on or off, or moves a choice such as `pipeline.mode` to its next value.
 - `x` removes the key from the file, so its default applies.
-- `a` adds a code host, output or diff override, of the kind you choose; `D` removes the selected one, or the
-  `[llm]`.
+- `a` adds a code host, output or diff override, of the kind you choose; `D` removes the selected one, or, on the
+  LLM's `provider` row, the `[llm]`.
 - `n` goes to the next problem, `ctrl+s` saves, and `esc` goes back; with unsaved changes it asks to save, discard
-  or stay.
+  or stay. So does a first `ctrl+c`; a second one quits.
 
 Each value is checked as it is typed, with the same rules as `config validate`. A new code host or output asks for its
 required keys. Secrets are never shown: a key marked *secret* below shows as `********` or as its `env:NAME`, and
 editing one asks for a new value or an `env:NAME` reference, flagged when the variable is not set in your shell.
 
 Saving changes only the values that changed, in place: comments, key order, blank lines and anything Settings doesn't
-show stay as they were, and a new key goes at the end of its table. The whole new file must pass `config validate`
-first; otherwise nothing is written and each problem shows next to its key. The file is replaced atomically and keeps
-its permissions, readable only by you once it holds a secret. If the file changed on disk since Settings opened it,
-saving asks before overwriting it. After a change to `collect.roots` or `[schedule]`, Settings offers to run
-`devtrack install`, which those take effect with.
+show stay as they were, and a new key goes at the end of its table, indented like its neighbours, with the file's
+line endings. Removing an entry also removes the comments right above and after it. Saving checks the whole new file
+as `config validate` does, except that an `env:` reference to an unset variable is flagged rather than refused; with
+a problem nothing is written and each problem shows next to its key. The file is replaced atomically, through a
+symlink to its target, keeping your permissions but never group or other access. If the file changed on disk since
+Settings opened it, saving asks before overwriting it. The Today view uses the saved config at once: its time zone,
+aliases, redaction, schedule and archive. After a change to `timezone`, `collect.roots` or `[schedule]`, or one that
+makes `devtrack install` start the Telegram bot (`pipeline.mode` set to local, or a Telegram output added), Settings
+offers to run `devtrack install`, which those take effect with.
 
 ### Secrets
 
