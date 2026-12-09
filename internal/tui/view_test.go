@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +21,13 @@ import (
 // sized returns m after the terminal reports width columns.
 func sized(t *testing.T, m Model, width int) Model {
 	t.Helper()
-	next, cmd := m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+	return sizedTo(t, m, width, 24)
+}
+
+// sizedTo returns m after the terminal reports width by height.
+func sizedTo(t *testing.T, m Model, width, height int) Model {
+	t.Helper()
+	next, cmd := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	return do(t, next.(Model), cmd)
 }
 
@@ -263,14 +270,22 @@ func TestEachPanelShowsOnlyItsOwnKeys(t *testing.T) {
 	tests := map[string]string{
 		"i": "enter add  tab complete  ctrl+f form  esc cancel",
 		"a": "tab ↑↓ field  enter save  esc cancel",
-		"?": "esc back  q quit",
-		"s": "esc back  q quit",
+		"?": "↑↓ pgup pgdn home end scroll  esc back  q quit",
+		"s": "↑↓ pgup pgdn home end scroll  esc back  q quit",
 		"d": "y delete  any other key cancel",
 	}
 	for k, want := range tests {
 		m := press(t, sized(t, newModel(t, twoEntries()), 120), key(k))
 		assert.Equal(t, []string{want}, lastLines(m.View(), 1), k)
 	}
+}
+
+func TestTheScrollHintsTakeNoMoreLinesAt60Columns(t *testing.T) {
+	m := press(t, sized(t, newModel(t, twoEntries()), 60), key("?"))
+	assert.Equal(t, []string{"", "↑↓ pgup pgdn home end scroll  esc back  q quit"}, lastLines(m.View(), 2))
+
+	m = press(t, sized(t, newModel(t, twoEntries()), 60), key("p"))
+	assert.Equal(t, []string{"↑↓ select  pgup pgdn home end scroll  r run daily", "p esc close  q quit"}, lastLines(m.View(), 2))
 }
 
 func TestTheSelectedRowHasAnAccentBarAndABackground(t *testing.T) {
@@ -312,6 +327,10 @@ var screens = map[string][]tea.KeyMsg{
 	"list":           nil,
 	"split preview":  {key("p")},
 	"help":           {key("?")},
+	"status":         {key("s")},
+	"run":            {key("r")},
+	"add form":       {key("a")},
+	"edit form":      {key("e")},
 	"delete confirm": {key("d")},
 	"quick add": append([]tea.KeyMsg{key("i")},
 		runes("! Waiting for the customer portal review with the whole team 14:00-15:00 #cu")...),
@@ -379,7 +398,7 @@ func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
 	view := m.View()
 	fits(view)
 	assert.Equal(t, "01", selectedRow(t, view))
-	assert.Contains(t, view, "\n  ↓ 11 more\n")
+	assert.Contains(t, view, "\n  ↓ 10 more\n")
 	assert.NotContains(t, view, "  ↑ ")
 
 	for i := 2; i <= 20; i++ {
@@ -388,7 +407,7 @@ func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
 		fits(view)
 		assert.Equal(t, fmt.Sprintf("%02d", i), selectedRow(t, view))
 	}
-	assert.Contains(t, view, "\n  ↑ 11 more\n")
+	assert.Contains(t, view, "\n  ↑ 10 more\n")
 	assert.NotContains(t, view, "  ↓ ")
 
 	for i := 19; i >= 1; i-- {
@@ -397,6 +416,135 @@ func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
 		fits(view)
 		assert.Equal(t, fmt.Sprintf("%02d", i), selectedRow(t, view))
 	}
-	assert.Contains(t, view, "\n  ↓ 11 more\n")
+	assert.Contains(t, view, "\n  ↓ 10 more\n")
 	assert.NotContains(t, view, "  ↑ ")
+}
+
+func TestTheTodayViewFillsTheTerminalWithTheFooterAtTheBottom(t *testing.T) {
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := sizedTo(t, newModel(t, twoEntries()), width, height)
+		view := m.View()
+		if !assertFrame(t, view, width, height, "\n"+m.statusLine(true)+"\n"+m.hints(listKeys)) {
+			continue
+		}
+		assert.True(t, strings.HasPrefix(line(view, 0), "devtrack › Today"), view)
+		assert.Equal(t, "", line(view, 6), "%dx%d: space under the list:\n%s", width, height, view)
+		if height < 24 {
+			assert.NotContains(t, view, "╭", "%dx%d: the box makes way for the list:\n%s", width, height, view)
+			continue
+		}
+		foot := len(splitLines(m.hints(listKeys))) + 2
+		assert.True(t, strings.HasPrefix(line(view, height-foot-1), "╰"), "%dx%d: the box sits above the footer:\n%s", width, height, view)
+	}
+}
+
+func TestTheTodayViewLaysOutAgainOnAResize(t *testing.T) {
+	m := sizedTo(t, newModel(t, twentyEntries()), 80, 50)
+	m = sizedTo(t, press(t, m, key("down"), key("down"), key("down")), 60, 12)
+	view := m.View()
+	assertFrame(t, view, 60, 12, "\n"+m.statusLine(true)+"\n"+m.hints(listKeys))
+	assert.Equal(t, "04", selectedRow(t, view))
+}
+
+// longDay is a day of n manual entries ten minutes apart, with a preview
+// that has a line for each.
+func longDay(n int) *fake {
+	var evs []event.Event
+	preview := "## Tuesday - Dec_01\n\n"
+	for i := range n {
+		text := fmt.Sprintf("Entry %03d", i+1)
+		evs = append(evs, event.Event{ID: fmt.Sprint(i), Type: event.Note, Time: at(6, 0).Add(time.Duration(i) * 10 * time.Minute),
+			Kind: "work", Text: text})
+		preview += "- " + text + "\n"
+	}
+	return &fake{days: map[string][]event.Event{"2026-12-01": evs}, preview: preview}
+}
+
+// footFor is the footer of the screen name, open on m.
+func footFor(m Model, name string) string {
+	if m.settings != nil {
+		return "\n" + m.settingsStatus() + "\n" + m.hints(m.settings.hints())
+	}
+	switch name {
+	case "help", "status", "run":
+		return "\n" + m.hints(panelKeys)
+	case "split preview":
+		return "\n" + m.statusLine(true) + "\n" + m.hints(previewKeys)
+	case "add form", "edit form":
+		return formFoot(m)
+	case "delete confirm":
+		return "\n" + m.statusLine(true) + "\n" + m.hints(deleteKeys)
+	case "quick add", "quick add error":
+		return "\n" + m.statusLine(true) + "\n" + m.hints(addKeys)
+	}
+	return "\n" + m.statusLine(true) + "\n" + m.hints(listKeys)
+}
+
+// assertSelectionShows checks that view shows the selected entry's row and,
+// in the preview, its marked line; Settings and the other panels have none.
+func assertSelectionShows(t *testing.T, m Model, view, at string) {
+	t.Helper()
+	panel := m.panel
+	if m.form != nil {
+		panel = "" // the list shows above the form
+	}
+	if m.settings != nil || (panel != "" && panel != previewTitle) {
+		return
+	}
+	text, _ := entryText(m.events[m.sel])
+	if panel == previewTitle {
+		if m.mark() >= 0 {
+			assert.Contains(t, view, "▌ - "+text, "%s: the marked line shows:\n%s", at, view)
+		}
+		if m.width() < splitWidth {
+			return
+		}
+	}
+	for _, l := range strings.Split(view, "\n") {
+		if strings.HasPrefix(l, "▌ ") && strings.Contains(l, text[:9]) {
+			return
+		}
+	}
+	assert.Failf(t, "no selected row", "%s: %q\n%s", at, text, view)
+}
+
+func TestEveryViewLaysOutAgainOnAResize(t *testing.T) {
+	type start struct {
+		screen, name string
+		m            Model
+	}
+	days := map[string]func() *fake{"long names": longNames, "long day": func() *fake { return longDay(100) }}
+	var starts []start
+	for _, size := range [][2]int{{120, 50}, {61, 13}, {200, 80}} {
+		from := fmt.Sprintf("from %dx%d", size[0], size[1])
+		for day, f := range days {
+			for name, keys := range screens {
+				m := sizedTo(t, newModel(t, f()), size[0], size[1])
+				if day == "long day" {
+					m = press(t, m, slices.Repeat([]tea.KeyMsg{key("down")}, 79)...) // entry 80
+				}
+				starts = append(starts, start{name, fmt.Sprintf("%s, %s, %s", name, day, from), press(t, m, keys...)})
+			}
+		}
+		for name, keys := range settingsScreens {
+			m := sizedTo(t, settingsModel(t, newConfig()), size[0], size[1])
+			starts = append(starts, start{name, name + ", " + from, press(t, m, keys...)})
+		}
+	}
+	for _, s := range starts {
+		for _, width := range []int{60, 80, 120} {
+			for height := 12; height <= 50; height++ {
+				m := sizedTo(t, s.m, width, height)
+				view := m.View()
+				at := fmt.Sprintf("%s, to %dx%d", s.name, width, height)
+				if !assertFrame(t, view, width, height, footFor(m, s.screen)) {
+					t.Log(at)
+					continue
+				}
+				assert.True(t, strings.HasPrefix(line(view, 0), "devtrack › "), "%s: the header is first:\n%s", at, view)
+				assertSelectionShows(t, m, view, at)
+			}
+		}
+	}
 }

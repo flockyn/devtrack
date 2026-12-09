@@ -7,6 +7,11 @@ devtrack › Today › Quick add                 ‹ Mon 30 2  [Tue 01 4]  Wed 0
   10:00-11:00  ● meeting   Planning                                 manual      
   11:00        ● blocker   Waiting for VPN access                   manual      
 
+
+
+
+
+
 add › Late 25:00-26:00 
 ────────────────────────────────────────────────────────────────────────────────
 error    invalid time range "25:00-26:00": use HH:MM-HH:MM, such as 09:00-10:30 

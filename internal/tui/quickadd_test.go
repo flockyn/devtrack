@@ -187,3 +187,27 @@ func TestTabCompletesAProjectBeforeTheTimeRange(t *testing.T) {
 	m = press(t, m, key("tab"))
 	assert.Contains(t, m.View(), "add › Review #shop 09:00-10:00")
 }
+
+func TestThePromptSitsAboveTheFooterAndTheListKeepsTheSelection(t *testing.T) {
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := sizedTo(t, newModel(t, twentyEntries()), width, height)
+		for range 15 {
+			m = press(t, m, key("down"))
+		}
+		m = typeText(t, press(t, m, key("i")), "> Ship it")
+		view := m.View()
+		foot := "\n" + m.statusLine(true) + "\n" + m.hints(addKeys)
+		if !assertFrame(t, view, width, height, foot) {
+			continue
+		}
+		assert.Equal(t, "16", selectedRow(t, view), "%dx%d:\n%s", width, height, view)
+		above := strings.Split(view, "\n")[:height-len(splitLines(foot))]
+		if height < 24 {
+			assert.True(t, strings.HasPrefix(above[len(above)-1], "add › > Ship it"), "%dx%d: the prompt is last:\n%s", width, height, view)
+			continue
+		}
+		panel := splitLines(m.parsePanel())
+		assert.Equal(t, panel, above[len(above)-len(panel):], "%dx%d: the parse panel is last:\n%s", width, height, view)
+	}
+}

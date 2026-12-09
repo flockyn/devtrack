@@ -15,13 +15,16 @@ const previewTitle = "Preview"
 const splitWidth = 100
 
 // previewKeys are the preview's key hints.
-var previewKeys = [][][2]string{{{"↑↓", "select"}, {"r", "run daily"}, {"p esc", "close"}, {"q", "quit"}}}
+var previewKeys = [][][2]string{{{"↑↓", "select"}, {"pgup pgdn home end", "scroll"}, {"r", "run daily"}, {"p esc", "close"}, {"q", "quit"}}}
 
 // onPreviewKey handles a key while the preview is open.
 func (m Model) onPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "up", "k", "down", "j":
 		m.moveSel(msg.String())
+		m.showMark()
+	case "pgup", "pgdown", "home", "end":
+		m.scrollBy(msg.String())
 	case "r":
 		m.panel, m.body = "", ""
 		return m.open(runTitle, m.deps.Run, true)
@@ -33,35 +36,59 @@ func (m Model) onPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// showMark scrolls the preview to keep its marked line in view.
+func (m *Model) showMark() {
+	if m.panel != previewTitle {
+		return
+	}
+	if mark := m.mark(); mark >= 0 {
+		text, room := m.panelText()
+		_, m.scroll = m.scrolled(pane{lines: text, sel: mark, top: m.scroll}, room)
+	}
+}
+
 // previewView is the day's report section beside the list, or across the
 // whole width on a terminal narrower than splitWidth.
 func (m Model) previewView() string {
-	width := m.width()
-	var b strings.Builder
-	b.WriteString(m.header(previewTitle))
-	if width < splitWidth {
-		b.WriteString(strings.Join(m.reportLines(width), "\n") + "\n")
-	} else {
-		b.WriteString(m.style.summary(m.events) + "\n")
-		b.WriteString(m.style.rule.Render(strings.Repeat("─", width)) + "\n")
-		leftWidth := width/2 - 2
-		left, _ := m.list(false, leftWidth)
-		b.WriteString(m.style.sideBySide(left, m.reportLines(width-leftWidth-3), leftWidth))
+	head, foot := m.previewFrame()
+	text, room := m.panelText()
+	report, _ := m.scrollLines(text, m.scroll, room)
+	if m.width() < splitWidth {
+		return m.frame(screen{head, strings.Join(report, "\n"), "", foot})
 	}
-	b.WriteString("\n" + m.statusLine(true) + "\n")
-	b.WriteString(m.hints(previewKeys))
-	return b.String()
+	left, _ := m.listRows(false, m.leftWidth(), room)
+	left = padTo(left, room) // the column rule runs down the body
+	return m.frame(screen{head, m.style.sideBySide(left, report, m.leftWidth()), "", foot})
+}
+
+// previewFrame is what shows around the preview: the header, with the
+// summary and a rule when the list is beside it, and the status line and keys.
+func (m Model) previewFrame() (head, foot string) {
+	head = m.header(previewTitle)
+	if m.width() >= splitWidth {
+		head += m.style.summary(m.events) + "\n" + m.style.rule.Render(strings.Repeat("─", m.width())) + "\n"
+	}
+	return head, "\n" + m.statusLine(true) + "\n" + m.hints(previewKeys)
+}
+
+// leftWidth is the width of the list beside the preview.
+func (m Model) leftWidth() int { return m.width()/2 - 2 }
+
+// reportWidth is the width of the report section: beside the list, or
+// across the whole width.
+func (m Model) reportWidth() int {
+	if m.width() < splitWidth {
+		return m.width()
+	}
+	return m.width() - m.leftWidth() - 3
 }
 
 // reportLines is the report section cut to width, the line that came from
 // the selected entry marked with an accent bar and a background.
 func (m Model) reportLines(width int) []string {
 	s := m.style
-	lines := strings.Split(strings.TrimRight(m.body, "\n"), "\n")
-	mark := -1
-	if m.sel < len(m.events) {
-		mark = reportLine(lines, m.events[m.sel])
-	}
+	lines := m.bodyLines()
+	mark := m.mark()
 	out := make([]string, len(lines))
 	for i, l := range lines {
 		l = cut(l, width-2)
@@ -76,6 +103,18 @@ func (m Model) reportLines(width int) []string {
 	}
 	return out
 }
+
+// mark is the index of the report's line that came from the selected
+// entry, or -1.
+func (m Model) mark() int {
+	if m.sel >= len(m.events) {
+		return -1
+	}
+	return reportLine(m.bodyLines(), m.events[m.sel])
+}
+
+// bodyLines is the open panel's text, a line each, without trailing blank ones.
+func (m Model) bodyLines() []string { return strings.Split(strings.TrimRight(m.body, "\n"), "\n") }
 
 // reportLine is the index of the first of lines that came from e, the one
 // with its text or subject that is not a heading, or -1.

@@ -63,6 +63,7 @@ type Model struct {
 	formLine     string // the quick-add line the form was opened from, which esc returns to
 	panel        string // the title of the open text panel, if any
 	body         string // the open text panel's text
+	scroll       int    // the first line of the open panel's text that shows
 	input        textinput.Model
 	cols         int       // the terminal's width, 0 until it is known
 	height       int       // the terminal's height, 0 until it is known
@@ -150,11 +151,17 @@ func (m Model) load() tea.Cmd {
 }
 
 // Update handles a key or a finished load, then scrolls the list to keep
-// the selected row in view.
+// the selected row in view and the open panel within its text.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
-	if n, ok := next.(Model); ok && n.panel == "" && n.form == nil && n.settings == nil && !n.settingsOnly {
-		_, n.top, _ = n.shownRows()
+	if n, ok := next.(Model); ok && n.settings == nil && !n.settingsOnly && !n.formOnly {
+		n.top = n.listTop()
+		if n.panel == "" {
+			n.scroll = 0
+		} else {
+			text, room := n.panelText()
+			_, n.scroll = n.scrollLines(text, n.scroll, room)
+		}
 		next = n
 	}
 	return next, cmd
@@ -165,6 +172,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.cols, m.height = msg.Width, msg.Height
+		m.showMark()
 	case tea.KeyMsg:
 		return m.onKeyMsg(msg)
 	case configMsg:
@@ -248,7 +256,8 @@ func (m Model) onPanel(msg panelMsg) (tea.Model, tea.Cmd) {
 		}
 		msg.body += "\n" + errNote(msg.err) + "\n"
 	}
-	m.panel, m.body = msg.title, msg.body
+	m.panel, m.body, m.scroll = msg.title, msg.body, 0
+	m.showMark()
 	if msg.reload {
 		return m, m.load()
 	}
@@ -341,7 +350,7 @@ var (
 	}
 	formKeys   = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}
 	addKeys    = [][][2]string{{{"enter", "add"}, {"tab", "complete"}, {"ctrl+f", "form"}, {"esc", "cancel"}}}
-	panelKeys  = [][][2]string{{{"esc", "back"}, {"q", "quit"}}}
+	panelKeys  = [][][2]string{{{"↑↓ pgup pgdn home end", "scroll"}, {"esc", "back"}, {"q", "quit"}}}
 	deleteKeys = [][][2]string{{{"y", "delete"}, {"any other key", "cancel"}}}
 )
 
@@ -359,12 +368,35 @@ func (m Model) open(title string, fn func(context.Context, time.Time) (string, e
 // onPanelKey handles a key while a panel is open.
 func (m Model) onPanelKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
+	case "up", "k", "down", "j", "pgup", "pgdown", "home", "end":
+		m.scrollBy(msg.String())
 	case "esc":
 		m.panel, m.body = "", ""
 	case "q":
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+// scrollBy scrolls the open panel's text a line, a page, or to its top or
+// end for key; Update keeps it within the text.
+func (m *Model) scrollBy(key string) {
+	text, room := m.panelText()
+	page := max(1, room-2)
+	switch key {
+	case "up", "k":
+		m.scroll--
+	case "down", "j":
+		m.scroll++
+	case "pgup":
+		m.scroll -= page
+	case "pgdown":
+		m.scroll += page
+	case "home":
+		m.scroll = 0
+	case "end":
+		m.scroll = len(text)
+	}
 }
 
 // projectsMsg is the known projects the form suggests.

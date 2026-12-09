@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -97,6 +98,46 @@ func TestEEditsTheSelectedNote(t *testing.T) {
 	assert.Empty(t, f.saved)
 	assert.Contains(t, m.View(), `✓ Updated "Review the backlog"`)
 	assert.Contains(t, m.View(), "Review the backlog")
+}
+
+func TestTheFormSitsAboveTheFooterUnderTheList(t *testing.T) {
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := sizedTo(t, newModel(t, twentyEntries()), width, height)
+		for range 15 {
+			m = press(t, m, key("down"))
+		}
+		m = press(t, m, key("e"))
+		view := m.View()
+		foot := formFoot(m)
+		if !assertFrame(t, view, width, height, foot) {
+			continue
+		}
+		above := strings.Split(view, "\n")[:height-len(splitLines(foot))]
+		fields := splitLines(m.form.view())
+		assert.Equal(t, fields, above[len(above)-len(fields):], "%dx%d: the form is last:\n%s", width, height, view)
+		assert.Equal(t, "16", selectedRow(t, view), "%dx%d: the list shows the entry:\n%s", width, height, view)
+	}
+}
+
+// formFoot is the form's footer: the status line when there is a status,
+// then the key hints.
+func formFoot(m Model) string {
+	if m.note == "" {
+		return "\n" + m.hints(formKeys)
+	}
+	return "\n" + m.statusLine(false) + "\n" + m.hints(formKeys)
+}
+
+func TestTheDeleteQuestionSitsAboveTheKeyHints(t *testing.T) {
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := press(t, sizedTo(t, newModel(t, twoEntries()), width, height), key("d"))
+		view := m.View()
+		if assertFrame(t, view, width, height, "\n"+m.statusLine(true)+"\n"+m.hints(deleteKeys)) {
+			assert.Contains(t, m.statusLine(true), `Delete "Review backlog"? y/n`)
+		}
+	}
 }
 
 func TestERefusesAGitEvent(t *testing.T) {

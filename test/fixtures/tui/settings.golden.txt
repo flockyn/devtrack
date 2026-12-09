@@ -12,14 +12,18 @@ Sections           │ SCHEDULE · when the daily run happens
   Outputs          │ 
   Archive          │ 
   Diffs            │ 
-
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ schedule.days                                                                │
-│ Days to run, from mon to sun.                                                │
-│ Not set: the default applies.                                                │
-│ Takes effect after devtrack install, which Settings offers to run when you   │
-│ save.                                                                        │
-╰──────────────────────────────────────────────────────────────────────────────╯
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ ╭─────────────────────────────────────────────────────────╮
+                   │ │ schedule.days                                           │
+                   │ │ Days to run, from mon to sun.                           │
+                   │ │ Not set: the default applies.                           │
+                   │ │ Takes effect after devtrack install, which Settings     │
+                   │ │ offers to run when you save.                            │
+                   │ ╰─────────────────────────────────────────────────────────╯
 
                                                                          ✓ valid
 ↑↓ key  tab section │ enter edit  space toggle  x reset to default
