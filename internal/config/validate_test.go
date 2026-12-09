@@ -36,6 +36,7 @@ mode = "remote"
 webhook = "https://n8n.example.com/hook"
 secret = "env:HOOK"
 trigger = "push"
+drive_format = "pdf"
 [archive]
 grace = "0d"
 include = []
@@ -61,6 +62,7 @@ func TestValidateReportsBadValues(t *testing.T) {
 		"bad webhook":        {doc: "[pipeline.remote]\nwebhook = \"n8n\"\n", key: "pipeline.remote.webhook", want: `"n8n" is not an http or https URL`},
 		"bad trigger":        {doc: "[pipeline.remote]\ntrigger = \"cron\"\n", key: "pipeline.remote.trigger", want: `"cron" is not a trigger; use webhook or push`},
 		"empty trigger":      {doc: "[pipeline.remote]\ntrigger = \"\"\n", key: "pipeline.remote.trigger", want: `"" is not a trigger; use webhook or push`},
+		"bad drive format":   {doc: "[pipeline.remote]\ndrive_format = \"word\"\n", key: "pipeline.remote.drive_format", want: `"word" is not a Drive format; use docx, pdf, odt, rtf, html, txt, gdoc or md`},
 		"bad secret ref":     {doc: "[pipeline.remote]\nsecret = \"env:A-B\"\n", key: "pipeline.remote.secret", want: `"A-B" is not a valid environment variable name`},
 		"bad archive name":   {doc: "[archive]\nname = \"{{\"\n", key: "archive.name"},
 		"relative log repo":  {doc: "[log_repo]\npath = \"worklog\"\n", key: "log_repo.path", want: `"worklog" is relative; use an absolute path or one starting with ~/`},

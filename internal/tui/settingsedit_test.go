@@ -69,9 +69,9 @@ func TestSpaceFlipsAnOnOffKeyAndMovesAChoice(t *testing.T) {
 
 	m = section(t, newConfig(), 5)
 	m = press(t, m, key("space"))
-	assert.Equal(t, "▌ mode            local [remote] ●", rowOf(t, m.View(), "mode"))
+	assert.Equal(t, "▌ mode                local [remote] ●", rowOf(t, m.View(), "mode"))
 	m = press(t, m, key("enter"))
-	assert.Equal(t, "▌ mode            [local] remote ●", rowOf(t, m.View(), "mode"), "enter moves it too")
+	assert.Equal(t, "▌ mode                [local] remote ●", rowOf(t, m.View(), "mode"), "enter moves it too")
 }
 
 func TestXResetsAKeyToItsDefault(t *testing.T) {
