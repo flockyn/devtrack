@@ -32,6 +32,7 @@ var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
 type fake struct {
 	days    map[string][]event.Event
 	asked   []string // the days asked for, YYYY-MM-DD
+	counted []string // the days counted, YYYY-MM-DD
 	added   []string // the quick-add lines, as "YYYY-MM-DD line"
 	ran     []string // the days run, YYYY-MM-DD
 	removed []string // the ids of removed notes
@@ -85,6 +86,7 @@ func (f *fake) deps() Deps {
 		},
 		Count: func(_ context.Context, day time.Time) (int, error) {
 			d := day.Format(time.DateOnly)
+			f.counted = append(f.counted, d)
 			return len(f.days[d]), f.countErr[d]
 		},
 		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
@@ -228,10 +230,35 @@ func TestArrowsChangeTheDay(t *testing.T) {
 	assert.Contains(t, m.View(), "[Mon 30")
 	assert.Contains(t, m.View(), "Monday work")
 
-	m = press(t, m, key("right"), key("right"))
-	assert.Contains(t, m.View(), "[Wed 02")
+	m = press(t, m, key("right"))
+	assert.Contains(t, m.View(), "[Tue 01")
 	assert.NotContains(t, m.View(), "Monday work")
-	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01", "2026-12-02"}, f.asked)
+	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01"}, f.asked)
+}
+
+func TestRightOnTodayStaysOnTodayAndLoadsNothing(t *testing.T) {
+	f := twoEntries()
+	m := newModel(t, f)
+	asked, counted := slices.Clone(f.asked), slices.Clone(f.counted)
+
+	for _, k := range []string{"right", "l"} {
+		next, cmd := m.Update(key(k))
+		assert.Nil(t, cmd, "%s loads nothing", k)
+		m = do(t, next.(Model), cmd)
+	}
+
+	assert.Contains(t, m.View(), "[Tue 01")
+	assert.Equal(t, asked, f.asked)
+	assert.Equal(t, counted, f.counted)
+}
+
+func TestTheStoreIsNeverAskedForAFutureDay(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("left"), key("right"), key("right"))
+
+	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01"}, f.asked)
+	assert.Equal(t, []string{"2026-11-30", "2026-11-29", "2026-12-01", "2026-11-30"}, f.counted)
+	assert.Contains(t, m.View(), "[Tue 01")
 }
 
 // typeText sends s to m as one key per rune.

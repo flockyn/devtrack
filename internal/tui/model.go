@@ -130,14 +130,16 @@ func (m Model) Init() tea.Cmd {
 	return m.load()
 }
 
-// load reads the model's day and counts the entries of its neighbours.
+// load reads the model's day and counts the entries of its neighbours,
+// leaving out the day after today.
 func (m Model) load() tea.Cmd {
 	ctx, day, read, count, reported := m.ctx, m.day, m.deps.Day, m.deps.Count, m.deps.Reported
+	today := m.daysAgo() <= 0
 	return func() tea.Msg {
 		evs, err := read(ctx, day)
 		msg := dayMsg{day: day, events: evs, err: err}
 		for i, offset := range []int{-1, 1} {
-			if count != nil {
+			if count != nil && (offset < 0 || !today) {
 				msg.counts[i], msg.countErr[i] = count(ctx, day.AddDate(0, 0, offset))
 			}
 		}
@@ -534,10 +536,21 @@ func (m *Model) closePrompt() {
 	m.input.Blur()
 }
 
-// moveDay moves to the day n days away and loads it.
+// moveDay moves to the day n days away and loads it, though never past today.
 func (m Model) moveDay(n int) (tea.Model, tea.Cmd) {
+	if n > m.daysAgo() {
+		return m, nil
+	}
 	m.day, m.events, m.sel, m.note = m.day.AddDate(0, 0, n), nil, 0, ""
 	return m, m.load()
+}
+
+// daysAgo is how many days before today the open day is.
+func (m Model) daysAgo() int {
+	loc := m.day.Location()
+	now := m.now().In(loc)
+	date := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+	return int(date(now).Sub(date(m.day)).Hours() / 24)
 }
 
 // byTime returns evs sorted by the time they show: a note's range start,
