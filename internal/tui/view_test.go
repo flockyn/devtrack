@@ -86,11 +86,17 @@ func TestHeaderNamesTheOpenDay(t *testing.T) {
 }
 
 func TestHeaderKeepsOnlyTheOpenDayWhenTheStripDoesNotFit(t *testing.T) {
-	m := press(t, sized(t, newModel(t, twoEntries()), 60), key("i"))
+	m := press(t, sized(t, newModel(t, twoEntries()), 50), key("i"))
 	head := line(m.View(), 0)
-	assert.Equal(t, 60, lipgloss.Width(head), head)
+	assert.Equal(t, 50, lipgloss.Width(head), head)
 	assert.True(t, strings.HasPrefix(head, "devtrack › Today › Quick add "), head)
 	assert.True(t, strings.HasSuffix(head, " [Tue 01 2]"), head)
+	assert.NotContains(t, head, "‹", head)
+
+	head = line(press(t, sized(t, newModel(t, twoEntries()), 50), key("left"), key("i")).View(), 0)
+	assert.True(t, strings.HasPrefix(head, "devtrack › Yesterday › Quick add "), head)
+	assert.True(t, strings.HasSuffix(head, " [Mon 30 –]"), head)
+	assert.NotContains(t, head, "‹", head)
 
 	head = line(press(t, sized(t, newModel(t, twoEntries()), 80), key("i")).View(), 0)
 	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 –  [Tue 01 2]"), "the strip fits at 80: %s", head)
