@@ -104,3 +104,14 @@ func TestDemoFitsWithoutScrollingFromLaptopsDownTo640(t *testing.T) {
 	}
 	assert.Less(t, scale(390), smallest, "at 390px the demo should scroll rather than shrink to %.3f", scale(390))
 }
+
+// The TUI fills the terminal: the status line and key hints stay on its last
+// lines while the body between them and the header takes what is left.
+func TestDemoKeepsTheFooterOnTheTerminalsLastLines(t *testing.T) {
+	t.Parallel()
+	last := regexp.MustCompile(`(?s)<div class="tui-foot">\s*<div class="tui-status">.*?</div>\s*<div class="tui-hints" id="t-hints">.*?</div>\s*</div>(\s*</div>){5}\s*<figcaption>`)
+	assert.True(t, last.MatchString(fixtures.Read(t, page)), "%s does not end the demo's terminal with a footer holding the status line and key hints", page)
+	fixtures.Has(t, "docs/site.css", ".tui-body { flex: 1; min-height: 0; display: flex; flex-direction: column;", "does not lay the demo's terminal out as a full-height column")
+	fixtures.Has(t, "docs/site.css", ".tui-main { flex: 1; min-height: 0;", "does not let the demo's body take the room between header and footer")
+	fixtures.Has(t, "docs/site.css", ".tui-foot { flex: none;", "lets the demo's footer shrink or grow")
+}
