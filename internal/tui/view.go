@@ -156,9 +156,10 @@ type look struct {
 }
 
 // list is the day's rows, width wide, with the source column when source,
-// and the quick-add entry dimmed at its place.
-func (m Model) list(source bool, width int) string {
-	evs, sel, at := m.events, m.sel, -1
+// and the quick-add entry dimmed at its place; sel is the selected row.
+func (m Model) list(source bool, width int) (rows []string, sel int) {
+	evs, at := m.events, -1
+	sel = m.sel
 	if pending, ok := m.pending(); ok {
 		at = sort.Search(len(evs), func(i int) bool {
 			return evs[i].When(m.day.Location()) > pending.When(m.day.Location())
@@ -177,12 +178,33 @@ func (m Model) list(source bool, width int) string {
 		room -= 2 + sourceWidth
 	}
 	l.project = max(0, min(l.project, projectMax, room))
-	var b strings.Builder
 	for i, e := range evs {
 		l.selected, l.pending = i == sel, i == at
-		b.WriteString(m.row(e, l) + "\n")
+		rows = append(rows, m.row(e, l))
 	}
-	return b.String()
+	return rows, sel
+}
+
+// window is the rows from start to end that show of n in room lines, sel
+// among them, starting from top when it can; a line above or below says how
+// many rows are hidden there. A room of 0 shows all.
+func window(n, sel, top, room int) (start, end int) {
+	if room <= 0 || n <= room {
+		return 0, n
+	}
+	room = max(room, 3)
+	endFrom := func(start int) int {
+		lines := room - boolInt(start > 0)
+		if start+lines >= n {
+			return n
+		}
+		return start + lines - 1
+	}
+	start = max(0, min(top, sel, n-1))
+	for sel >= endFrom(start) {
+		start++
+	}
+	return start, endFrom(start)
 }
 
 // project is the #project of a note, or the repo of a Git event.
@@ -413,21 +435,49 @@ func (m Model) View() string {
 // listView is the day's list with its summary, the selected entry, the
 // quick-add prompt when open, the status line and the key hints.
 func (m Model) listView() string {
+	above, below := m.listFrame()
+	rows, start, end := m.shownRows()
 	var b strings.Builder
+	b.WriteString(above)
+	if start > 0 {
+		b.WriteString(m.style.dim.Render(fmt.Sprintf("  ↑ %d more", start)) + "\n")
+	}
+	for _, r := range rows[start:end] {
+		b.WriteString(r + "\n")
+	}
+	if end < len(rows) {
+		b.WriteString(m.style.dim.Render(fmt.Sprintf("  ↓ %d more", len(rows)-end)) + "\n")
+	}
+	b.WriteString(below)
+	return b.String()
+}
+
+// listFrame is what shows above the list, the header, summary and rule, and
+// below it.
+func (m Model) listFrame() (above, below string) {
 	rule := m.style.rule.Render(strings.Repeat("─", m.width())) + "\n"
 	crumb, keys := "", listKeys
 	if m.adding {
 		crumb, keys = "Quick add", addKeys
 	}
-	b.WriteString(m.header(crumb))
-	b.WriteString(m.style.summary(m.events) + "\n" + rule)
-	b.WriteString(m.list(true, m.width()))
+	above = m.header(crumb) + m.style.summary(m.events) + "\n" + rule
 	if m.adding {
-		b.WriteString("\n" + m.prompt() + "\n" + rule + m.parsePanel())
+		below = "\n" + m.prompt() + "\n" + rule + m.parsePanel()
 	} else if box := m.selectedBox(m.width()); box != "" {
-		b.WriteString("\n" + box)
+		below = "\n" + box
 	}
-	b.WriteString("\n" + m.statusLine(true) + "\n")
-	b.WriteString(m.hints(keys))
-	return b.String()
+	return above, below + "\n" + m.statusLine(true) + "\n" + m.hints(keys)
+}
+
+// shownRows is the list's rows and the ones from start to end that fit
+// the terminal's height with the selected row among them.
+func (m Model) shownRows() (rows []string, start, end int) {
+	rows, sel := m.list(true, m.width())
+	room := 0
+	if m.height > 0 {
+		above, below := m.listFrame()
+		room = m.height - 1 - strings.Count(above, "\n") - strings.Count(below, "\n")
+	}
+	start, end = window(len(rows), sel, m.top, room)
+	return rows, start, end
 }

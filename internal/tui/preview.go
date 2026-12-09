@@ -45,7 +45,7 @@ func (m Model) previewView() string {
 		b.WriteString(m.style.summary(m.events) + "\n")
 		b.WriteString(m.style.rule.Render(strings.Repeat("─", width)) + "\n")
 		leftWidth := width/2 - 2
-		left := strings.Split(strings.TrimSuffix(m.list(false, leftWidth), "\n"), "\n")
+		left, _ := m.list(false, leftWidth)
 		b.WriteString(m.style.sideBySide(left, m.reportLines(width-leftWidth-3), leftWidth))
 	}
 	b.WriteString("\n" + m.statusLine(true) + "\n")

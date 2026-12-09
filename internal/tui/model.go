@@ -55,6 +55,8 @@ type Model struct {
 	body        string // the open text panel's text
 	input       textinput.Model
 	cols        int       // the terminal's width, 0 until it is known
+	height      int       // the terminal's height, 0 until it is known
+	top         int       // the first of the list's rows that shows
 	counts      [2]int    // the entries of the day before and the day after
 	countErr    [2]error  // why a count could not be read
 	reported    time.Time // when the daily run reported the day; zero if not
@@ -130,11 +132,22 @@ func (m Model) load() tea.Cmd {
 	}
 }
 
-// Update handles a key or a finished load.
+// Update handles a key or a finished load, then scrolls the list to keep
+// the selected row in view.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if n, ok := next.(Model); ok && n.panel == "" && n.form == nil {
+		_, n.top, _ = n.shownRows()
+		next = n
+	}
+	return next, cmd
+}
+
+// update handles a key or a finished load.
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.cols = msg.Width
+		m.cols, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		return m.onKeyMsg(msg)
 	case panelMsg:

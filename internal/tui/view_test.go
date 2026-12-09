@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/event"
 )
@@ -292,4 +294,61 @@ func TestALongProjectIsCutAndTheTextKeepsItsRoom(t *testing.T) {
 	for i := 4; i < 6; i++ {
 		assert.Equal(t, 48, lipgloss.Width(strings.Split(line(view, i), " │ ")[0]), "the list keeps its half: %q", line(view, i))
 	}
+}
+
+// twentyEntries is a day of 20 manual entries, a quarter of an hour apart.
+func twentyEntries() *fake {
+	var evs []event.Event
+	for i := range 20 {
+		evs = append(evs, event.Event{ID: fmt.Sprint(i), Type: event.Note, Time: at(8, 0).Add(time.Duration(i) * 15 * time.Minute),
+			Kind: "work", Text: fmt.Sprintf("Entry %02d", i+1)})
+	}
+	return &fake{days: map[string][]event.Event{"2026-12-01": evs}}
+}
+
+// selectedRow returns the number of the view's selected entry.
+func selectedRow(t *testing.T, view string) string {
+	t.Helper()
+	for _, l := range strings.Split(view, "\n") {
+		if strings.HasPrefix(l, "▌ ") {
+			return strings.Fields(l)[5]
+		}
+	}
+	require.Failf(t, "no selected row", "%s", view)
+	return ""
+}
+
+func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
+	m := sized(t, newModel(t, twentyEntries()), 80)
+	fits := func(view string) {
+		t.Helper()
+		lines := strings.Split(view, "\n")
+		require.LessOrEqual(t, len(lines), 24, view)
+		assert.True(t, strings.HasPrefix(lines[0], "devtrack › Today"), "the header stays: %s", lines[0])
+		assert.Equal(t, "p preview  r run  s status │ ? help  q quit", lastLines(view, 1)[0], "the hints stay")
+	}
+
+	view := m.View()
+	fits(view)
+	assert.Equal(t, "01", selectedRow(t, view))
+	assert.Contains(t, view, "\n  ↓ 11 more\n")
+	assert.NotContains(t, view, "  ↑ ")
+
+	for i := 2; i <= 20; i++ {
+		m = press(t, m, key("down"))
+		view = m.View()
+		fits(view)
+		assert.Equal(t, fmt.Sprintf("%02d", i), selectedRow(t, view))
+	}
+	assert.Contains(t, view, "\n  ↑ 11 more\n")
+	assert.NotContains(t, view, "  ↓ ")
+
+	for i := 19; i >= 1; i-- {
+		m = press(t, m, key("up"))
+		view = m.View()
+		fits(view)
+		assert.Equal(t, fmt.Sprintf("%02d", i), selectedRow(t, view))
+	}
+	assert.Contains(t, view, "\n  ↓ 11 more\n")
+	assert.NotContains(t, view, "  ↑ ")
 }
