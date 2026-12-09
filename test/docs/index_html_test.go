@@ -116,6 +116,21 @@ func TestHeroTilesZoomTheTUIPictures(t *testing.T) {
 	fixtures.Has(t, script, "if (e.target === zoom) zoom.close();", "does not close the zoom on a click outside the picture")
 }
 
+// The columns hold different screens: Quick add once, and the Today view
+// in the first and the third.
+func TestHeroColumnsMixTheScreens(t *testing.T) {
+	t.Parallel()
+	h := hero(t)
+	assert.Equal(t, 1, strings.Count(h, `data-zoom="quick_add"`), "the hero shows the Quick add tile more than once")
+	cols := strings.Split(h, `<div class="col`)[1:]
+	require.Len(t, cols, 3, "the hero should show three columns of tiles")
+	for i, col := range cols {
+		cols[i], _, _ = strings.Cut(col, "</div>")
+	}
+	assert.Contains(t, cols[0], `data-zoom="today"`, "the first column has no Today view")
+	assert.Contains(t, cols[2], `data-zoom="today"`, "the third column has no Today view")
+}
+
 // Without the script the tiles can't zoom, so they are not shown.
 func TestHeroTilesNeedTheScript(t *testing.T) {
 	t.Parallel()
