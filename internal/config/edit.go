@@ -161,7 +161,8 @@ func (d *Doc) insertInline(k keySpan, kv string) (*Doc, error) {
 }
 
 // Delete returns d without the key or table at path, or d itself when path
-// is not set. A table goes with its subtables and one blank line beside it.
+// is not set. A table goes with its subtables, the comments right above and
+// after it, and one blank line beside it.
 func (d *Doc) Delete(path string) (*Doc, error) {
 	if k, ok := d.idx.key(path); ok {
 		if k.inline {
@@ -170,7 +171,7 @@ func (d *Doc) Delete(path string) (*Doc, error) {
 		return d.splice(k.line[0], k.line[1], "")
 	}
 	if t, ok := d.idx.table(path); ok {
-		start, end := t.header[0], d.idx.regionEnd(path)
+		start, end := commentsAbove(d.data, t.header[0]), commentsBelow(d.data, d.idx.regionEnd(path))
 		switch {
 		case bytes.HasPrefix(d.data[end:], []byte(d.eol)):
 			end += len(d.eol)
@@ -448,12 +449,29 @@ func lineEnd(data []byte, i int) int {
 func commentsAbove(data []byte, i int) int {
 	for i > 0 {
 		prev := lineStart(data, i-1)
-		if !bytes.HasPrefix(bytes.TrimLeft(data[prev:i], " \t"), []byte("#")) {
+		if !isComment(data[prev:i]) {
 			break
 		}
 		i = prev
 	}
 	return i
+}
+
+// commentsBelow is the end of the comment lines from i on, or i when there
+// are none or they lead a table header.
+func commentsBelow(data []byte, i int) int {
+	j := i
+	for j < len(data) && isComment(data[j:lineEnd(data, j)]) {
+		j = lineEnd(data, j)
+	}
+	if bytes.HasPrefix(bytes.TrimLeft(data[j:], " \t"), []byte("[")) {
+		return i
+	}
+	return j
+}
+
+func isComment(line []byte) bool {
+	return bytes.HasPrefix(bytes.TrimLeft(line, " \t"), []byte("#"))
 }
 
 func skipSpace(data []byte, i int) int {

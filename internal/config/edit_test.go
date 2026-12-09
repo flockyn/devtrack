@@ -155,8 +155,18 @@ func TestDeleteRemovesAPluginEntryCleanly(t *testing.T) {
 	in := editInput(t)
 	got, err := openDoc(t, in).Delete("hosts[0]")
 	require.NoError(t, err)
-	want := replaced(t, in, "[[hosts]]\ntype  = \"gitlab\"\nurl   = \"https://gitlab.example.com\"\ntoken = \"env:GITLAB_TOKEN\"\n\n", "")
-	assert.Equal(t, want, string(got.Bytes()))
+	want := replaced(t, in, "# One table per code host.\n[[hosts]]\ntype  = \"gitlab\"\nurl   = \"https://gitlab.example.com\"\ntoken = \"env:GITLAB_TOKEN\"\n\n", "")
+	assert.Equal(t, want, string(got.Bytes()), "with the comments right above its header")
+
+	commented := "version = 1\n\n# GitHub.\n[[hosts]]\ntype = \"github\"\n# more to come\n\n# GitLab.\n[[hosts]]\ntype = \"gitlab\"\n# about the LLM\n[llm]\nprovider = \"ollama\"\n"
+	got, err = openDoc(t, commented).Delete("hosts[0]")
+	require.NoError(t, err)
+	assert.Equal(t, replaced(t, commented, "# GitHub.\n[[hosts]]\ntype = \"github\"\n# more to come\n\n", ""), string(got.Bytes()),
+		"with its trailing comments")
+	got, err = openDoc(t, commented).Delete("hosts[1]")
+	require.NoError(t, err)
+	assert.Equal(t, replaced(t, commented, "# GitLab.\n[[hosts]]\ntype = \"gitlab\"\n", ""), string(got.Bytes()),
+		"comments right above the next header stay with it")
 
 	got, err = openDoc(t, in).Delete("outputs[0]")
 	require.NoError(t, err)
