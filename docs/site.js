@@ -238,6 +238,10 @@
         });
     });
 
+    // Guide pages: the strip scrolls sideways to show the current guide's link.
+    var current = document.querySelector('.guide-strip .on');
+    if (current) current.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: still.matches ? 'auto' : 'smooth' });
+
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
     if (still.addEventListener) still.addEventListener('change', settle);

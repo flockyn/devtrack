@@ -24,6 +24,11 @@ func TestGuideLayoutMatchesTheLandingPage(t *testing.T) {
 	fixtures.CarriesBrand(t, layout, "../")
 }
 
+func TestGuideStripIsANavigationLandmark(t *testing.T) {
+	t.Parallel()
+	fixtures.Has(t, layout, `<div class="wrap guide-strip" role="navigation" aria-label="Guides">`, "does not mark the guide strip as navigation")
+}
+
 func TestGuideStripLinksEveryGuide(t *testing.T) {
 	t.Parallel()
 	m := stripList.FindStringSubmatch(fixtures.Read(t, layout))

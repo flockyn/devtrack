@@ -28,7 +28,7 @@
                 <a href="../#install" class="btn">Install</a>
             </div>
         </div>
-        <div class="wrap guide-strip" aria-label="Guides">
+        <div class="wrap guide-strip" role="navigation" aria-label="Guides">
             {% assign guides = "install:Install,configuration:Configuration,plugins:Plugins,manual-entries:Manual entries,remote-mode:Remote mode,privacy:Privacy,formats:Formats" | split: "," %}
             {% for guide in guides %}{% assign g = guide | split: ":" %}{% capture url %}/guides/{{ g[0] }}.html{% endcapture %}
             <a href="{{ g[0] }}.html"{% if page.url == url %} class="on" aria-current="page"{% endif %}>{{ g[1] }}</a>
