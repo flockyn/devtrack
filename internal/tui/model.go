@@ -130,42 +130,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.cols = msg.Width
 	case tea.KeyMsg:
-		if msg.Type == tea.KeyCtrlC {
-			return m, tea.Quit
-		}
-		if m.adding {
-			return m.onAddKey(msg)
-		}
-		if m.delete {
-			return m.onDeleteKey(msg)
-		}
-		if m.form != nil {
-			return m.onFormKey(msg)
-		}
-		if m.panel != "" {
-			return m.onPanelKey(msg)
-		}
-		if m.previewing {
-			return m.onPreviewKey(msg)
-		}
-		return m.onKey(msg)
+		return m.onKeyMsg(msg)
 	case panelMsg:
-		m.note = ""
-		if msg.err != nil {
-			if msg.body == "" {
-				m.note = errNote(msg.err)
-				return m, nil
-			}
-			msg.body += "\n" + errNote(msg.err) + "\n"
-		}
-		if msg.title == previewTitle {
-			m.previewing, m.report = true, msg.body
-			return m, nil
-		}
-		m.panel, m.body = msg.title, msg.body
-		if msg.title == runTitle {
-			return m, m.load()
-		}
+		return m.onPanel(msg)
 	case deletedMsg:
 		m.note = done("Deleted", msg.text)
 		if msg.err != nil {
@@ -200,6 +167,48 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.note = errNote(msg.err)
 			}
 		}
+	}
+	return m, nil
+}
+
+// onKeyMsg passes a key to the open prompt, form, panel or preview, or else
+// to the list; ctrl+c quits from any of them.
+func (m Model) onKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case msg.Type == tea.KeyCtrlC:
+		return m, tea.Quit
+	case m.adding:
+		return m.onAddKey(msg)
+	case m.delete:
+		return m.onDeleteKey(msg)
+	case m.form != nil:
+		return m.onFormKey(msg)
+	case m.panel != "":
+		return m.onPanelKey(msg)
+	case m.previewing:
+		return m.onPreviewKey(msg)
+	}
+	return m.onKey(msg)
+}
+
+// onPanel opens the preview or the panel msg is for, or notes its error;
+// after a daily run it reads the day again for its report record.
+func (m Model) onPanel(msg panelMsg) (tea.Model, tea.Cmd) {
+	m.note = ""
+	if msg.err != nil {
+		if msg.body == "" {
+			m.note = errNote(msg.err)
+			return m, nil
+		}
+		msg.body += "\n" + errNote(msg.err) + "\n"
+	}
+	if msg.title == previewTitle {
+		m.previewing, m.report = true, msg.body
+		return m, nil
+	}
+	m.panel, m.body = msg.title, msg.body
+	if msg.title == runTitle {
+		return m, m.load()
 	}
 	return m, nil
 }
