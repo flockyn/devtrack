@@ -237,6 +237,7 @@ html:not(.js) .tabs, html:not(.js) .copy, .js .panel-label { display: none; }
     .lede { font-size: 17px; }
     h2 { font-size: 30px; margin-bottom: 32px; }
     .block, .how { padding-bottom: 80px; }
+    .privacy { grid-template-columns: 1fr; }
     .privacy-col { padding: 24px 20px; }
     .privacy-col.no { border-left: 0; border-top: 1px solid var(--line); }
     .features { grid-template-columns: 1fr; gap: 28px; }
