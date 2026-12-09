@@ -48,6 +48,28 @@ func TestHeaderAddsTheOpenPanelAsABreadcrumb(t *testing.T) {
 	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Today › Edit "), line(m.View(), 0))
 }
 
+func TestHeaderKeepsOnlyTheOpenDayWhenTheStripDoesNotFit(t *testing.T) {
+	m := press(t, sized(t, newModel(t, twoEntries()), 60), key("i"))
+	head := line(m.View(), 0)
+	assert.Equal(t, 60, lipgloss.Width(head), head)
+	assert.True(t, strings.HasPrefix(head, "devtrack › Today › Quick add "), head)
+	assert.True(t, strings.HasSuffix(head, " [Tue 01 2]"), head)
+
+	head = line(press(t, sized(t, newModel(t, twoEntries()), 80), key("i")).View(), 0)
+	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 –  [Tue 01 2]  Wed 02 –  ›"), "the strip fits at 80: %s", head)
+}
+
+func TestStatusLineCutsALongNoteToKeepTheReportedState(t *testing.T) {
+	f := twoEntries()
+	f.days["2026-12-01"][0].Text = strings.Repeat("Review the backlog ", 4)
+	m := press(t, sized(t, newModel(t, f), 80), key("d"))
+
+	got := status(m.View())
+	assert.Equal(t, 80, lipgloss.Width(got), got)
+	assert.True(t, strings.HasPrefix(got, `Delete "Review the backlog`), got)
+	assert.True(t, strings.HasSuffix(got, "… not reported yet"), got)
+}
+
 // plain returns styles without colour.
 func plain() styles { return newStyles(lipgloss.NewRenderer(io.Discard)) }
 

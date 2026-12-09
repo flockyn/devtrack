@@ -104,11 +104,17 @@ func (m Model) header(crumb string) string {
 	if crumb != "" {
 		left += sep + crumb
 	}
-	return m.spread(left, m.strip()) + "\n\n"
+	right := m.strip()
+	if lipgloss.Width(left)+1+lipgloss.Width(right) > m.width() {
+		right = m.openDay()
+	}
+	return m.spread(left, right) + "\n\n"
 }
 
-// spread is left and right on one line as wide as the terminal.
+// spread is left and right on one line as wide as the terminal, left cut
+// to leave right its room.
 func (m Model) spread(left, right string) string {
+	left = cut(left, m.width()-lipgloss.Width(right)-1)
 	gap := max(1, m.width()-lipgloss.Width(left)-lipgloss.Width(right))
 	return left + strings.Repeat(" ", gap) + right
 }
@@ -116,18 +122,24 @@ func (m Model) spread(left, right string) string {
 // strip is the day before, the open day and the day after, each with its
 // number of entries.
 func (m Model) strip() string {
-	count := func(n int) string {
-		if n > 0 {
-			return strconv.Itoa(n)
-		}
-		return "–"
-	}
 	day := func(offset, n int) string {
 		return m.day.AddDate(0, 0, offset).Format("Mon 02") + " " + m.style.dim.Render(count(n))
 	}
-	open := m.style.title.Render("[" + m.day.Format("Mon 02") + " " + count(len(m.events)) + "]")
-	return m.style.rule.Render("‹ ") + day(-1, m.counts[0]) + "  " + open + "  " +
+	return m.style.rule.Render("‹ ") + day(-1, m.counts[0]) + "  " + m.openDay() + "  " +
 		day(1, m.counts[1]) + m.style.rule.Render("  ›")
+}
+
+// openDay is the open day and its number of entries, highlighted.
+func (m Model) openDay() string {
+	return m.style.title.Render("[" + m.day.Format("Mon 02") + " " + count(len(m.events)) + "]")
+}
+
+// count is n, or "–" for none.
+func count(n int) string {
+	if n > 0 {
+		return strconv.Itoa(n)
+	}
+	return "–"
 }
 
 // look is how a row shows.
