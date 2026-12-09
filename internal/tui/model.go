@@ -51,6 +51,7 @@ type Model struct {
 	delete      bool   // the note asks to confirm deleting the selected entry
 	form        *form  // the open entry form, if any
 	formOnly    bool   // the form alone, which quits once closed
+	formLine    string // the quick-add line the form was opened from, which esc returns to
 	panel       string // the title of the open text panel, if any
 	body        string // the open text panel's text
 	input       textinput.Model
@@ -347,7 +348,7 @@ type savedMsg struct {
 
 // closeForm closes the form and reads the day again, or quits the form alone.
 func (m Model) closeForm() (tea.Model, tea.Cmd) {
-	m.form = nil
+	m.form, m.formLine = nil, ""
 	if m.formOnly {
 		return m, tea.Quit
 	}
@@ -387,6 +388,11 @@ func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
 	case tea.KeyEsc:
 		m.note = ""
+		if line := m.formLine; line != "" {
+			m.form, m.formLine, m.adding = nil, "", true
+			m.input.SetValue(line)
+			return m, m.input.Focus()
+		}
 		return m.closeForm()
 	case tea.KeyTab:
 		return m, m.form.tab(msg)
@@ -443,11 +449,13 @@ func (m Model) onAddKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyCtrlF:
-		e, err := collector.ParseEntry(m.input.Value())
+		line := m.input.Value()
+		e, err := collector.ParseEntry(line)
 		if err != nil {
-			e = collector.Entry{Kind: collector.KindWork, Text: strings.TrimSpace(m.input.Value())}
+			e = collector.Entry{Kind: collector.KindWork, Text: strings.TrimSpace(line)}
 		}
 		m.closePrompt()
+		m.formLine = line
 		return m.openForm(newForm(m.day, e.Note(m.day)))
 	}
 	var cmd tea.Cmd

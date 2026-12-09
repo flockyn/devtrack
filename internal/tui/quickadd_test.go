@@ -91,6 +91,22 @@ func TestCtrlFOpensTheTypedEntryInTheForm(t *testing.T) {
 	assert.Empty(t, f.added)
 }
 
+func TestEscInTheFormFromCtrlFReturnsToTheTypedLine(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("i")), "@ Planning 10:00-11:00 #app")
+
+	m = press(t, m, ctrlF, key("esc"))
+	view := m.View()
+	assert.Contains(t, view, "add › @ Planning 10:00-11:00 #app \n")
+	assert.NotContains(t, view, "Kind     ")
+
+	press(t, m, key("enter"))
+	assert.Equal(t, []string{"2026-12-01 @ Planning 10:00-11:00 #app"}, f.added)
+
+	m = press(t, m, ctrlF, key("enter"), key("a"), key("esc"))
+	assert.NotContains(t, m.View(), "add ›", "a form opened from the list goes back to the list")
+}
+
 func TestCtrlFKeepsALineTheParserRefusesAsText(t *testing.T) {
 	m := typeText(t, press(t, newModel(t, twoEntries()), key("i")), "Late 25:00-26:00")
 
