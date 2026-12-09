@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/config"
 )
 
 // settingsConfig is the config file the Settings tests open.
@@ -259,4 +261,124 @@ func TestAnEnvReferenceToAnUnsetVariableIsFlagged(t *testing.T) {
 	c.env["HOME_TOKEN"] = "x"
 	m = press(t, m, key("backspace"), key("N"))
 	assert.Contains(t, m.View(), "✓ HOME_TOKEN is set in this shell")
+}
+
+// setTime returns Settings over c with schedule.time typed as hhmm.
+func setTime(t *testing.T, c *configFake, hhmm string) Model {
+	t.Helper()
+	m := section(t, c, 2)
+	return press(t, m, keys([]tea.KeyMsg{key("down"), key("enter"), key("ctrl+u")}, runes(hhmm), []tea.KeyMsg{key("enter")})...)
+}
+
+func TestCtrlSSavesOnlyTheChangedValue(t *testing.T) {
+	c := newConfig()
+	m := press(t, setTime(t, c, "17:30"), key("ctrl+s"))
+	require.Len(t, c.saved, 1)
+	assert.Equal(t, strings.Replace(settingsConfig, `time = "17:00"`, `time = "17:30"`, 1), c.saved[0])
+	assert.Equal(t, []bool{false}, c.forced)
+	view := m.View()
+	assert.Contains(t, view, "✓ Saved 1 change")
+	assert.Contains(t, view, "Written to ~/.config/devtrack/config.")
+	assert.NotContains(t, view, "unsaved")
+	assert.Equal(t, "▌ time           17:30", rowOf(t, view, "time"), "no longer marked")
+}
+
+func TestSaveIsRefusedWhileTheConfigHasProblems(t *testing.T) {
+	c := newConfig()
+	m := press(t, section(t, c, 5), key("space"), key("ctrl+s"))
+	assert.Empty(t, c.saved)
+	view := m.View()
+	assert.Contains(t, view, "Not saved: 1 problem")
+	assert.Contains(t, view, "pipeline.remote.webhook: missing; remote mode needs a webhook")
+	assert.Contains(t, view, "The file on disk is unchanged.")
+	assert.Contains(t, view, "Pipeline ● ✗ 1")
+	assert.Contains(t, rowOf(t, view, "remote.webhook"), "not set")
+	assert.Contains(t, view, "✗ missing; remote mode needs a webhook")
+
+	m = press(t, m, key("tab"), key("n"))
+	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Settings › Pipeline "), "n goes to the problem")
+	assert.Contains(t, rowOf(t, m.View(), "remote.webhook"), "▌")
+}
+
+func TestSavingAFileChangedOnDiskAsksBeforeOverwriting(t *testing.T) {
+	c := newConfig()
+	c.saveErr = []error{config.ErrChanged, config.ErrChanged}
+	m := press(t, setTime(t, c, "17:30"), key("ctrl+s"))
+	assert.Contains(t, m.View(), "The file changed on disk since Settings opened it.")
+	m = press(t, m, key("n"))
+	assert.Contains(t, m.View(), "Not saved: the file on disk is unchanged.")
+	assert.Empty(t, c.saved)
+
+	m = press(t, m, key("ctrl+s"), key("y"))
+	require.Len(t, c.saved, 1)
+	assert.Equal(t, []bool{true}, c.forced)
+}
+
+func TestASaveThatFailsSaysWhy(t *testing.T) {
+	c := newConfig()
+	c.saveErr = []error{errors.New("disk full")}
+	m := press(t, setTime(t, c, "17:30"), key("ctrl+s"))
+	assert.Contains(t, status(m.View()), "Error: disk full")
+	assert.True(t, m.settings.dirty())
+}
+
+func TestLeavingWithUnsavedChangesAsksToSaveDiscardOrStay(t *testing.T) {
+	c := newConfig()
+	m := setTime(t, c, "17:30")
+	m = press(t, m, key("esc"))
+	view := m.View()
+	assert.Contains(t, view, "1 unsaved change")
+	assert.Contains(t, view, "schedule.time  17:00 → 17:30")
+	assert.Contains(t, view, "s save and leave  d discard  esc stay")
+
+	m = press(t, m, key("esc"))
+	assert.NotContains(t, m.View(), "save and leave", "esc stays")
+
+	m = press(t, m, key("esc"))
+	_, cmd := m.Update(key("d"))
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd(), "d leaves without saving")
+	assert.Empty(t, c.saved)
+}
+
+func TestSaveAndLeaveGoesBackToTodayOnceSaved(t *testing.T) {
+	c := newConfig()
+	f := twoEntries()
+	d := f.deps()
+	c.wire(&d)
+	m := New(context.Background(), d, tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	m.now = func() time.Time { return tuesday }
+	m = sized(t, do(t, m, m.Init()), 80)
+	m = press(t, m, key("c"), key("tab"), key("tab"), key("down"), key("enter"), key("ctrl+u"))
+	m = press(t, m, keys(runes("17:30"), []tea.KeyMsg{key("enter"), key("esc"), key("s")})...)
+	require.Len(t, c.saved, 1)
+	assert.Contains(t, m.View(), "y run it now", "the install offer comes first")
+
+	m = press(t, m, key("n"))
+	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Today"), line(m.View(), 0))
+}
+
+func TestSavingAScheduleChangeOffersToRunInstall(t *testing.T) {
+	c := newConfig()
+	m := press(t, setTime(t, c, "17:30"), key("ctrl+s"))
+	assert.Contains(t, m.View(), "schedule.time changed: it takes effect after devtrack install runs again.")
+	assert.Contains(t, m.View(), "y run devtrack install  n later")
+
+	m = press(t, m, key("y"))
+	assert.Equal(t, 1, c.installs)
+	assert.Contains(t, m.View(), "Scheduled devtrack daily.")
+	assert.Contains(t, status(m.View()), "✓ Ran devtrack install")
+
+	m = press(t, setTime(t, newConfig(), "17:45"), key("ctrl+s"), key("n"))
+	assert.NotContains(t, m.View(), "run devtrack install")
+	assert.NotContains(t, m.View(), "takes effect after devtrack install runs again")
+}
+
+func TestSavingAChangeThatNeedsNoInstallOffersNothing(t *testing.T) {
+	c := newConfig()
+	m := press(t, settingsModel(t, c), key("enter"), key("ctrl+u"))
+	m = press(t, m, keys(runes("UTC"), []tea.KeyMsg{key("enter"), key("ctrl+s")})...)
+	require.Len(t, c.saved, 1)
+	assert.NotContains(t, m.View(), "run devtrack install")
+	assert.Contains(t, status(m.View()), "✓ Saved 1 change")
 }
