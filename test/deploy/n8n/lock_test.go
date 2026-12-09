@@ -645,13 +645,13 @@ func TestAStoppedRunLeavesAGuardTakenAfterItsOwn(t *testing.T) {
 	assert.DirExists(t, guardDir(dir), "the other run's guard stays")
 }
 
-// stopAtGuard runs cmd with mkdir and rmdir that stall at a takeover guard,
-// calls before once the run has done step there, then stops it with SIGTERM.
+// stopAtGuard runs cmd until its step ("mkdir" or "rmdir") on the takeover
+// guard, holds it there, calls before, then stops the run with SIGTERM.
 func stopAtGuard(t *testing.T, cmd *exec.Cmd, step string, before func()) {
 	t.Helper()
 	gate := t.TempDir()
 	cmd.Args[2] = string(fixtures.N8nFile(t, "slowguard.sh")) + cmd.Args[2]
-	cmd.Env = append(os.Environ(), "GUARD_GATE="+gate, "GUARD_STEP="+step)
+	cmd.Env = append(os.Environ(), "GUARD_GATE="+filepath.ToSlash(gate), "GUARD_STEP="+step)
 	done := background(t, cmd)
 	require.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(gate, step)); return err == nil },
 		10*time.Second, 10*time.Millisecond, "the run does %s at the guard", step)
