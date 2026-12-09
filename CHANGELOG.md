@@ -1,6 +1,13 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.9...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.0.10...1.x)
+
+## [v1.0.10](https://github.com/flockyn/devtrack/compare/v1.0.9...v1.0.10) - 2026-12-09
+
+* [1.x] feat: show when an entry was added when it has no time range by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/156
+* [1.x] feat: report work done after the daily run on its own day by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/157
+* [1.x] fix: a stopped run neither leaves its takeover guard nor removes another's by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/161
+* [1.x] fix: an entry added in the Today view is timed when the view opened by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/160
 
 ## [v1.0.9](https://github.com/flockyn/devtrack/compare/v1.0.8...v1.0.9) - 2026-12-08
 
