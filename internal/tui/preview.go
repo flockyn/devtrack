@@ -46,11 +46,11 @@ func (m Model) previewView() string {
 	text, room := m.panelText()
 	report, _ := m.scrollLines(text, m.scroll, room)
 	if m.width() < splitWidth {
-		return m.frame(head, strings.Join(report, "\n"), "", foot)
+		return m.frame(screen{head, strings.Join(report, "\n"), "", foot})
 	}
 	left, _ := m.listRows(false, m.leftWidth(), room)
 	left = padTo(left, room) // the column rule runs down the body
-	return m.frame(head, m.style.sideBySide(left, report, m.leftWidth()), "", foot)
+	return m.frame(screen{head, m.style.sideBySide(left, report, m.leftWidth()), "", foot})
 }
 
 // previewFrame is what shows around the preview: the header, with the

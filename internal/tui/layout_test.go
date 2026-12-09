@@ -12,30 +12,30 @@ import (
 func framed(width, height int) Model { return Model{cols: width, height: height} }
 
 func TestFramePutsTheFootOnTheLastLinesAndPadsTheBody(t *testing.T) {
-	got := framed(20, 8).frame("head\n\n", "one\ntwo\n", "dock\n", "status\nkeys\n")
+	got := framed(20, 8).frame(screen{"head\n\n", "one\ntwo\n", "dock\n", "status\nkeys\n"})
 	assert.Equal(t, []string{"head", "", "one", "two", "", "dock", "status", "keys"}, strings.Split(got, "\n"))
 }
 
 func TestFrameCutsABodyTallerThanItsRoom(t *testing.T) {
-	got := framed(20, 5).frame("head\n", "one\ntwo\nthree\nfour\n", "dock\n", "keys\n")
+	got := framed(20, 5).frame(screen{"head\n", "one\ntwo\nthree\nfour\n", "dock\n", "keys\n"})
 	assert.Equal(t, []string{"head", "one", "two", "dock", "keys"}, strings.Split(got, "\n"))
 }
 
 func TestFrameKeepsTheFootWhenNothingElseFits(t *testing.T) {
-	got := framed(20, 3).frame("head\nmore\n", "body\n", "dock\n", "status\nkeys\n")
+	got := framed(20, 3).frame(screen{"head\nmore\n", "body\n", "dock\n", "status\nkeys\n"})
 	assert.Equal(t, []string{"head", "status", "keys"}, strings.Split(got, "\n"))
-	assert.Equal(t, []string{"keys"}, strings.Split(framed(20, 1).frame("head\n", "", "", "status\nkeys\n"), "\n"))
+	assert.Equal(t, []string{"keys"}, strings.Split(framed(20, 1).frame(screen{"head\n", "", "", "status\nkeys\n"}), "\n"))
 }
 
 func TestFrameCutsLinesWiderThanTheTerminal(t *testing.T) {
-	got := framed(10, 3).frame("a header that is long\n", "", "", "keys\n")
+	got := framed(10, 3).frame(screen{"a header that is long\n", "", "", "keys\n"})
 	for _, l := range strings.Split(got, "\n") {
 		assert.LessOrEqual(t, lipgloss.Width(l), 10, l)
 	}
 }
 
 func TestFrameBeforeTheHeightIsKnownIsThePartsInOrder(t *testing.T) {
-	assert.Equal(t, "head\nbody\ndock\nkeys", framed(0, 0).frame("head\n", "body\n", "dock\n", "keys\n"))
+	assert.Equal(t, "head\nbody\ndock\nkeys", framed(0, 0).frame(screen{"head\n", "body\n", "dock\n", "keys\n"}))
 }
 
 func TestRoomIsTheBodysLines(t *testing.T) {

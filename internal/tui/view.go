@@ -442,7 +442,7 @@ func (m Model) View() string {
 		head, foot := m.panelFrame()
 		text, room := m.panelText()
 		shown, _ := m.scrollLines(text, m.scroll, room)
-		return m.frame(head, strings.Join(shown, "\n"), "", foot)
+		return m.frame(screen{head, strings.Join(shown, "\n"), "", foot})
 	}
 	return m.listView()
 }
@@ -452,7 +452,7 @@ func (m Model) View() string {
 func (m Model) listView() string {
 	head, dock, foot := m.listFrame()
 	rows, _ := m.listRows(true, m.width(), m.room(head, dock, foot))
-	return m.frame(head, strings.Join(rows, "\n"), dock, foot)
+	return m.frame(screen{head, strings.Join(rows, "\n"), dock, foot})
 }
 
 // listFrame is what shows around the list: the header, summary and rule

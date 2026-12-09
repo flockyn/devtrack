@@ -14,11 +14,15 @@ func splitLines(s string) []string {
 	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 }
 
-// frame is head, body, then dock above foot on the terminal's last lines,
-// padded or cut (body, dock, then head) to its height and width; before the
-// height is known, the parts one after the other.
-func (m Model) frame(head, body, dock, foot string) string {
-	h, b, d, f := splitLines(head), splitLines(body), splitLines(dock), splitLines(foot)
+// screen is a view's parts: head on top, foot on the last lines, and body
+// then dock between them.
+type screen struct{ head, body, dock, foot string }
+
+// frame is s padded or cut (body, dock, then head) to the terminal's height
+// and width, dock right above foot; before the height is known, the parts
+// one after the other.
+func (m Model) frame(s screen) string {
+	h, b, d, f := splitLines(s.head), splitLines(s.body), splitLines(s.dock), splitLines(s.foot)
 	var all []string
 	if m.height <= 0 {
 		all = slices.Concat(h, b, d, f)

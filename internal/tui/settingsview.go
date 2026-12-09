@@ -34,9 +34,9 @@ func (m Model) settingsView() string {
 	foot := "\n" + m.settingsStatus() + "\n" + m.hints(s.hints())
 	room := m.room(head, "", foot)
 	if s.dialog == noDialog {
-		return m.frame(head, m.settingsPanes(room, true), "", foot)
+		return m.frame(screen{head, m.settingsPanes(room, true), "", foot})
 	}
-	return m.frame(head, m.withDialog(m.settingsPanes(room, false), room), "", foot)
+	return m.frame(screen{head, m.withDialog(m.settingsPanes(room, false), room), "", foot})
 }
 
 // withDialog is body, room lines tall, with the open dialog's box over its
