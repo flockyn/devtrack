@@ -45,6 +45,17 @@
 // keeps when the last run started and whether it ended ok, partial or failed
 // in the state dir, and [ReadLastRun] reads it back.
 //
+// With [Daily.State] set, a day whose stages all succeeded, the archive aside,
+// is recorded there as reported at the run's start, and [ReadReported] reads
+// the records back; records older than 7 days before the day are dropped.
+// Before its own day, a run catches up, oldest first, every day of the 7
+// before it that has a record and whose events or diffs file changed after
+// it: the day goes through the same stages but the archive, so local mode
+// merges it into its section again and remote mode pushes it and calls the
+// webhook for it. A day that fails is logged, left unrecorded for the next
+// run, and makes the run partly failed. With the push trigger no day is
+// caught up, since the run's push already names the changed days.
+//
 // # Lookup
 //
 // [Lookup] finds the merge and pull requests of the day's branches, the

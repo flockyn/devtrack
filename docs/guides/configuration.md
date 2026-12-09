@@ -96,6 +96,11 @@ this section.
 | `time` | `"17:00"` | Time to run. |
 | `wait_deadline` | `"19:00"` | How long a run waits for a code host with `requires_vpn` that is not reachable; then it goes on without that host. Must be later than `time`. Empty means no wait: an unreachable host is skipped at once. |
 
+Work done after a day's run, such as a commit at 21:00 or a note added in the evening, lands on that day's report at
+the next run. Before its own day, each run rebuilds, oldest first, every day of the last 7 whose events changed after
+its report, and logs `catch-up: <day> changed after its report`. A day whose rebuild fails is tried again at the next
+run. A day that was never reported, such as a weekend outside `days`, is not rebuilt.
+
 ### `[log_repo]`
 
 The Git repository your log is written to. Create it (empty is fine) on any Git server; DevTrack clones it into

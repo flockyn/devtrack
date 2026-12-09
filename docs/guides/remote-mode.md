@@ -64,6 +64,10 @@ there. The few places where n8n's report can differ are listed in the n8n README
 3. n8n pulls the log repo, merges the day into the report file, commits it as `docs: <day>`, and sends the section to
    Telegram and a `.docx` copy to Google Drive.
 
+Work done after a day's run lands on that day's report at the next run: before its own day, the run pushes and POSTs
+each day of the last 7 whose events changed after its report, so n8n makes that day's report again (see
+[Configuration](configuration.md#schedule)). With `trigger = "push"` the run's push already starts those days.
+
 If no webhook came for a day, n8n's fallback schedule runs the summary itself at 20:00 on weekdays from what is in the
 log repo.
 
