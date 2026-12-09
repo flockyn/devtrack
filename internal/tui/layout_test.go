@@ -63,3 +63,21 @@ func TestScrollLinesShowsFromTopWithMarkers(t *testing.T) {
 	assert.Equal(t, lines, got, "no room, no limit")
 	assert.Equal(t, 0, top)
 }
+
+// sizes are the terminal sizes every view is checked at.
+var sizes = [][2]int{{60, 12}, {60, 24}, {60, 50}, {80, 12}, {80, 24}, {80, 50}, {120, 12}, {120, 24}, {120, 50}}
+
+// assertFrame checks that view is exactly height lines, none wider than
+// width, and ends with foot.
+func assertFrame(t *testing.T, view string, width, height int, foot string) bool {
+	t.Helper()
+	got := strings.Split(view, "\n")
+	if !assert.Len(t, got, height, "%dx%d:\n%s", width, height, view) {
+		return false
+	}
+	for i, l := range got {
+		assert.LessOrEqual(t, lipgloss.Width(l), width, "%dx%d, line %d: %q", width, height, i, l)
+	}
+	want := splitLines(foot)
+	return assert.Equal(t, want, got[height-len(want):], "%dx%d: the footer is on the last lines:\n%s", width, height, view)
+}

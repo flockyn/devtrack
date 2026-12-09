@@ -448,29 +448,18 @@ func (m Model) View() string {
 	return m.listView()
 }
 
-// listView is the day's list with its summary, the selected entry, the
-// quick-add prompt when open, the status line and the key hints.
+// listView is the day's list with its summary, the selected entry or the
+// quick-add prompt right above the status line and the key hints.
 func (m Model) listView() string {
-	above, below := m.listFrame()
-	rows, start, end := m.shownRows()
-	var b strings.Builder
-	b.WriteString(above)
-	if start > 0 {
-		b.WriteString(m.style.dim.Render(fmt.Sprintf("  ↑ %d more", start)) + "\n")
-	}
-	for _, r := range rows[start:end] {
-		b.WriteString(r + "\n")
-	}
-	if end < len(rows) {
-		b.WriteString(m.style.dim.Render(fmt.Sprintf("  ↓ %d more", len(rows)-end)) + "\n")
-	}
-	b.WriteString(below)
-	return b.String()
+	head, dock, foot := m.listFrame()
+	rows, _ := m.listRows(true, m.width(), m.room(head, dock, foot))
+	return m.frame(head, strings.Join(rows, "\n"), dock, foot)
 }
 
-// listFrame is what shows above the list, the header, summary and rule, and
-// below it.
-func (m Model) listFrame() (above, below string) {
+// listFrame is what shows around the list: the header, summary and rule
+// above it, the selected entry or the quick-add prompt under it, and the
+// status line and key hints at the bottom.
+func (m Model) listFrame() (head, dock, foot string) {
 	rule := m.style.rule.Render(strings.Repeat("─", m.width())) + "\n"
 	crumb, keys := "", listKeys
 	switch {
@@ -479,24 +468,35 @@ func (m Model) listFrame() (above, below string) {
 	case m.delete:
 		keys = deleteKeys
 	}
-	above = m.header(crumb) + m.style.summary(m.events) + "\n" + rule
+	head = m.header(crumb) + m.style.summary(m.events) + "\n" + rule
 	if m.adding {
-		below = "\n" + m.prompt() + "\n" + rule + m.parsePanel()
+		dock = "\n" + m.prompt() + "\n" + rule + m.parsePanel()
 	} else if box := m.selectedBox(m.width()); box != "" {
-		below = "\n" + box
+		dock = "\n" + box
 	}
-	return above, below + "\n" + m.statusLine(true) + "\n" + m.hints(keys)
+	foot = "\n" + m.statusLine(true) + "\n" + m.hints(keys)
+	if !m.adding && m.height > 0 && m.room(head, dock, foot) < minListLines {
+		dock = ""
+	}
+	return head, dock, foot
 }
 
-// shownRows is the list's rows and the ones from start to end that fit
-// the terminal's height with the selected row among them.
-func (m Model) shownRows() (rows []string, start, end int) {
-	rows, sel := m.list(true, m.width())
-	room := 0
-	if m.height > 0 {
-		above, below := m.listFrame()
-		room = m.height - 1 - strings.Count(above, "\n") - strings.Count(below, "\n")
-	}
-	start, end = m.window(len(rows), sel, room)
-	return rows, start, end
+// minListLines is the fewest lines the list gets before the box about the
+// selected entry makes way for it.
+const minListLines = 3
+
+// listRows is the list's rows, width wide and with the source column when
+// source, that fit room with the selected one among them and markers of the
+// hidden ones, and the first that shows.
+func (m Model) listRows(source bool, width, room int) ([]string, int) {
+	rows, sel := m.list(source, width)
+	return m.scrolled(pane{lines: rows, sel: sel, top: m.top}, room)
 }
+
+// listTop is the first of the list's rows that shows.
+func (m Model) listTop() int {
+	head, dock, foot := m.listFrame()
+	_, top := m.listRows(true, m.width(), m.room(head, dock, foot))
+	return top
+}
+

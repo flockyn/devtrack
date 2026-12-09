@@ -154,7 +154,7 @@ func (m Model) load() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	if n, ok := next.(Model); ok && n.panel == "" && n.form == nil && n.settings == nil && !n.settingsOnly {
-		_, n.top, _ = n.shownRows()
+		n.top = n.listTop()
 		next = n
 	}
 	return next, cmd

@@ -20,7 +20,13 @@ import (
 // sized returns m after the terminal reports width columns.
 func sized(t *testing.T, m Model, width int) Model {
 	t.Helper()
-	next, cmd := m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+	return sizedTo(t, m, width, 24)
+}
+
+// sizedTo returns m after the terminal reports width by height.
+func sizedTo(t *testing.T, m Model, width, height int) Model {
+	t.Helper()
+	next, cmd := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
 	return do(t, next.(Model), cmd)
 }
 
@@ -379,7 +385,7 @@ func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
 	view := m.View()
 	fits(view)
 	assert.Equal(t, "01", selectedRow(t, view))
-	assert.Contains(t, view, "\n  ↓ 11 more\n")
+	assert.Contains(t, view, "\n  ↓ 10 more\n")
 	assert.NotContains(t, view, "  ↑ ")
 
 	for i := 2; i <= 20; i++ {
@@ -388,7 +394,7 @@ func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
 		fits(view)
 		assert.Equal(t, fmt.Sprintf("%02d", i), selectedRow(t, view))
 	}
-	assert.Contains(t, view, "\n  ↑ 11 more\n")
+	assert.Contains(t, view, "\n  ↑ 10 more\n")
 	assert.NotContains(t, view, "  ↓ ")
 
 	for i := 19; i >= 1; i-- {
@@ -397,6 +403,33 @@ func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
 		fits(view)
 		assert.Equal(t, fmt.Sprintf("%02d", i), selectedRow(t, view))
 	}
-	assert.Contains(t, view, "\n  ↓ 11 more\n")
+	assert.Contains(t, view, "\n  ↓ 10 more\n")
 	assert.NotContains(t, view, "  ↑ ")
+}
+
+func TestTheTodayViewFillsTheTerminalWithTheFooterAtTheBottom(t *testing.T) {
+	for _, size := range sizes {
+		width, height := size[0], size[1]
+		m := sizedTo(t, newModel(t, twoEntries()), width, height)
+		view := m.View()
+		if !assertFrame(t, view, width, height, "\n"+m.statusLine(true)+"\n"+m.hints(listKeys)) {
+			continue
+		}
+		assert.True(t, strings.HasPrefix(line(view, 0), "devtrack › Today"), view)
+		assert.Equal(t, "", line(view, 6), "%dx%d: space under the list:\n%s", width, height, view)
+		if height < 24 {
+			assert.NotContains(t, view, "╭", "%dx%d: the box makes way for the list:\n%s", width, height, view)
+			continue
+		}
+		foot := len(splitLines(m.hints(listKeys))) + 2
+		assert.True(t, strings.HasPrefix(line(view, height-foot-1), "╰"), "%dx%d: the box sits above the footer:\n%s", width, height, view)
+	}
+}
+
+func TestTheTodayViewLaysOutAgainOnAResize(t *testing.T) {
+	m := sizedTo(t, newModel(t, twentyEntries()), 80, 50)
+	m = sizedTo(t, press(t, m, key("down"), key("down"), key("down")), 60, 12)
+	view := m.View()
+	assertFrame(t, view, 60, 12, "\n"+m.statusLine(true)+"\n"+m.hints(listKeys))
+	assert.Equal(t, "04", selectedRow(t, view))
 }
