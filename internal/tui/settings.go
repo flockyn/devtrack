@@ -304,13 +304,19 @@ func (s *settings) onKey(msg tea.KeyMsg, deps Deps) (tea.Cmd, bool) {
 			s.closeEntry()
 			return nil, false
 		}
-		if s.dirty() {
-			s.dialog = leaveDialog
-			return nil, false
-		}
-		return nil, true
+		return nil, s.requestLeave()
 	}
 	return nil, false
+}
+
+// requestLeave reports whether to leave at once, or asks to save, discard
+// or stay when there are unsaved changes.
+func (s *settings) requestLeave() bool {
+	if s.dirty() {
+		s.dialog = leaveDialog
+		return false
+	}
+	return true
 }
 
 // moveGroup selects the next or previous section, wrapping around.
@@ -570,12 +576,11 @@ func (s *settings) save(deps Deps, force bool) tea.Cmd {
 // saveTyped sets the typed value, as enter does, then saves, unless the
 // typed text cannot be set.
 func (s *settings) saveTyped(deps Deps) tea.Cmd {
-	s.asking = nil
-	s.onEditKey(tea.KeyMsg{Type: tea.KeyEnter})
-	if s.edit != nil && s.edit.typing {
+	if !s.commitTyped() {
+		s.edit.problems = s.typedProblems()
 		return nil
 	}
-	s.edit = nil
+	s.edit, s.asking = nil, nil
 	return s.save(deps, false)
 }
 

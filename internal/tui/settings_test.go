@@ -255,6 +255,11 @@ func TestAURLsPasswordIsMaskedWhileTyping(t *testing.T) {
 	assert.Contains(t, m.View(), "https://me:*******@n8n.example.com/x")
 	m = press(t, m, key("enter"))
 	assert.Equal(t, "https://me:hunter2@n8n.example.com/x", value(t, m, "pipeline.remote.webhook"))
+
+	m = press(t, m, key("enter"), key("ctrl+u"))
+	m = press(t, m, runes("https://tok3n@n8n.example.com/x")...)
+	assert.NotContains(t, m.View(), "tok3n", "a user without a password is often a token")
+	assert.Contains(t, m.View(), "https://*****@n8n.example.com/x")
 }
 
 func TestSecretsAreNeverShown(t *testing.T) {

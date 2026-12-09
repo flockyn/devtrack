@@ -217,8 +217,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // only once asked to save, discard or stay.
 func (m Model) onKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch s := m.settings; {
-	case msg.Type == tea.KeyCtrlC && s != nil && s.dirty() && s.dialog != leaveDialog:
-		s.dialog = leaveDialog
+	case msg.Type == tea.KeyCtrlC && s != nil && s.dialog != leaveDialog && !s.requestLeave():
 		return m, nil
 	case msg.Type == tea.KeyCtrlC:
 		return m, tea.Quit

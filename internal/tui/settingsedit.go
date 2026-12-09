@@ -108,10 +108,11 @@ func (e *fieldEdit) echo() {
 	}
 }
 
-// maskPassword is text with the password of a URL in it, as in
-// https://user:password@host, starred one for one.
+// maskPassword is text with what config.MaskValue hides of a URL starred
+// one for one: the password, as in https://user:password@host, or the user
+// of an http or https URL without one, often a token.
 func maskPassword(text string) string {
-	_, rest, ok := strings.Cut(text, "://")
+	scheme, rest, ok := strings.Cut(text, "://")
 	if !ok {
 		return text
 	}
@@ -121,10 +122,14 @@ func maskPassword(text string) string {
 	}
 	at := strings.LastIndexByte(rest, '@')
 	colon := strings.IndexByte(rest, ':')
-	if at < 0 || colon < 0 || colon > at {
+	web := scheme == "https" || scheme == "http"
+	if at < 0 || (colon < 0 || colon > at) && !web {
 		return text
 	}
 	from, to := start+colon+1, start+at
+	if colon < 0 || colon > at {
+		from = start
+	}
 	return text[:from] + strings.Repeat("*", utf8.RuneCountInString(text[from:to])) + text[to:]
 }
 
@@ -181,20 +186,9 @@ func (s *settings) onTypingKey(msg tea.KeyMsg) tea.Cmd {
 		s.edit, s.asking = nil, nil
 		return nil
 	case tea.KeyEnter:
-		v, err := e.candidate()
-		if err != nil {
-			e.err = err.Error()
+		if !s.commitTyped() || s.edit != nil {
 			return nil
 		}
-		if e.lined() {
-			e.commitLine()
-			s.apply(s.doc.Set(e.field.Path, v))
-			return nil
-		}
-		if v != nil {
-			s.apply(s.doc.Set(e.field.Path, v))
-		}
-		s.edit = nil
 		return s.askNext()
 	}
 	var cmd tea.Cmd
@@ -202,6 +196,27 @@ func (s *settings) onTypingKey(msg tea.KeyMsg) tea.Cmd {
 	e.err = ""
 	e.echo()
 	return cmd
+}
+
+// commitTyped sets the typed value, closing the input, or a single key's
+// editor; false when the text cannot be set.
+func (s *settings) commitTyped() bool {
+	e := s.edit
+	v, err := e.candidate()
+	if err != nil {
+		e.err = err.Error()
+		return false
+	}
+	if e.lined() {
+		e.commitLine()
+		s.apply(s.doc.Set(e.field.Path, v))
+		return true
+	}
+	if v != nil {
+		s.apply(s.doc.Set(e.field.Path, v))
+	}
+	s.edit = nil
+	return true
 }
 
 // candidate is the value the editor would set: the typed one, or the lines

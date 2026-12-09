@@ -149,10 +149,9 @@ func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 			return tracked(f, func() (string, error) { return install(ctx) })
 		},
 		LookupEnv: d.LookupEnv,
-		Reload:    func() error { return f.do(reload) },
 	}
-	if reload == nil {
-		out.Reload = nil
+	if reload != nil { // Settings alone has nothing to reload
+		out.Reload = func() error { return f.do(reload) }
 	}
 	return out
 }
