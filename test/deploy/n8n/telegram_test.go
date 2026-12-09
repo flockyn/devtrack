@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	dtconfig "github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/report"
 	"github.com/flockyn/devtrack/test/fixtures"
 )
@@ -355,7 +356,51 @@ func TestTelegramWeekSplitsALongWeekBetweenDays(t *testing.T) {
 	}
 }
 
-func TestTelegramWeekLooksUpTheDocxInDrive(t *testing.T) {
+func TestTelegramWeekLooksUpTheCopyInTheFormatOfTheReportSettings(t *testing.T) {
+	t.Parallel()
+	w := load(t, telegramFile)
+	const week = "2026_W50_Dec_07-Dec_11"
+	cases := map[string]struct{ toml []byte }{}
+	for _, format := range dtconfig.DriveFormats {
+		cases[format] = struct{ toml []byte }{publishedToml(t, format)}
+	}
+	cases["no drive_format"] = struct{ toml []byte }{fixtures.V1(t, "devtrack/report.toml")}
+	want := map[string]string{
+		"docx": "name = '" + week + ".docx'", "pdf": "name = '" + week + ".pdf'", "odt": "name = '" + week + ".odt'",
+		"rtf": "name = '" + week + ".rtf'", "html": "name = '" + week + ".html'", "txt": "name = '" + week + ".txt'",
+		"gdoc": "name = '" + week + "' and mimeType = '" + googleDoc + "'", "md": "name = '" + week + ".md'",
+		"no drive_format": "name = '" + week + ".docx'",
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := weekDir(t, "## Monday - Dec_07\n\n- Meeting\n")
+			writeFile(t, dir, ".devtrack/report.toml", c.toml)
+			nodes := withConfig(dir)
+
+			read := runCode(t, w, "Read week", codeRun{Items: []map[string]any{{"command": "week"}}, Nodes: nodes, Now: "2026-12-07T06:45:00Z"})
+
+			require.Len(t, read.Out, 1)
+			assert.Equal(t, week, read.Out[0]["name"])
+			assert.Equal(t, want[name], read.Out[0]["query"])
+			nodes["Read week"] = read.Out
+			assert.True(t, ifTrue(t, w, "Week file?", read.Out[0], nodes))
+		})
+	}
+}
+
+func TestTelegramWeekLeavesOutTheLinkOfAnUnknownDriveFormat(t *testing.T) {
+	t.Parallel()
+	dir := weekDir(t, "## Monday - Dec_07\n\n- Meeting\n")
+	writeFile(t, dir, ".devtrack/report.toml", publishedToml(t, "word"))
+
+	texts := weekCard(t, dir, map[string]any{"id": "f1", "webViewLink": "https://drive.example/f1"})
+
+	assert.Equal(t, []string{weekHeader + "\n1 done over 1 day\n\n<b>Monday, Dec 07</b>\n• Meeting\n" +
+		"\n\U0001F4C4 2026_W50_Dec_07-Dec_11"}, texts)
+}
+
+func TestTelegramWeekLooksUpTheCopyInDrive(t *testing.T) {
 	t.Parallel()
 	w := load(t, telegramFile)
 	assert.Equal(t, []string{"Week file?"}, w.next("Read week", 0))
@@ -368,14 +413,15 @@ func TestTelegramWeekLooksUpTheDocxInDrive(t *testing.T) {
 	find := w.node(t, "Find week in Drive")
 	assert.Equal(t, "n8n-nodes-base.googleDrive", find.Type)
 	assert.Contains(t, find.Credentials, "googleDriveOAuth2Api")
-	assert.Equal(t, "={{ $('Read week').first().json.name }}.docx", find.Parameters["queryString"])
+	assert.Equal(t, "query", find.Parameters["searchMethod"])
+	assert.Equal(t, "={{ $('Read week').first().json.query }}", find.Parameters["queryString"])
 	filter, _ := find.Parameters["filter"].(map[string]any)
 	folder, _ := filter["folderId"].(map[string]any)
 	assert.Equal(t, "={{ $('Config').first().json.config.driveFolderId }}", folder["value"])
 	// Drive answers with only id and name unless asked for more; the card links webViewLink.
 	assert.Equal(t, map[string]any{"fields": []any{"id", "name", "webViewLink"}}, find.Parameters["options"])
 	assert.Equal(t, "continueRegularOutput", find.OnError, "a Drive failure still sends the card")
-	assert.True(t, find.AlwaysOutputData, "a week without its .docx still sends the card")
+	assert.True(t, find.AlwaysOutputData, "a week without its copy still sends the card")
 }
 
 // gitEnv is the environment without the machine's Git settings, set per
