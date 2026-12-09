@@ -22,8 +22,12 @@ const (
 // selected key makes way for them.
 const minPaneLines = 4
 
-// dialogMax is the widest a dialog's box is; it leaves 2 columns each side.
-const dialogMax = 100
+// A dialog's box is at most dialogMax wide and leaves at least dialogGutter
+// columns each side.
+const (
+	dialogMax    = 100
+	dialogGutter = 2
+)
 
 // settingsView is Settings: the header, the sections beside the selected
 // one's keys with a box about the selected key under them, or the open dialog
@@ -42,7 +46,7 @@ func (m Model) settingsView() string {
 // withDialog is body, room lines tall, with the open dialog's box over its
 // middle lines; after it when room is 0.
 func (m Model) withDialog(body string, room int) string {
-	width := max(1, min(m.width()-4, dialogMax))
+	width := max(1, min(m.width()-2*dialogGutter, dialogMax))
 	box := splitLines(m.settingsBox(width, room))
 	if room <= 0 {
 		return body + strings.Join(box, "\n") + "\n"
@@ -52,9 +56,9 @@ func (m Model) withDialog(body string, room int) string {
 	for i, b := range box {
 		if at+i < len(lines) {
 			l := lines[at+i]
-			before, after := ansi.Truncate(l, left-margin, ""), ansi.TruncateLeft(l, left+width+margin, "")
-			if left <= 2 { // a column or two of the panes would only be a stray mark
-				before, after = "", ""
+			var before, after string
+			if left > dialogGutter { // the gutter alone would show only a stray mark of the panes
+				before, after = ansi.Truncate(l, left-margin, ""), ansi.TruncateLeft(l, left+width+margin, "")
 			}
 			before += strings.Repeat(" ", left-lipgloss.Width(before))
 			lines[at+i] = before + b + strings.Repeat(" ", margin) + after

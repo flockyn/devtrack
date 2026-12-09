@@ -485,12 +485,15 @@ func footFor(m Model, name string) string {
 // in the preview, its marked line; Settings and the other panels have none.
 func assertSelectionShows(t *testing.T, m Model, view, at string) {
 	t.Helper()
-	preview := m.panel == previewTitle && m.form == nil
-	if m.settings != nil || m.panel != "" && !preview && m.form == nil {
+	panel := m.panel
+	if m.form != nil {
+		panel = "" // the list shows above the form
+	}
+	if m.settings != nil || (panel != "" && panel != previewTitle) {
 		return
 	}
 	text, _ := entryText(m.events[m.sel])
-	if preview {
+	if panel == previewTitle {
 		if m.mark() >= 0 {
 			assert.Contains(t, view, "▌ - "+text, "%s: the marked line shows:\n%s", at, view)
 		}

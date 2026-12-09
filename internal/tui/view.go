@@ -470,9 +470,9 @@ func (m Model) listFrame() (head, dock, foot string) {
 		keys = deleteKeys
 	}
 	head = m.header(crumb) + m.style.summary(m.events) + "\n" + rule
-	foot = "\n" + m.statusLine(report) + "\n" + m.hints(keys)
-	if m.form != nil && m.note == "" {
-		foot = "\n" + m.hints(keys) // the list gets the empty status line's room
+	foot = "\n" + m.hints(keys)
+	if m.form == nil || m.note != "" { // under the form the list gets an empty status line's room
+		foot = "\n" + m.statusLine(report) + foot
 	}
 	short := func() bool { return m.height > 0 && m.room(head, dock, foot) < minListLines }
 	switch {

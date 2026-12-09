@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -137,23 +138,16 @@ func TestADialogIsCentredInTheBody(t *testing.T) {
 func TestNothingOfThePanesShowsBesideANarrowDialog(t *testing.T) {
 	for _, name := range []string{"add host", "validation error", "unsaved changes", "saved"} {
 		for _, width := range []int{60, 80} {
-			m := settingsModel(t, newConfig())
-			next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
-			view := press(t, next.(Model), settingsScreens[name]...).View()
-			in := false
-			for _, l := range strings.Split(view, "\n") {
+			view := press(t, sizedTo(t, settingsModel(t, newConfig()), width, 24), settingsScreens[name]...).View()
+			lines := strings.Split(view, "\n")
+			top := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "  ╭") })
+			bottom := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "  ╰") })
+			require.True(t, top >= 0 && bottom > top, "%s at %d: a box:\n%s", name, width, view)
+			for _, l := range lines[top : bottom+1] {
 				r := []rune(l)
-				in = in || strings.HasPrefix(string(r[min(2, len(r)):]), "╭")
-				if !in {
-					continue
-				}
-				left, right := string(r[:2]), string(r[min(len(r), width-2):])
-				assert.Equal(t, "", strings.TrimSpace(left+right), "%s at %d: blank beside the box: %q\n%s", name, width, l, view)
-				if strings.HasPrefix(string(r[2:]), "╰") {
-					break
-				}
+				outside := string(r[:2]) + string(r[min(len(r), width-2):])
+				assert.Equal(t, "", strings.TrimSpace(outside), "%s at %d: blank beside the box: %q\n%s", name, width, l, view)
 			}
-			assert.True(t, in, "%s at %d: a box:\n%s", name, width, view)
 		}
 	}
 }
@@ -178,9 +172,7 @@ func TestSettingsIsPlainTextUnderNOCOLOR(t *testing.T) {
 		var d Deps
 		newConfig().wire(&d)
 		m := New(context.Background(), d, tuesday).WithRenderer(r).OnlySettings()
-		m = do(t, m, m.Init())
-		next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
-		return next.(Model).View()
+		return sizedTo(t, do(t, m, m.Init()), 80, 30).View()
 	}
 	assert.Contains(t, view(), "\x1b[")
 	plain := view("NO_COLOR=1")

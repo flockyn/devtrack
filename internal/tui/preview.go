@@ -38,7 +38,10 @@ func (m Model) onPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // showMark scrolls the preview to keep its marked line in view.
 func (m *Model) showMark() {
-	if mark := m.mark(); m.panel == previewTitle && mark >= 0 {
+	if m.panel != previewTitle {
+		return
+	}
+	if mark := m.mark(); mark >= 0 {
 		text, room := m.panelText()
 		_, m.scroll = m.scrolled(pane{lines: text, sel: mark, top: m.scroll}, room)
 	}
