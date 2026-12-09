@@ -67,6 +67,24 @@ func TestHeaderAddsTheOpenPanelAsABreadcrumb(t *testing.T) {
 	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Today › Edit "), line(m.View(), 0))
 }
 
+func TestHeaderNamesTheOpenDay(t *testing.T) {
+	tests := map[string]struct {
+		keys []tea.KeyMsg
+		want string
+	}{
+		"today":     {nil, "devtrack › Today "},
+		"yesterday": {[]tea.KeyMsg{key("left")}, "devtrack › Yesterday "},
+		"older":     {[]tea.KeyMsg{key("left"), key("left")}, "devtrack › Sun 29 "},
+		"panel":     {[]tea.KeyMsg{key("left"), key("?")}, "devtrack › Yesterday › Help "},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			head := line(press(t, sized(t, newModel(t, twoEntries()), 80), tt.keys...).View(), 0)
+			assert.True(t, strings.HasPrefix(head, tt.want), head)
+		})
+	}
+}
+
 func TestHeaderKeepsOnlyTheOpenDayWhenTheStripDoesNotFit(t *testing.T) {
 	m := press(t, sized(t, newModel(t, twoEntries()), 60), key("i"))
 	head := line(m.View(), 0)

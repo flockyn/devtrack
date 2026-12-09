@@ -96,11 +96,23 @@ func (m Model) width() int {
 	return defaultWidth
 }
 
-// header is the screen's first line: the view and the open panel, crumb,
-// on the left and the day strip on the right.
+// dayName is Today, Yesterday, or else the open day's date as the strip
+// writes it.
+func (m Model) dayName() string {
+	switch m.daysAgo() {
+	case 0:
+		return "Today"
+	case 1:
+		return "Yesterday"
+	}
+	return m.day.Format("Mon 02")
+}
+
+// header is the screen's first line: the open day's name and the open
+// panel, crumb, on the left and the day strip on the right.
 func (m Model) header(crumb string) string {
 	sep := m.style.rule.Render(" › ")
-	left := m.style.title.Render("devtrack") + sep + "Today"
+	left := m.style.title.Render("devtrack") + sep + m.dayName()
 	if crumb != "" {
 		left += sep + crumb
 	}

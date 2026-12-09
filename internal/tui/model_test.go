@@ -533,6 +533,9 @@ func TestScreens(t *testing.T) {
 		assertScreen(t, "selected_commit.golden.txt", "read-only", key("down"))
 	})
 	t.Run("day strip", func(t *testing.T) { assertScreen(t, "day_strip.golden.txt", "Tag the release", key("left")) })
+	t.Run("older day", func(t *testing.T) {
+		assertScreen(t, "older_day.golden.txt", "[Sun 29", key("left"), key("left"))
+	})
 }
 
 func TestUpAndDownSelectAnEntry(t *testing.T) {
