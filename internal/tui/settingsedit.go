@@ -122,7 +122,11 @@ func mapLines(v any) []string {
 	m, _ := v.(map[string]any)
 	var out []string
 	for _, k := range slices.Sorted(maps.Keys(m)) {
-		out = append(out, fmt.Sprintf("%s = %v", k, m[k]))
+		path := k
+		if strings.Contains(k, "=") || strings.HasPrefix(k, `"`) {
+			path = strconv.Quote(k)
+		}
+		out = append(out, fmt.Sprintf("%s = %v", path, m[k]))
 	}
 	return out
 }
@@ -190,18 +194,37 @@ func (e *fieldEdit) candidate() (any, error) {
 	if e.typing {
 		lines, _ = e.withTyped()
 	}
+	lines = slices.DeleteFunc(slices.Clone(lines), blank)
 	if e.field.Type == config.TypeStrings {
 		return lines, nil
 	}
 	m := map[string]string{}
 	for _, l := range lines {
-		k, v, ok := strings.Cut(l, "=")
-		if !ok || strings.TrimSpace(k) == "" {
+		k, v, ok := splitPathName(l)
+		if !ok {
 			return nil, fmt.Errorf("write %q as path = name", l)
 		}
-		m[strings.TrimSpace(k)] = strings.TrimSpace(v)
+		m[k] = v
 	}
 	return m, nil
+}
+
+func blank(line string) bool { return strings.TrimSpace(line) == "" }
+
+// splitPathName splits a "path = name" line at its last =, or after its
+// path when that is quoted, as "a = b" = name.
+func splitPathName(line string) (path, name string, ok bool) {
+	line = strings.TrimSpace(line)
+	if q, err := strconv.QuotedPrefix(line); err == nil {
+		path, _ = strconv.Unquote(q)
+		name, ok = strings.CutPrefix(strings.TrimSpace(line[len(q):]), "=")
+		return path, strings.TrimSpace(name), ok && path != ""
+	}
+	i := strings.LastIndexByte(line, '=')
+	if i < 0 || strings.TrimSpace(line[:i]) == "" {
+		return "", "", false
+	}
+	return strings.TrimSpace(line[:i]), strings.TrimSpace(line[i+1:]), true
 }
 
 // typedValue is text as a value of f's type.
@@ -236,6 +259,10 @@ func (e *fieldEdit) withTyped() ([]string, int) {
 // commitLine puts the typed line in the lines and closes the input.
 func (e *fieldEdit) commitLine() {
 	e.lines, e.line = e.withTyped()
+	if blank(e.lines[e.line]) {
+		e.lines = slices.Delete(e.lines, e.line, e.line+1)
+		e.line = max(0, min(e.line, len(e.lines)-1))
+	}
 	e.typing, e.adding = false, false
 }
 

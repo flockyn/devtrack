@@ -112,6 +112,25 @@ func TestAMapIsEditedAsPathEqualsName(t *testing.T) {
 	assert.Equal(t, "▌ aliases             ~/code/shop-api = shop, ~/code/web… ●", rowOf(t, m.View(), "aliases"))
 }
 
+func TestAMapPathMayHoldAnEqualsSign(t *testing.T) {
+	m := section(t, newConfig(), 1)
+	m = press(t, m, key("down"), key("down"), key("enter"))
+	m = press(t, m, keys([]tea.KeyMsg{key("a")}, runes("~/code/a=b = ab"), []tea.KeyMsg{key("enter")})...)
+	m = press(t, m, keys([]tea.KeyMsg{key("a")}, runes(`"~/code/x = y" = xy`), []tea.KeyMsg{key("enter")})...)
+	assert.Equal(t, map[string]any{"~/code/shop-api": "shop", "~/code/a=b": "ab", "~/code/x = y": "xy"},
+		value(t, m, "collect.aliases"))
+	assert.Contains(t, m.View(), `"~/code/x = y" = xy`, "a path with = shows quoted")
+}
+
+func TestEmptyLinesAreDropped(t *testing.T) {
+	m := section(t, newConfig(), 1)
+	m = press(t, m, key("enter"), key("a"), key("enter"))
+	assert.Equal(t, []any{"~/code"}, value(t, m, "collect.roots"))
+	m = press(t, m, key("esc"), key("down"), key("down"), key("enter"), key("a"), key("space"), key("enter"))
+	assert.Equal(t, map[string]any{"~/code/shop-api": "shop"}, value(t, m, "collect.aliases"))
+	assert.NotContains(t, m.View(), "✗")
+}
+
 func TestDaysArePickedFromTheWeek(t *testing.T) {
 	m := section(t, newConfig(), 2)
 	m = press(t, m, key("enter"))
