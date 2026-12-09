@@ -1,6 +1,8 @@
 package docs_test
 
 import (
+	"math"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -68,4 +70,37 @@ func TestDemoDimsTheEntryBeingTyped(t *testing.T) {
 	t.Parallel()
 	fixtures.Has(t, page, `<div class="row sel" id="t-new">`, "has no row for the entry quick add types")
 	fixtures.Has(t, "docs/site.css", ".row.ghost > span { color: var(--dim); }", "does not dim the entry being typed")
+}
+
+func TestDemoScalesToItsColumnInsteadOfScrolling(t *testing.T) {
+	t.Parallel()
+	wrapped := regexp.MustCompile(`id="demo-fit"[^>]*>\s*<div class="demo" id="demo">`)
+	assert.True(t, wrapped.MatchString(fixtures.Read(t, page)), "%s does not wrap the demo in a box that scales it to fit", page)
+	fixtures.Has(t, "docs/site.css", ".demo-fit { transform-origin: 0 0; }", "does not scale the demo from its top left corner")
+	fixtures.Has(t, "docs/site.css", ".demo-scroll.fit { display: flow-root; overflow: clip; overflow-clip-margin: 4px; }", "still scrolls the demo once it fits, or clips its edge while it tilts")
+	fixtures.Has(t, script, "window.addEventListener('resize', fitDemo);", "does not fit the demo again on resize")
+	smallest := regexp.MustCompile(`var smallest = [0-9.]+;`)
+	assert.True(t, smallest.MatchString(fixtures.Read(t, script)), "%s does not set the smallest scale of the demo", script)
+}
+
+// The hero's column is the window less the side padding of .wrap, which
+// narrows below the phone breakpoint.
+func TestDemoFitsWithoutScrollingFromLaptopsDownTo640(t *testing.T) {
+	t.Parallel()
+	demo := fixtures.Number(t, "docs/site.css", `\.demo \{ width: (\d+)px;`)
+	pad := fixtures.Number(t, "docs/site.css", `\.wrap \{ max-width: \d+px; margin: 0 auto; padding: 0 (\d+)px; \}`)
+	phonePad := fixtures.Number(t, "docs/site.css", `@media \(max-width: 759px\) \{\s*\.wrap \{ padding: 0 (\d+)px; \}`)
+	smallest := fixtures.Number(t, script, `var smallest = ([0-9.]+);`)
+	assert.InDelta(t, 0.575, smallest, 0.03, "the demo should shrink to about 0.575 before it scrolls")
+	scale := func(width float64) float64 {
+		p := pad
+		if width < 760 {
+			p = phonePad
+		}
+		return math.Min(1, (width-2*p)/demo)
+	}
+	for _, width := range []float64{1440, 1280, 1100, 1024, 900, 760, 640} {
+		assert.GreaterOrEqual(t, scale(width), smallest, "at %vpx the demo would scroll instead of fitting (scale %.3f)", width, scale(width))
+	}
+	assert.Less(t, scale(390), smallest, "at 390px the demo should scroll rather than shrink to %.3f", scale(390))
 }

@@ -4,6 +4,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -53,9 +54,61 @@ func TestTextColoursReachContrastOnInk(t *testing.T) {
 
 func TestInactiveStepsStayReadableWhilePinned(t *testing.T) {
 	t.Parallel()
-	m := regexp.MustCompile(`\.how\.pinned \.step\.off \{ opacity: ([0-9.]+); \}`).FindStringSubmatch(fixtures.Read(t, stylesheet))
-	require.NotNil(t, m, "%s does not set the opacity of the inactive steps", stylesheet)
-	opacity, err := strconv.ParseFloat(m[1], 64)
-	require.NoError(t, err)
+	opacity := fixtures.Number(t, stylesheet, `\.how\.pinned \.step\.off \{ opacity: ([0-9.]+); \}`)
 	assert.InDelta(t, 0.6, opacity, 0.001, "inactive steps should show at 60 percent opacity")
+}
+
+// standardScrollbars is the block that Firefox, without WebKit's scrollbar
+// pseudo-elements, reads instead of them.
+const standardScrollbars = "@supports not selector(::-webkit-scrollbar) {"
+
+func TestScrollbarsAreThinAndRounded(t *testing.T) {
+	t.Parallel()
+	for _, rule := range []struct{ want, what string }{
+		{"::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }", "does not make the WebKit scrollbars thin"},
+		{"::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }", "does not clear the WebKit scrollbar track"},
+		{"::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--thumb); }", "does not round the WebKit scrollbar thumb"},
+		{"::-webkit-scrollbar-thumb:hover { background: var(--thumb-hover); }", "does not strengthen the WebKit thumb on hover"},
+		{"::-webkit-scrollbar-button { display: none; }", "does not hide the WebKit scrollbar arrows"},
+		{standardScrollbars, "does not give browsers without WebKit's scrollbars the standard properties"},
+		{"html, * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }", "does not make the standard scrollbars thin with a clear track"},
+		{":not(html):hover { scrollbar-color: var(--thumb-hover) transparent; }", "does not strengthen the standard thumb on hover"},
+	} {
+		fixtures.Has(t, stylesheet, rule.want, rule.what)
+	}
+}
+
+func TestScrollbarThumbUsesTheTextInk(t *testing.T) {
+	t.Parallel()
+	css := fixtures.Read(t, stylesheet)
+	for _, name := range []string{"thumb", "thumb-hover"} {
+		m := regexp.MustCompile(`--` + name + `: color-mix\(in srgb, var\(--text\) (\d+)%, transparent\);`).FindStringSubmatch(css)
+		if !assert.NotNil(t, m, "%s does not mix --%s from the text ink", stylesheet, name) {
+			continue
+		}
+		pct, err := strconv.Atoi(m[1])
+		require.NoError(t, err)
+		assert.LessOrEqual(t, pct, 45, "--%s should be a light ink at low opacity", name)
+	}
+}
+
+// Chromium ignores the WebKit scrollbar rules of any element that sets the
+// standard properties, so those stay inside the block for other browsers.
+func TestStandardScrollbarPropertiesStayOutOfChromium(t *testing.T) {
+	t.Parallel()
+	css := fixtures.Read(t, stylesheet)
+	start := strings.Index(css, standardScrollbars)
+	require.GreaterOrEqual(t, start, 0, "%s has no block for the standard scrollbar properties", stylesheet)
+	end := start + strings.Index(css[start:], "\n}\n")
+	outside := css[:start] + css[end:]
+	for _, m := range regexp.MustCompile(`[^{}]*\{[^{}]*scrollbar-(?:width|color):[^;]*;`).FindAllString(outside, -1) {
+		assert.Contains(t, m, "scrollbar-width: none", "%s sets a standard scrollbar property outside the block: %s", stylesheet, strings.TrimSpace(m))
+	}
+}
+
+func TestGuideStripKeepsItsScrollbarHidden(t *testing.T) {
+	t.Parallel()
+	hidden := regexp.MustCompile(`\.guide-strip \{[^}]*scrollbar-width: none;`)
+	assert.True(t, hidden.MatchString(fixtures.Read(t, stylesheet)), "%s does not hide the guide strip's scrollbar: no rule matches %s", stylesheet, hidden)
+	fixtures.Has(t, stylesheet, ".guide-strip::-webkit-scrollbar { display: none; }", "does not hide the guide strip's WebKit scrollbar")
 }

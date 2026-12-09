@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -56,6 +57,17 @@ func Guides(t *testing.T) []string {
 func Has(t *testing.T, path, want, what string) bool {
 	t.Helper()
 	return assert.True(t, strings.Contains(Read(t, path), want), "%s %s: it lacks %q", path, what, want)
+}
+
+// Number returns the number that the first group of re captures in the file at
+// path, relative to the repository, failing the test when nothing matches.
+func Number(t *testing.T, path, re string) float64 {
+	t.Helper()
+	m := regexp.MustCompile(re).FindStringSubmatch(Read(t, path))
+	require.NotNil(t, m, "%s lacks %s", path, re)
+	v, err := strconv.ParseFloat(m[1], 64)
+	require.NoError(t, err, "%s: %q is not a number", path, m[1])
+	return v
 }
 
 // CarriesBrand checks that the page at path has the favicon, under prefix,
