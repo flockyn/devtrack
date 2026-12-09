@@ -194,7 +194,10 @@ func window(n, sel, top, room int) (start, end int) {
 	}
 	room = max(room, 3)
 	endFrom := func(start int) int {
-		lines := room - boolInt(start > 0)
+		lines := room
+		if start > 0 {
+			lines--
+		}
 		if start+lines >= n {
 			return n
 		}
@@ -272,14 +275,6 @@ func (m Model) row(e event.Event, l look) string {
 	return bar + in(s.dim, fmt.Sprintf("%-*s", timeWidth, e.When(m.day.Location()))) + in(base, "  ") +
 		in(s.kind(e.Label()), fmt.Sprintf("%-*s", kindWidth, "● "+e.Label())) + in(base, "  ") +
 		middle + in(base, strings.Repeat(" ", pad)) + right
-}
-
-// boolInt is 1 when b, else 0.
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // entryText is a note's text, or a Git event's subject and its repo and

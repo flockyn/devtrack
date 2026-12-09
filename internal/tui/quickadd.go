@@ -281,6 +281,14 @@ func (m Model) completion() string {
 	return shared
 }
 
+// boolInt is 1 when b, else 0.
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
 // fieldSpans returns the start and end of each space-separated field of s.
 func fieldSpans(s string) [][2]int {
 	var spans [][2]int
