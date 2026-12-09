@@ -113,8 +113,15 @@ func newModel(t *testing.T, f *fake) Model {
 func do(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
 	for cmd != nil {
+		msg := cmd()
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, c := range batch {
+				m = do(t, m, c)
+			}
+			return m
+		}
 		var next tea.Model
-		next, cmd = m.Update(cmd())
+		next, cmd = m.Update(msg)
 		m = next.(Model)
 	}
 	return m
@@ -359,10 +366,17 @@ func TestScreens(t *testing.T) {
 	t.Run("today", func(t *testing.T) { assertScreen(t, "today.golden.txt", "") })
 	t.Run("quick add", func(t *testing.T) {
 		keys := []tea.KeyMsg{key("i")}
-		for _, r := range "! Waiting for review 14:00-15:00 #app" {
+		for _, r := range "! Waiting for review 14:00-15:00 #ap" {
 			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 		}
-		assertScreen(t, "quick_add.golden.txt", "15:00 #app", keys...)
+		assertScreen(t, "quick_add.golden.txt", "tab: app", keys...)
+	})
+	t.Run("quick add error", func(t *testing.T) {
+		keys := []tea.KeyMsg{key("i")}
+		for _, r := range "Late 25:00-26:00" {
+			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		assertScreen(t, "quick_add_error.golden.txt", "such as 09:00", keys...)
 	})
 	t.Run("add form", func(t *testing.T) {
 		keys := []tea.KeyMsg{key("a")}

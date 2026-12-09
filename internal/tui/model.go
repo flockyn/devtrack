@@ -56,6 +56,7 @@ type Model struct {
 	cols     int       // the terminal's width, 0 until it is known
 	counts   [2]int    // the entries of the day before and the day after
 	reported time.Time // when the daily run reported the day; zero if not
+	projects []string  // the known projects, which quick add completes
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -162,6 +163,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.load()
 	case projectsMsg:
+		m.projects = msg
 		if m.form != nil {
 			m.form.inputs[fieldProject].SetSuggestions(msg)
 		}
@@ -214,7 +216,7 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openForm(editForm(e))
 	case "i":
 		m.adding, m.note = true, ""
-		return m, m.input.Focus()
+		return m, tea.Batch(m.input.Focus(), m.loadProjects())
 	case "d":
 		e, ok := m.selected()
 		if !ok {

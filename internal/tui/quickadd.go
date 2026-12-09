@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -109,6 +110,118 @@ func (m Model) prompt() string {
 		b.WriteString(s.dim.Render(m.input.Placeholder))
 	}
 	return b.String()
+}
+
+// legendWidth is the width of the parse panel's right column.
+const legendWidth = 36
+
+// parsePanel is what the add will store, as the entry parser reads the line,
+// beside the prefixes and the known projects that match.
+func (m Model) parsePanel() string {
+	s := m.style
+	left, failure := m.parsed()
+	right := []string{
+		s.dim.Render("prefixes"),
+		s.kind(collector.KindMeeting).Render("@") + " meeting  " + s.kind(collector.KindBlocker).Render("!") +
+			" blocker  " + s.kind(collector.KindNext).Render(">") + " next step",
+		s.dim.Render("projects"),
+		strings.Join(m.matches(), "  "),
+	}
+	leftWidth := m.width() - legendWidth - 3
+	var b strings.Builder
+	if failure != "" {
+		b.WriteString(s.r.NewStyle().Width(m.width()).Render(failure) + "\n")
+	}
+	for i := range max(len(left), len(right)) {
+		l, r := lineAt(left, i), lineAt(right, i)
+		if leftWidth < 30 {
+			b.WriteString(l + "\n")
+			continue
+		}
+		l = s.r.NewStyle().MaxWidth(leftWidth).Render(l)
+		b.WriteString(l + strings.Repeat(" ", leftWidth-lipgloss.Width(l)) + s.rule.Render(" │ ") + r + "\n")
+	}
+	if leftWidth < 30 {
+		b.WriteString(strings.Join(right, "\n") + "\n")
+	}
+	return b.String()
+}
+
+// lineAt is lines[i], or "" past its end.
+func lineAt(lines []string, i int) string {
+	if i < len(lines) {
+		return lines[i]
+	}
+	return ""
+}
+
+// parsed is the line's kind, text, time and project as the parser reads
+// them, or else the parser's error as failure.
+func (m Model) parsed() (lines []string, failure string) {
+	s := m.style
+	label := func(name string) string { return fmt.Sprintf("%-9s", name) }
+	line := m.input.Value()
+	e, err := collector.ParseEntry(line)
+	if err != nil {
+		if strings.TrimSpace(line) == "" {
+			return []string{s.dim.Render("Type an entry: its parse shows here.")}, ""
+		}
+		return nil, label("error") + s.kind(collector.KindBlocker).Render(err.Error())
+	}
+	kind := s.kind(e.Kind).Render(e.Kind)
+	if e.Kind != collector.KindWork {
+		kind += s.dim.Render(" from " + strings.TrimSpace(line)[:1])
+	}
+	when, project := s.dim.Render("–"), s.dim.Render("–")
+	if e.TimeFrom != "" {
+		when = s.segmentStyle(roleTime).Render(e.TimeFrom+"-"+e.TimeTo) + s.dim.Render(" "+hours(duration(e.TimeFrom, e.TimeTo)))
+	}
+	if e.Project != "" {
+		project = s.accent.Render(e.Project)
+		if c := m.completion(); c != "" {
+			project += s.dim.Render("  tab: " + c)
+		}
+	}
+	return []string{label("kind") + kind, label("text") + e.Text, label("time") + when, label("project") + project}, ""
+}
+
+// typedProject is the #project being typed at the end of the line, if any.
+func (m Model) typedProject() (string, bool) {
+	line := m.input.Value()
+	i := strings.LastIndexAny(line, " \t")
+	last := line[i+1:]
+	if !strings.HasPrefix(last, "#") {
+		return "", false
+	}
+	return last[1:], true
+}
+
+// matches are the known projects that start as the typed #project does, or
+// all of them when none is typed.
+func (m Model) matches() []string {
+	typed, _ := m.typedProject()
+	var out []string
+	for _, p := range m.projects {
+		if strings.HasPrefix(p, typed) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// completion is the known project that tab completes the typed #project to,
+// or "" when there is none.
+func (m Model) completion() string {
+	typed, ok := m.typedProject()
+	if !ok {
+		return ""
+	}
+	for _, p := range m.matches() {
+		if p != typed {
+			return p
+		}
+	}
+	return ""
 }
 
 // fieldSpans returns the start and end of each space-separated field of s.

@@ -7,12 +7,12 @@ devtrack › Today › Quick add                 ‹ Mon 30 2  [Tue 01 4]  Wed 0
   10:00-11:00  ● meeting   Planning                                 manual      
   11:00        ● blocker   Waiting for VPN access                   manual      
 
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ Review backlog · work · 08:00 · #app                                         │
-│ e edit · d delete                                                            │
-╰──────────────────────────────────────────────────────────────────────────────╯
-
-add › ! Waiting for review 14:00-15:00 #app 
+add › ! Waiting for review 14:00-15:00 #ap 
+────────────────────────────────────────────────────────────────────────────────
+kind     blocker from !                   │ prefixes
+text     Waiting for review               │ @ meeting  ! blocker  > next step
+time     14:00-15:00 1h                   │ projects
+project  ap  tab: app                     │ app
 
                                                                 not reported yet
 enter add  esc cancel

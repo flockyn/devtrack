@@ -366,25 +366,20 @@ func (m Model) View() string {
 // quick-add prompt when open, the status line and the key hints.
 func (m Model) listView() string {
 	var b strings.Builder
-	crumb := ""
+	rule := m.style.rule.Render(strings.Repeat("─", m.width())) + "\n"
+	crumb, keys := "", listKeys
 	if m.adding {
-		crumb = "Quick add"
+		crumb, keys = "Quick add", addKeys
 	}
 	b.WriteString(m.header(crumb))
-	b.WriteString(m.style.summary(m.events) + "\n")
-	b.WriteString(m.style.rule.Render(strings.Repeat("─", m.width())) + "\n")
+	b.WriteString(m.style.summary(m.events) + "\n" + rule)
 	b.WriteString(m.list(true, m.width()))
-	if box := m.selectedBox(m.width()); box != "" {
+	if m.adding {
+		b.WriteString("\n" + m.prompt() + "\n" + rule + m.parsePanel())
+	} else if box := m.selectedBox(m.width()); box != "" {
 		b.WriteString("\n" + box)
 	}
-	if m.adding {
-		b.WriteString("\n" + m.prompt() + "\n")
-	}
 	b.WriteString("\n" + m.statusLine(true) + "\n")
-	keys := listKeys
-	if m.adding {
-		keys = addKeys
-	}
 	b.WriteString(m.hints(keys))
 	return b.String()
 }

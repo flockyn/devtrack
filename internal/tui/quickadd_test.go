@@ -33,6 +33,26 @@ func TestSegmentsMarkWhatTheParserRecognises(t *testing.T) {
 	}
 }
 
+func TestTheParsePanelShowsWhatTheAddWillStore(t *testing.T) {
+	m := typeText(t, press(t, newModel(t, twoEntries()), key("i")), "! Waiting for review 14:00-15:30 #ap")
+	view := m.View()
+
+	assert.Regexp(t, `\nkind +blocker from ! +│ prefixes\n`, view)
+	assert.Regexp(t, `\ntext +Waiting for review +│ @ meeting  ! blocker  > next step\n`, view)
+	assert.Regexp(t, `\ntime +14:00-15:30 1h30m +│ projects\n`, view)
+	assert.Regexp(t, `\nproject +ap  tab: app +│ app\n`, view)
+}
+
+func TestTheParsePanelShowsTheParsersError(t *testing.T) {
+	m := typeText(t, press(t, newModel(t, twoEntries()), key("i")), "Late 25:00-26:00")
+	assert.Regexp(t, `\nerror +invalid time range "25:00-26:00"`, m.View())
+}
+
+func TestTheParsePanelListsAllProjectsUntilOneIsTyped(t *testing.T) {
+	m := typeText(t, press(t, newModel(t, twoEntries()), key("i")), "Review")
+	assert.Regexp(t, `\nproject +– +│ app  shop\n`, m.View())
+}
+
 // colourModel returns a model on twoEntries rendered for a 256-colour terminal.
 func colourModel(t *testing.T) Model {
 	t.Helper()
