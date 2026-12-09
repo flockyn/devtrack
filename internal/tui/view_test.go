@@ -281,6 +281,7 @@ func runes(s string) []tea.KeyMsg {
 var screens = map[string][]tea.KeyMsg{
 	"list":          nil,
 	"split preview": {key("p")},
+	"help":          {key("?")},
 	"quick add": append([]tea.KeyMsg{key("i")},
 		runes("! Waiting for the customer portal review with the whole team 14:00-15:00 #cu")...),
 	"quick add error": append([]tea.KeyMsg{key("i")}, runes("Waiting for the customer portal review 25:00-26:00")...),

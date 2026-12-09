@@ -290,7 +290,8 @@ const runTitle = "Daily run"
 // help is the Help panel's text.
 const help = `←/→  previous and next day
 ↑/↓  select an entry
-a    add an entry in a form: tab completes the kind and project
+a    add an entry in a form: tab completes the kind
+     and project
 i    quick add: @ meeting, ! blocker, > next step,
      then HH:MM-HH:MM and #project at the end
 e    edit the selected entry
