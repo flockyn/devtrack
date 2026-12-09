@@ -533,9 +533,11 @@ func TestTheTUIWiresSettings(t *testing.T) {
 	assert.NotNil(t, deps.SaveConfig)
 	assert.NotNil(t, deps.Install)
 	assert.NotNil(t, deps.LookupEnv)
+	assert.NotNil(t, deps.Reload)
 	var calls inFlight
 	wrapped := calls.wrap(deps)
 	_, data, err := wrapped.Config()
 	require.NoError(t, err)
 	assert.Contains(t, string(data), "version = 1")
+	assert.NoError(t, wrapped.Reload())
 }

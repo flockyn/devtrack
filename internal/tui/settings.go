@@ -64,10 +64,12 @@ type configMsg struct {
 	err  error
 }
 
-// configSavedMsg is the outcome of a save of data.
+// configSavedMsg is the outcome of a save of data, and of reading the
+// config again for the Today view after it.
 type configSavedMsg struct {
-	data []byte
-	err  error
+	data      []byte
+	err       error
+	reloadErr error
 }
 
 // installedMsg is the outcome of devtrack install.
@@ -555,8 +557,14 @@ func (s *settings) save(deps Deps, force bool) tea.Cmd {
 		return nil
 	}
 	s.dialog, s.note, s.saving = noDialog, "Saving…", true
-	was, data, write := s.was.Bytes(), s.doc.Bytes(), deps.SaveConfig
-	return func() tea.Msg { return configSavedMsg{data: data, err: write(was, data, force)} }
+	was, data, write, reload := s.was.Bytes(), s.doc.Bytes(), deps.SaveConfig, deps.Reload
+	return func() tea.Msg {
+		msg := configSavedMsg{data: data, err: write(was, data, force)}
+		if msg.err == nil && reload != nil {
+			msg.reloadErr = reload()
+		}
+		return msg
+	}
 }
 
 // saveTyped sets the typed value, as enter does, then saves, unless the
@@ -589,6 +597,9 @@ func (s *settings) onSaved(msg configSavedMsg) bool {
 	}
 	s.install = s.needInstall(saved)
 	s.note = fmt.Sprintf("✓ Saved %s", plural(s.unsaved(), "change", "changes"))
+	if msg.reloadErr != nil {
+		s.note = "✓ Saved, but Today could not read it again: " + msg.reloadErr.Error()
+	}
 	s.was = saved
 	s.setDoc(s.doc)
 	s.dialog = savedDialog

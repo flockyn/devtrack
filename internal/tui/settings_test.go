@@ -56,7 +56,10 @@ type configFake struct {
 	forced   []bool   // whether each save overwrote
 	saveErr  []error  // the errors of the next saves, in order
 	installs int
-	env      map[string]string
+	reloads  int
+	// reloadErr is what Reload returns.
+	reloadErr error
+	env       map[string]string
 }
 
 func (c *configFake) wire(d *Deps) {
@@ -78,6 +81,10 @@ func (c *configFake) wire(d *Deps) {
 	d.LookupEnv = func(name string) (string, bool) {
 		v, ok := c.env[name]
 		return v, ok
+	}
+	d.Reload = func() error {
+		c.reloads++
+		return c.reloadErr
 	}
 }
 
@@ -300,6 +307,22 @@ func TestCtrlSSavesOnlyTheChangedValue(t *testing.T) {
 	assert.Contains(t, view, "Written to ~/.config/devtrack/config.")
 	assert.NotContains(t, view, "unsaved")
 	assert.Equal(t, "▌ time           17:30", rowOf(t, view, "time"), "no longer marked")
+}
+
+func TestASaveReloadsTheConfigForTheTodayView(t *testing.T) {
+	c := newConfig()
+	c.saveErr = []error{errors.New("disk full")}
+	m := press(t, setTime(t, c, "17:30"), key("ctrl+s"))
+	assert.Zero(t, c.reloads, "a failed save reloads nothing")
+
+	m = press(t, m, key("ctrl+s"))
+	require.Len(t, c.saved, 1)
+	assert.Equal(t, 1, c.reloads)
+
+	c.reloadErr = errors.New("bad zone")
+	m = press(t, m, key("n"), key("down"), key("enter"), key("ctrl+u"))
+	m = press(t, m, keys(runes("19:00"), []tea.KeyMsg{key("enter"), key("ctrl+s")})...)
+	assert.Contains(t, status(m.View()), "bad zone")
 }
 
 func TestCtrlSIsIgnoredWhileASaveRuns(t *testing.T) {
