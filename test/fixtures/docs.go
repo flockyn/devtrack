@@ -116,3 +116,24 @@ func UsesSiteAssets(t *testing.T, path, prefix string) {
 		assert.NotEmpty(t, strings.TrimSpace(Read(t, asset)), "%s is empty", asset)
 	}
 }
+
+// Div returns the div of html that opens with start through its matching
+// close, failing the test when there is none.
+func Div(t *testing.T, html, start string) string {
+	t.Helper()
+	at := strings.Index(html, start)
+	require.GreaterOrEqual(t, at, 0, "no %s", start)
+	depth := 0
+	for i := at; i < len(html); i++ {
+		switch {
+		case strings.HasPrefix(html[i:], "<div"):
+			depth++
+		case strings.HasPrefix(html[i:], "</div>"):
+			if depth--; depth == 0 {
+				return html[at : i+len("</div>")]
+			}
+		}
+	}
+	require.Fail(t, "unbalanced", "%s never closes", start)
+	return ""
+}
