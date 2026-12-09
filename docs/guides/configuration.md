@@ -33,17 +33,15 @@ silently.
 selected section's keys on the right, each with its value, or its default dimmed when it is not set, and a one-line
 description. The file stays the source of truth; editing it by hand keeps working.
 
-| Key | Action |
-|---|---|
-| `↑` `↓` | select a key |
-| `tab` `shift+tab` | next or previous section |
-| `enter` | edit the key: text, a number, a list (`a` adds a line, `d` removes it, `K` `J` move it), `collect.aliases` as `path = name` lines, or the days to run |
-| `space` | turn an on/off key on or off, or move a choice such as `pipeline.mode` to the next value |
-| `x` | remove the key from the file, so its default applies |
-| `a`, `D` | add a code host, output or diff override, choosing its kind; remove the selected one, or the `[llm]` |
-| `n` | go to the next problem |
-| `ctrl+s` | save |
-| `esc` | go back; with unsaved changes, asks to save, discard or stay |
+- `↑` `↓` select a key, and `tab` `shift+tab` the next or previous section.
+- `enter` edits the key: text, a number, a list (`a` adds a line, `d` removes it, `K` `J` move it),
+  `collect.aliases` as `path = name` lines, or the days to run.
+- `space` turns an on/off key on or off, or moves a choice such as `pipeline.mode` to its next value.
+- `x` removes the key from the file, so its default applies.
+- `a` adds a code host, output or diff override, of the kind you choose; `D` removes the selected one, or the
+  `[llm]`.
+- `n` goes to the next problem, `ctrl+s` saves, and `esc` goes back; with unsaved changes it asks to save, discard
+  or stay.
 
 Each value is checked as it is typed, with the same rules as `config validate`. A new code host or output asks for its
 required keys. Secrets are never shown: a key marked *secret* below shows as `********` or as its `env:NAME`, and
