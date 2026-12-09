@@ -50,3 +50,12 @@ func TestTextColoursReachContrastOnInk(t *testing.T) {
 		assert.GreaterOrEqual(t, ratio, 4.5, "--%s on --ink has a contrast of %.2f:1", name, ratio)
 	}
 }
+
+func TestInactiveStepsStayReadableWhilePinned(t *testing.T) {
+	t.Parallel()
+	m := regexp.MustCompile(`\.how\.pinned \.step\.off \{ opacity: ([0-9.]+); \}`).FindStringSubmatch(fixtures.Read(t, stylesheet))
+	require.NotNil(t, m, "%s does not set the opacity of the inactive steps", stylesheet)
+	opacity, err := strconv.ParseFloat(m[1], 64)
+	require.NoError(t, err)
+	assert.InDelta(t, 0.6, opacity, 0.001, "inactive steps should show at 60 percent opacity")
+}

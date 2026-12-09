@@ -133,7 +133,7 @@ h2 { margin: 0 0 48px; font-size: 40px; font-weight: 700; letter-spacing: -0.02e
 .how.pinned .how-in { position: sticky; top: var(--nav); padding-top: 40px; }
 .how.pinned .step-label { color: var(--dim); }
 .how.pinned .step.done .step-label { color: var(--amber); }
-.how.pinned .step.off { opacity: .4; }
+.how.pinned .step.off { opacity: .6; }
 .step code { display: block; padding: 10px 12px; border-radius: 8px; background: var(--raised); font-size: 12px; }
 
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; }
