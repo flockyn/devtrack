@@ -246,11 +246,11 @@ func lastLines(view string, n int) []string {
 
 func TestKeyHintsAreGroupedAndWrapOnANarrowTerminal(t *testing.T) {
 	m := newModel(t, twoEntries())
-	assert.Equal(t, []string{"←→ day  ↑↓ select │ i quick add  a form  e edit  d delete │ p preview  r run  s status │ ? help  q quit"},
+	assert.Equal(t, []string{"←→ day  ↑↓ select │ i quick add  a form  e edit  d delete │ p preview  r run  s status  c settings │ ? help  q quit"},
 		lastLines(sized(t, m, 120).View(), 1))
 	assert.Equal(t, []string{
 		"←→ day  ↑↓ select │ i quick add  a form  e edit  d delete",
-		"p preview  r run  s status │ ? help  q quit",
+		"p preview  r run  s status  c settings │ ? help  q quit",
 	}, lastLines(sized(t, m, 80).View(), 2))
 	assert.Equal(t, []string{
 		"←→ day  ↑↓ select",
@@ -373,7 +373,7 @@ func TestTheListScrollsToKeepTheSelectedRowOnAShortTerminal(t *testing.T) {
 		lines := strings.Split(view, "\n")
 		require.LessOrEqual(t, len(lines), 24, view)
 		assert.True(t, strings.HasPrefix(lines[0], "devtrack › Today"), "the header stays: %s", lines[0])
-		assert.Equal(t, "p preview  r run  s status │ ? help  q quit", lastLines(view, 1)[0], "the hints stay")
+		assert.Equal(t, "p preview  r run  s status  c settings │ ? help  q quit", lastLines(view, 1)[0], "the hints stay")
 	}
 
 	view := m.View()

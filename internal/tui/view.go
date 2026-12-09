@@ -426,8 +426,10 @@ func (m Model) hints(groups [][][2]string) string {
 // keys go to it.
 func (m Model) View() string {
 	switch {
-	case m.formOnly && m.form == nil:
+	case m.formOnly && m.form == nil, m.settingsOnly && m.settings == nil:
 		return ""
+	case m.settings != nil:
+		return m.settingsView()
 	case m.form != nil:
 		crumb := "Add"
 		if m.form.target != nil {
