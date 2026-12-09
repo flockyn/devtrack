@@ -71,12 +71,18 @@ func TestSettingsScreens(t *testing.T) {
 	}
 }
 
-func TestNoSettingsLineIsWiderThanTheScreen(t *testing.T) {
+func TestNoSettingsFrameIsWiderOrTallerThanTheScreen(t *testing.T) {
 	for name, keys := range settingsScreens {
-		for _, width := range []int{80, 120} {
-			view := press(t, sized(t, settingsModel(t, newConfig()), width), keys...).View()
-			for i, l := range strings.Split(view, "\n") {
-				assert.LessOrEqual(t, lipgloss.Width(l), width, "%s at %d, line %d: %q", name, width, i, l)
+		for _, width := range []int{60, 80, 120} {
+			for _, height := range []int{10, 16, 24} {
+				m := settingsModel(t, newConfig())
+				next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+				view := press(t, next.(Model), keys...).View()
+				lines := strings.Split(strings.TrimRight(view, "\n"), "\n")
+				assert.Less(t, len(lines), height, "%s at %dx%d is too tall:\n%s", name, width, height, view)
+				for i, l := range lines {
+					assert.LessOrEqual(t, lipgloss.Width(l), width, "%s at %dx%d, line %d: %q", name, width, height, i, l)
+				}
 			}
 		}
 	}

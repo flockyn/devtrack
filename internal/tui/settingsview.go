@@ -18,18 +18,43 @@ const (
 	labelMax      = 18
 )
 
+// minPaneLines is the fewest lines the panes get before the box about the
+// selected key makes way for them.
+const minPaneLines = 4
+
 // settingsView is Settings: the header, the sections beside the selected
 // one's keys, a box about the selected key or the open dialog, the status
-// line and the key hints.
+// line and the key hints. A short screen drops the description box, then the
+// blank lines, then a dialog's last lines.
 func (m Model) settingsView() string {
 	s := m.settings
-	head := m.settingsHeader()
-	foot := "\n" + m.settingsBox() + "\n" + m.settingsStatus() + "\n" + m.hints(s.hints())
-	room := 0
-	if m.height > 0 {
-		room = m.height - 1 - strings.Count(head, "\n") - strings.Count(foot, "\n")
+	head := strings.TrimSuffix(m.settingsHeader(), "\n")
+	tail := m.settingsStatus() + "\n" + m.hints(s.hints())
+	box := m.settingsBox(0)
+	if m.height <= 0 {
+		return head + "\n" + m.settingsPanes(0) + "\n" + box + "\n" + tail
 	}
-	return head + m.settingsPanes(room) + foot
+	budget := m.height - 2 - strings.Count(tail, "\n") // a line spare, and the header
+	gaps := 3
+	room := budget - gaps - strings.Count(box, "\n")
+	if room < minPaneLines && s.dialog == noDialog {
+		box, gaps = "", 2
+		room = budget - gaps
+	}
+	if room < 1 {
+		gaps = 0
+		room = budget - strings.Count(box, "\n")
+	}
+	if room < 1 {
+		box = m.settingsBox(budget - 1)
+		room = budget - strings.Count(box, "\n")
+	}
+	gap := strings.Repeat("\n", min(gaps, 1))
+	out := head + gap + m.settingsPanes(max(1, room)) + gap + box
+	if box != "" {
+		out += gap
+	}
+	return out + tail
 }
 
 // settingsHeader is "devtrack › Settings › <section>", with the open entry,
@@ -66,18 +91,24 @@ type pane struct {
 }
 
 // scrolled is p's lines that fit room, the selected one among them, with a
-// line that says how many are hidden above or below, and the first shown.
+// line, counted in room, that says how many are hidden above or below, and
+// the first shown. Under 3 lines there is no room for those.
 func (m Model) scrolled(p pane, room int) ([]string, int) {
-	if room <= 0 || len(p.lines) <= room {
+	n := len(p.lines)
+	if room <= 0 || n <= room {
 		return p.lines, 0
 	}
-	start, end := Model{top: p.top}.window(len(p.lines), p.sel, room)
-	shown := p.lines[start:end]
+	if room < 3 {
+		start := max(0, min(max(p.top, p.sel-room+1), p.sel, n-room))
+		return p.lines[start : start+room], start
+	}
+	start, end := Model{top: p.top}.window(n, p.sel, room)
+	shown := slices.Clone(p.lines[start:end])
 	if start > 0 {
 		shown = append([]string{m.style.dim.Render(fmt.Sprintf("  ↑ %d more", start))}, shown...)
 	}
-	if end < len(p.lines) {
-		shown = append(slices.Clone(shown), m.style.dim.Render(fmt.Sprintf("  ↓ %d more", len(p.lines)-end)))
+	if end < n {
+		shown = append(shown, m.style.dim.Render(fmt.Sprintf("  ↓ %d more", n-end)))
 	}
 	return shown, start
 }
@@ -374,8 +405,9 @@ func (m Model) addLine(width int) string {
 	return m.style.accent.Render("+ ") + e.input.View()
 }
 
-// settingsBox is a box about the selected row, or the open dialog.
-func (m Model) settingsBox() string {
+// settingsBox is a box about the selected row, or the open dialog, at
+// most limit lines tall when limit is above 0; none when that is too few.
+func (m Model) settingsBox(limit int) string {
 	s := m.settings
 	inner := m.width() - 4
 	var text string
@@ -385,9 +417,18 @@ func (m Model) settingsBox() string {
 	default:
 		text = m.dialogText()
 	}
+	text = ansi.Wordwrap(text, inner, "")
+	if limit > 0 {
+		if limit < 3 {
+			return ""
+		}
+		if lines := strings.Split(text, "\n"); len(lines) > limit-2 {
+			text = strings.Join(lines[:limit-2], "\n")
+		}
+	}
 	box := m.style.r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorRule).
 		Padding(0, 1).Width(m.width() - 2)
-	return box.Render(ansi.Wordwrap(text, inner, "")) + "\n"
+	return box.Render(text) + "\n"
 }
 
 // describe is the selected row's path, description and state.
