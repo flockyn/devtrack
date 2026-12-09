@@ -4,9 +4,83 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/event"
 )
+
+// tallied is the order of the kinds the summary counts, with their plurals.
+var tallied = []struct{ kind, one, many string }{
+	{string(event.Commit), "commit", "commits"},
+	{string(event.Merge), "merge", "merges"},
+	{string(event.Push), "push", "pushes"},
+	{string(event.Checkout), "checkout", "checkouts"},
+	{string(event.Rewrite), "rewrite", "rewrites"},
+	{collector.KindMeeting, "meeting", "meetings"},
+	{collector.KindBlocker, "blocker", "blockers"},
+	{collector.KindNext, "next step", "next steps"},
+}
+
+// summary is the day's number of entries, then each kind's but work's, with
+// meetings as their total time when they have one.
+func (s styles) summary(evs []event.Event) string {
+	if len(evs) == 0 {
+		return s.dim.Render("No entries on this day.")
+	}
+	counts, minutes := map[string]int{}, 0
+	for _, e := range evs {
+		counts[e.Label()]++
+		if e.Kind == collector.KindMeeting {
+			minutes += duration(e.TimeFrom, e.TimeTo)
+		}
+	}
+	parts := []string{plural(len(evs), "entry", "entries")}
+	for _, k := range tallied {
+		n := counts[k.kind]
+		if n == 0 {
+			continue
+		}
+		label := plural(n, k.one, k.many)
+		if k.kind == collector.KindMeeting && minutes > 0 {
+			label = hours(minutes) + " meeting"
+		}
+		parts = append(parts, s.kind(k.kind).Render("●")+" "+label)
+	}
+	return strings.Join(parts, s.dim.Render(" · "))
+}
+
+// plural is n and the noun one or many to suit it.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return strconv.Itoa(n) + " " + many
+}
+
+// duration is the minutes from one "HH:MM" to another, 0 when either is not one.
+func duration(from, to string) int {
+	start, err1 := time.Parse("15:04", from)
+	end, err2 := time.Parse("15:04", to)
+	if err1 != nil || err2 != nil {
+		return 0
+	}
+	return int(end.Sub(start).Minutes())
+}
+
+// hours writes minutes as "1h", "1h30m" or "45m".
+func hours(minutes int) string {
+	h, m := minutes/60, minutes%60
+	switch {
+	case h == 0:
+		return fmt.Sprintf("%dm", m)
+	case m == 0:
+		return fmt.Sprintf("%dh", h)
+	}
+	return fmt.Sprintf("%dh%dm", h, m)
+}
 
 // defaultWidth is the width the view assumes until the terminal reports one.
 const defaultWidth = 80
@@ -77,9 +151,8 @@ func (m Model) View() string {
 		crumb = "Quick add"
 	}
 	b.WriteString(m.header(crumb))
-	if len(m.events) == 0 {
-		b.WriteString(m.style.dim.Render("No entries on this day.") + "\n")
-	}
+	b.WriteString(m.style.summary(m.events) + "\n")
+	b.WriteString(m.style.rule.Render(strings.Repeat("─", m.width())) + "\n")
 	loc := m.day.Location()
 	for i, e := range m.events {
 		mark := "  "
