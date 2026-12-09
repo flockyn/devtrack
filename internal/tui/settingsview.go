@@ -48,24 +48,38 @@ func (m Model) settingsHeader() string {
 	return m.spread(left, m.style.dim.Render(right)) + "\n\n"
 }
 
-// settingsPanes is the sections beside the keys, the keys scrolled to keep
-// the selected one in room lines.
+// settingsPanes is the sections beside the keys, each scrolled to keep its
+// selected line in room lines.
 func (m Model) settingsPanes(room int) string {
 	s := m.settings
 	keys, sel := m.keyLines(m.width() - sectionsWidth - 3)
-	if room > 0 && len(keys) > room {
-		start, end := Model{top: s.top}.window(len(keys), sel, room)
-		s.top = start
-		shown := keys[start:end]
-		if start > 0 {
-			shown = append([]string{m.style.dim.Render(fmt.Sprintf("  ↑ %d more", start))}, shown...)
-		}
-		if end < len(keys) {
-			shown = append(shown, m.style.dim.Render(fmt.Sprintf("  ↓ %d more", len(keys)-end)))
-		}
-		keys = shown
+	var left, right []string
+	left, s.sectionsTop = m.scrolled(pane{lines: m.sectionLines(), sel: s.group + 1, top: s.sectionsTop}, room)
+	right, s.top = m.scrolled(pane{lines: keys, sel: sel, top: s.top}, room)
+	return m.style.sideBySide(left, right, sectionsWidth)
+}
+
+// pane is a pane's lines, the selected one and the first that showed.
+type pane struct {
+	lines    []string
+	sel, top int
+}
+
+// scrolled is p's lines that fit room, the selected one among them, with a
+// line that says how many are hidden above or below, and the first shown.
+func (m Model) scrolled(p pane, room int) ([]string, int) {
+	if room <= 0 || len(p.lines) <= room {
+		return p.lines, 0
 	}
-	return m.style.sideBySide(m.sectionLines(), keys, sectionsWidth)
+	start, end := Model{top: p.top}.window(len(p.lines), p.sel, room)
+	shown := p.lines[start:end]
+	if start > 0 {
+		shown = append([]string{m.style.dim.Render(fmt.Sprintf("  ↑ %d more", start))}, shown...)
+	}
+	if end < len(p.lines) {
+		shown = append(slices.Clone(shown), m.style.dim.Render(fmt.Sprintf("  ↓ %d more", len(p.lines)-end)))
+	}
+	return shown, start
 }
 
 // sectionLines is the sections pane: each section with its entries or

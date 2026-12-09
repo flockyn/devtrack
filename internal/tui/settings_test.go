@@ -106,7 +106,7 @@ func tabs(n int) []tea.KeyMsg {
 func rowOf(t *testing.T, view, label string) string {
 	t.Helper()
 	for _, l := range strings.Split(view, "\n") {
-		if _, right, ok := strings.Cut(l, "│ "); ok && strings.HasPrefix(strings.TrimLeft(right, "▌ "), label+" ") {
+		if _, right, ok := strings.Cut(l, "│ "); ok && (strings.HasPrefix(strings.TrimLeft(right, "▌ "), label+" ") || strings.TrimSpace(strings.TrimLeft(right, "▌ ")) == label) {
 			return strings.TrimRight(right, " ")
 		}
 	}

@@ -17,25 +17,26 @@ import (
 // settings is the Settings screen: the config file's sections and keys,
 // changed in a copy of its text that ctrl+s saves.
 type settings struct {
-	path     string      // the file, as shown
-	was, doc *config.Doc // as read or last saved, and with the changes
-	groups   []config.Group
-	group    int    // the selected section
-	row      int    // the selected row of the keys pane
-	entry    string // the open entry of a list, such as "hosts[0]"
-	top      int    // the first line of the keys pane that shows
-	problems []config.Problem
-	changes  []change
-	edit     *fieldEdit
-	dialog   dialog
-	pick     int      // the kind the add dialog points at
-	asking   []string // the required keys of a new entry still to ask for
-	leaving  bool     // leave once the save or its dialog is done
-	install  []string // the keys of the last save that need devtrack install
-	output   string   // the output of devtrack install
-	note     string
-	next     int // the problem n goes to next
-	env      func(string) (string, bool)
+	path        string      // the file, as shown
+	was, doc    *config.Doc // as read or last saved, and with the changes
+	groups      []config.Group
+	group       int    // the selected section
+	row         int    // the selected row of the keys pane
+	entry       string // the open entry of a list, such as "hosts[0]"
+	top         int    // the first line of the keys pane that shows
+	sectionsTop int    // the first line of the sections pane that shows
+	problems    []config.Problem
+	changes     []change
+	edit        *fieldEdit
+	dialog      dialog
+	pick        int      // the kind the add dialog points at
+	asking      []string // the required keys of a new entry still to ask for
+	leaving     bool     // leave once the save or its dialog is done
+	install     []string // the keys of the last save that need devtrack install
+	output      string   // the output of devtrack install
+	note        string
+	next        int // the problem n goes to next
+	env         func(string) (string, bool)
 }
 
 // dialog is what the box under the panes asks or tells, if anything.
