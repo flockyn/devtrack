@@ -1,4 +1,4 @@
-DevTrack · Tue 2026-12-01
+devtrack › Today                             ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
 
 > 08:00        work      Review backlog #app
   09:30        commit    app main: Fix login

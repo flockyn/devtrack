@@ -32,6 +32,7 @@ type Deps struct {
 	// Projects returns the repos and aliases known around day, which the
 	// form suggests.
 	Projects func(ctx context.Context, day time.Time) ([]string, error)
+	Count    func(ctx context.Context, day time.Time) (int, error) // the day's number of entries
 }
 
 // Model is the Today view.
@@ -50,6 +51,8 @@ type Model struct {
 	panel    string // the title of the open text panel, if any
 	body     string // the open text panel's text
 	input    textinput.Model
+	cols     int    // the terminal's width, 0 until it is known
+	counts   [2]int // the entries of the day before and the day after
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -76,10 +79,11 @@ func (m Model) WithRenderer(r *lipgloss.Renderer) Model {
 // addedMsg is the outcome of a quick add.
 type addedMsg struct{ err error }
 
-// dayMsg is a loaded day.
+// dayMsg is a loaded day, with the entries of the day before and after.
 type dayMsg struct {
 	day    time.Time
 	events []event.Event
+	counts [2]int
 	err    error
 }
 
@@ -91,18 +95,26 @@ func (m Model) Init() tea.Cmd {
 	return m.load()
 }
 
-// load reads the model's day.
+// load reads the model's day and counts the entries of its neighbours.
 func (m Model) load() tea.Cmd {
-	ctx, day, read := m.ctx, m.day, m.deps.Day
+	ctx, day, read, count := m.ctx, m.day, m.deps.Day, m.deps.Count
 	return func() tea.Msg {
 		evs, err := read(ctx, day)
-		return dayMsg{day: day, events: evs, err: err}
+		msg := dayMsg{day: day, events: evs, err: err}
+		for i, offset := range []int{-1, 1} {
+			if count != nil {
+				msg.counts[i], _ = count(ctx, day.AddDate(0, 0, offset)) // an error leaves no count
+			}
+		}
+		return msg
 	}
 }
 
 // Update handles a key or a finished load.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.cols = msg.Width
 	case tea.KeyMsg:
 		if msg.Type == tea.KeyCtrlC {
 			return m, tea.Quit
@@ -157,7 +169,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.load()
 	case dayMsg:
 		if msg.day.Equal(m.day) {
-			m.events = byTime(msg.events, m.day.Location())
+			m.events, m.counts = byTime(msg.events, m.day.Location()), msg.counts
 			m.sel = max(0, min(m.sel, len(m.events)-1))
 			if msg.err != nil {
 				m.note = errNote(msg.err)
@@ -379,56 +391,3 @@ func byTime(evs []event.Event, loc *time.Location) []event.Event {
 
 // errNote is how an error shows under the list or in a panel.
 func errNote(err error) string { return "Error: " + err.Error() }
-
-// title is the screen's heading line with what, if any, before the day.
-func (m Model) title(what string) string {
-	return m.style.title.Render("DevTrack · "+what+m.day.Format("Mon 2006-01-02")) + "\n\n"
-}
-
-// View renders the current screen.
-func (m Model) View() string {
-	if m.formOnly && m.form == nil {
-		return ""
-	}
-	var b strings.Builder
-	if m.panel != "" {
-		b.WriteString(m.title(m.panel + " · "))
-		b.WriteString(m.body)
-		b.WriteString("\n" + m.style.dim.Render("esc back") + "\n")
-		return b.String()
-	}
-	if m.form != nil {
-		what := "Add · "
-		if m.form.target != nil {
-			what = "Edit · "
-		}
-		b.WriteString(m.title(what))
-		b.WriteString(m.form.view())
-		if m.note != "" {
-			b.WriteString("\n" + m.note + "\n")
-		}
-		b.WriteString("\n" + m.style.dim.Render(formHints) + "\n")
-		return b.String()
-	}
-	b.WriteString(m.title(""))
-	if len(m.events) == 0 {
-		b.WriteString(m.style.dim.Render("No entries on this day.") + "\n")
-	}
-	loc := m.day.Location()
-	for i, e := range m.events {
-		mark := "  "
-		if i == m.sel {
-			mark = "> "
-		}
-		fmt.Fprintf(&b, "%s%s  %s  %s\n", mark, m.style.time.Render(fmt.Sprintf("%-11s", e.When(loc))),
-			m.style.kind(e.Label()).Render(fmt.Sprintf("%-8s", e.Label())), e.Describe())
-	}
-	if m.note != "" {
-		b.WriteString("\n" + m.note + "\n")
-	}
-	if m.adding {
-		b.WriteString("\n" + m.input.View() + "\n")
-	}
-	b.WriteString("\n" + m.style.dim.Render(hints) + "\n")
-	return b.String()
-}

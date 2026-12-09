@@ -57,6 +57,9 @@ func (f *fake) deps() Deps {
 			return "Events today:       3\n", nil
 		},
 		Projects: func(context.Context, time.Time) ([]string, error) { return []string{"app", "shop"}, nil },
+		Count: func(_ context.Context, day time.Time) (int, error) {
+			return len(f.days[day.Format(time.DateOnly)]), nil
+		},
 		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
 			f.edited = append(f.edited, fmt.Sprintf("%s %s|%s|%s-%s|%s", target.ID, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
 			d := target.Time.Format(time.DateOnly)
@@ -150,7 +153,7 @@ func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
 
 	view := newModel(t, f).View()
 
-	require.Contains(t, view, "Tue 2026-12-01")
+	require.Contains(t, view, "[Tue 01")
 	assert.Regexp(t, `(?s)08:00 +work +Review backlog #app\n`+
 		`  09:30 +commit +app main: Fix login\n`+
 		`  10:00-11:00 +meeting +Planning\n`, view)
@@ -167,11 +170,11 @@ func TestArrowsChangeTheDay(t *testing.T) {
 	m := newModel(t, f)
 
 	m = press(t, m, key("left"))
-	assert.Contains(t, m.View(), "Mon 2026-11-30")
+	assert.Contains(t, m.View(), "[Mon 30")
 	assert.Contains(t, m.View(), "Monday work")
 
 	m = press(t, m, key("right"), key("right"))
-	assert.Contains(t, m.View(), "Wed 2026-12-02")
+	assert.Contains(t, m.View(), "[Wed 02")
 	assert.NotContains(t, m.View(), "Monday work")
 	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01", "2026-12-02"}, f.asked)
 }
@@ -322,6 +325,9 @@ func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
 		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
 		{Type: event.Note, Time: at(10, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
 		{Type: event.Note, Time: at(11, 0), Kind: "blocker", Text: "Waiting for VPN access"},
+	}, "2026-11-30": {
+		{Type: event.Note, Time: at(9, 0).AddDate(0, 0, -1), Kind: "work", Text: "Write the release notes"},
+		{Type: event.Note, Time: at(16, 0).AddDate(0, 0, -1), Kind: "next", Text: "Tag the release"},
 	}}}
 	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
@@ -363,6 +369,7 @@ func TestScreens(t *testing.T) {
 	t.Run("delete", func(t *testing.T) { assertScreen(t, "delete.golden.txt", "y/n", key("d")) })
 	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
 	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
+	t.Run("day strip", func(t *testing.T) { assertScreen(t, "day_strip.golden.txt", "Tag the release", key("left")) })
 }
 
 func TestUpAndDownSelectAnEntry(t *testing.T) {
