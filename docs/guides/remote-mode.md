@@ -65,6 +65,14 @@ reads them from there. The few places where n8n's report can differ are listed i
 3. n8n pulls the log repo, merges the day into the report file, commits it as `docs: <day>`, and sends the section to
    Telegram and a copy to Google Drive.
 
+Work done after a day's run lands on that day's report at the next run: before its own day, the run pushes and POSTs
+each day of the last 7 whose events changed after its report, one push and one call per day, so n8n makes that day's
+report again (see [Configuration](configuration.md#schedule)). A day whose call failed is tried again at the next run.
+With `trigger = "push"` the run's push already starts those days, and nothing else is caught up.
+
+If no webhook came for a day, n8n's fallback schedule runs the summary itself at 20:00 on weekdays from what is in the
+log repo.
+
 ## The Drive copy
 
 n8n makes the Drive copy in the format `drive` in `[pipeline.remote]` sets (see
@@ -73,14 +81,6 @@ HTML, Google Drive converts that to a Google Doc, and the Doc is exported to the
 then removed. `gdoc` keeps the Google Doc, and `md` uploads the report file as it is. The format is pushed with the
 report settings, so changing it needs no change in n8n. Since Google's converter makes the copy, its layout can differ
 from the `.docx` local mode uploads.
-
-Work done after a day's run lands on that day's report at the next run: before its own day, the run pushes and POSTs
-each day of the last 7 whose events changed after its report, one push and one call per day, so n8n makes that day's
-report again (see [Configuration](configuration.md#schedule)). A day whose call failed is tried again at the next run.
-With `trigger = "push"` the run's push already starts those days, and nothing else is caught up.
-
-If no webhook came for a day, n8n's fallback schedule runs the summary itself at 20:00 on weekdays from what is in the
-log repo.
 
 ## Hosts behind a VPN
 
