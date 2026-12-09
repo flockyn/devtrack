@@ -48,8 +48,8 @@ func TestBuildDay(t *testing.T) {
 		Date:     day,
 		Work:     []report.Entry{{Text: "Support testing", Time: report.TimeRange{From: "09:00", To: "12:00"}}},
 		Meetings: []report.Entry{{Text: "Rollout review", Time: report.TimeRange{From: "08:00"}, Project: "payment-service"}},
-		Blockers: []report.Entry{{Text: "No DB access", Time: report.TimeRange{From: "08:00"}}},
-		Next:     []report.Entry{{Text: "Pair on tokens", Time: report.TimeRange{From: "08:00"}}},
+		Blockers: []report.Entry{{Text: "No DB access"}},
+		Next:     []report.Entry{{Text: "Pair on tokens"}},
 		Tasks: []report.Task{
 			{Repo: "payment-service", Time: report.TimeRange{From: "09:00", To: "10:00"}, Title: "Tokenization retry", Lines: []string{"Add retry for token refresh"}, Changes: []report.Change{
 				{Number: 104, URL: "https://git.example.com/acme/payment-service/-/merge_requests/104", State: "waiting for review, checks failing"},
@@ -332,6 +332,20 @@ func TestBuildDayTimesANoteWithoutARangeByWhenItWasAdded(t *testing.T) {
 
 	assert.Equal(t, report.TimeRange{From: "14:05"}, got.Work[0].Time, "without a range")
 	assert.Equal(t, report.TimeRange{From: "10:00", To: "11:00"}, got.Meetings[0].Time, "with a range")
+}
+
+func TestBuildDayTimesBlockersAndNextItemsOnlyByTheirRange(t *testing.T) {
+	evs := []event.Event{
+		{Type: event.Note, Time: day.Add(9 * time.Hour), Kind: "blocker", Text: "No DB access"},
+		{Type: event.Note, Time: day.Add(9 * time.Hour), Kind: "next", Text: "Pair on tokens"},
+		{Type: event.Note, Time: day.Add(13 * time.Hour), Kind: "blocker", Text: "VPN down", TimeFrom: "13:00", TimeTo: "14:00"},
+		{Type: event.Note, Time: day.Add(15 * time.Hour), Kind: "next", Text: "Demo", TimeFrom: "15:00", TimeTo: "16:00"},
+	}
+
+	got := pipeline.BuildDay(day, evs, nil)
+
+	assert.Equal(t, []report.Entry{{Text: "No DB access"}, {Text: "VPN down", Time: report.TimeRange{From: "13:00", To: "14:00"}}}, got.Blockers)
+	assert.Equal(t, []report.Entry{{Text: "Pair on tokens"}, {Text: "Demo", Time: report.TimeRange{From: "15:00", To: "16:00"}}}, got.Next)
 }
 
 func TestBuildDayTimesANoteInTheDaysZone(t *testing.T) {
