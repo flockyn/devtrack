@@ -21,10 +21,40 @@ that). It does not overwrite an existing file.
 ```bash
 devtrack config validate   # check the file and the env: references in it
 devtrack config show       # print it with defaults filled in and secrets masked
+devtrack config edit       # change it in the terminal UI's Settings screen
 ```
 
 Every problem is reported at once, as `file:line: key: message`. Unknown keys are errors, so a typo never passes
 silently.
+
+### Settings
+
+`devtrack config edit`, or `c` in the Today view, opens Settings: the sections of this guide on the left and the
+selected section's keys on the right, each with its value, or its default dimmed when it is not set, and a one-line
+description. The file stays the source of truth; editing it by hand keeps working.
+
+| Key | Action |
+|---|---|
+| `↑` `↓` | select a key |
+| `tab` `shift+tab` | next or previous section |
+| `enter` | edit the key: text, a number, a list (`a` adds a line, `d` removes it, `K` `J` move it), `collect.aliases` as `path = name` lines, or the days to run |
+| `space` | turn an on/off key on or off, or move a choice such as `pipeline.mode` to the next value |
+| `x` | remove the key from the file, so its default applies |
+| `a`, `D` | add a code host, output or diff override, choosing its kind; remove the selected one, or the `[llm]` |
+| `n` | go to the next problem |
+| `ctrl+s` | save |
+| `esc` | go back; with unsaved changes, asks to save, discard or stay |
+
+Each value is checked as it is typed, with the same rules as `config validate`. A new code host or output asks for its
+required keys. Secrets are never shown: a key marked *secret* below shows as `********` or as its `env:NAME`, and
+editing one asks for a new value or an `env:NAME` reference, flagged when the variable is not set in your shell.
+
+Saving changes only the values that changed, in place: comments, key order, blank lines and anything Settings doesn't
+show stay as they were, and a new key goes at the end of its table. The whole new file must pass `config validate`
+first; otherwise nothing is written and each problem shows next to its key. The file is replaced atomically and keeps
+its permissions, readable only by you once it holds a secret. If the file changed on disk since Settings opened it,
+saving asks before overwriting it. After a change to `collect.roots` or `[schedule]`, Settings offers to run
+`devtrack install`, which those take effect with.
 
 ### Secrets
 

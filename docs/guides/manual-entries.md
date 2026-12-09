@@ -87,6 +87,7 @@ order.
 | `p` | preview the day's section without the LLM and the merge request lookup, so it works offline |
 | `r` | run `devtrack daily` for the day and show its log |
 | `s` | show the status |
+| `c` | open Settings, to see and change the config file; see [Configuration](configuration.md#settings) |
 | `esc` | close a panel |
 | `?` | list the keys |
 | `q` | quit |
