@@ -794,3 +794,47 @@ func TestDailyCatchesUpOnlyRecentDaysChangedAfterTheirReport(t *testing.T) {
 		})
 	}
 }
+
+func TestDailyStartsFromNoReportedDaysWhenTheirFileIsMissingOrUnreadable(t *testing.T) {
+	tests := map[string]struct {
+		content []byte // nil leaves the file out
+		logged  bool
+	}{
+		"missing": {},
+		"empty":   {content: []byte{}, logged: true},
+		"corrupt": {content: []byte(`{"2026-03-01":`), logged: true},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			d, log, _ := newDaily(t)
+			d.State = t.TempDir()
+			d.Started = reportedAt
+			if tt.content != nil {
+				require.NoError(t, os.WriteFile(filepath.Join(d.State, "daily.reported"), tt.content, 0o600))
+			}
+
+			require.NoError(t, d.Run(t.Context()))
+
+			assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
+			assert.Equal(t, tt.logged, strings.Contains(log.String(), "catch-up: cannot read the reported days, starting without them: "), log.String())
+		})
+	}
+}
+
+func TestDailyOnlyPartlyFailsAndStillArchivesWhenItCannotRecordTheReport(t *testing.T) {
+	d, log, _ := newDaily(t)
+	d.State = t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(d.State, "daily.reported", "in-the-way"), 0o700))
+	archived := false
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) {
+		archived = true
+		return archive.Plan{}, nil
+	}
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	assert.ErrorContains(t, err, "record 2026-03-02: ")
+	assert.True(t, archived)
+	assert.Contains(t, log.String(), "record: 2026-03-02 failed: ")
+}

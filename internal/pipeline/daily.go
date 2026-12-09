@@ -50,6 +50,8 @@ type Daily struct {
 	Diffs   []diffs.Record // the day's commit changes, set by collect
 	Found   Result         // the changes and notes, set by lookup
 	Summary Summary        // the day's report, set by summarize
+
+	reported map[string]time.Time // when each day was reported, read by run
 }
 
 // stage is one named step of a daily run. The run goes on past a failed
@@ -102,6 +104,7 @@ func (d *Daily) run(ctx context.Context) error {
 	if started.IsZero() {
 		started = time.Now()
 	}
+	d.readReported()
 	late := d.catchUp(ctx, started)
 	err := d.runDay(ctx, started)
 	if err != nil && !errors.Is(err, ErrPartial) {
@@ -119,7 +122,27 @@ func (d *Daily) runDay(ctx context.Context, started time.Time) error {
 	if d.State == "" {
 		return nil
 	}
-	return recordReported(d.State, d.Day, started)
+	date := d.Day.Format(time.DateOnly)
+	if err := d.record(started); err != nil {
+		d.logf("record", "%s failed: %v", date, err)
+		return fmt.Errorf("%w: record %s: %w", ErrPartial, date, err)
+	}
+	return nil
+}
+
+// readReported reads the reported days from the state dir, starting without
+// them, logged, when their file can't be read.
+func (d *Daily) readReported() {
+	d.reported = map[string]time.Time{}
+	if d.State == "" {
+		return
+	}
+	got, err := ReadReported(d.State)
+	if err != nil {
+		d.logf("catch-up", "cannot read the reported days, starting without them: %v", err)
+		return
+	}
+	d.reported = got
 }
 
 // catchUp rebuilds, oldest first, each of the last catchUpDays days whose
@@ -153,14 +176,10 @@ func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
 	if d.State == "" || d.PushStarts {
 		return nil, nil
 	}
-	reported, err := ReadReported(d.State)
-	if err != nil {
-		return nil, err
-	}
 	var late []time.Time
 	for back := catchUpDays; back > 0; back-- {
 		day := d.Day.AddDate(0, 0, -back)
-		at, ok := reported[day.Format(time.DateOnly)]
+		at, ok := d.reported[day.Format(time.DateOnly)]
 		if !ok {
 			continue
 		}
@@ -392,31 +411,41 @@ func ReadReported(state string) (map[string]time.Time, error) {
 // catchUpDays is how many days before its own a run rebuilds.
 const catchUpDays = 7
 
-// recordReported records in the state dir that the report of day was built
-// at, forgetting the days too old for its catch-up.
-func recordReported(state string, day, at time.Time) error {
-	got, err := ReadReported(state)
+// record records in the state dir that the run's day was reported at,
+// forgetting the days too old for its catch-up.
+func (d *Daily) record(at time.Time) error {
+	oldest := d.Day.AddDate(0, 0, -catchUpDays).Format(time.DateOnly)
+	for day := range d.reported {
+		if day < oldest {
+			delete(d.reported, day)
+		}
+	}
+	d.reported[d.Day.Format(time.DateOnly)] = at
+	b, err := json.Marshal(d.reported)
 	if err != nil {
 		return err
 	}
-	oldest := day.AddDate(0, 0, -catchUpDays).Format(time.DateOnly)
-	for d := range got {
-		if d < oldest {
-			delete(got, d)
-		}
-	}
-	got[day.Format(time.DateOnly)] = at
-	b, err := json.Marshal(got)
-	if err != nil {
-		return fmt.Errorf("record the reported day: %w", err)
-	}
-	if err := os.MkdirAll(state, 0o700); err != nil {
+	if err := os.MkdirAll(d.State, 0o700); err != nil {
 		return fmt.Errorf("create state dir: %w", err)
 	}
-	if err := os.WriteFile(filepath.Join(state, reportedFileName), b, 0o600); err != nil {
-		return fmt.Errorf("record the reported day: %w", err)
+	return writeAtomic(filepath.Join(d.State, reportedFileName), b)
+}
+
+// writeAtomic writes b to path through a temporary file beside it, so path
+// never holds a half-written copy.
+func writeAtomic(path string, b []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
 	}
-	return nil
+	_, err = tmp.Write(b)
+	if err = errors.Join(err, tmp.Close()); err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp.Name())
+	}
+	return err
 }
 
 // ReadLastRun returns the run last recorded in the state dir.
