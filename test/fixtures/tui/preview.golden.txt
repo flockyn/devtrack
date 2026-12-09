@@ -21,4 +21,4 @@ devtrack › Today › Preview                   ‹ Mon 30 2  [Tue 01 4]  Wed 0
 
 
                                                                 not reported yet
-↑↓ select  pgup pgdn scroll  r run daily  p esc close  q quit
+↑↓ select  pgup pgdn home end scroll  r run daily  p esc close  q quit

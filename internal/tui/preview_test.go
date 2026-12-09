@@ -56,7 +56,7 @@ func TestPOpensThePreviewBesideTheListOnAWideTerminal(t *testing.T) {
 	assert.Regexp(t, `^▌ 08:00 +● work +Review backlog +│ +## Tuesday - Dec_01`, line(view, 4))
 	assert.NotContains(t, view, "manual", "the list drops the source column")
 	assert.Contains(t, reportRow(t, view, "- Review backlog"), "│ ▌ - Review backlog")
-	assert.Equal(t, []string{"↑↓ select  pgup pgdn scroll  r run daily  p esc close  q quit"}, lastLines(view, 1))
+	assert.Equal(t, []string{"↑↓ select  pgup pgdn home end scroll  r run daily  p esc close  q quit"}, lastLines(view, 1))
 
 	view = press(t, m, key("down")).View()
 	assert.Contains(t, reportRow(t, view, "- Fix login"), "│ ▌ - Fix login (app, main)")

@@ -21,4 +21,4 @@ devtrack › Today › Preview                                                  
                                                            │ 
 
                                                                                                         not reported yet
-↑↓ select  pgup pgdn scroll  r run daily  p esc close  q quit
+↑↓ select  pgup pgdn home end scroll  r run daily  p esc close  q quit

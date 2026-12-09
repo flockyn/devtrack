@@ -15,7 +15,7 @@ const previewTitle = "Preview"
 const splitWidth = 100
 
 // previewKeys are the preview's key hints.
-var previewKeys = [][][2]string{{{"↑↓", "select"}, {"pgup pgdn", "scroll"}, {"r", "run daily"}, {"p esc", "close"}, {"q", "quit"}}}
+var previewKeys = [][][2]string{{{"↑↓", "select"}, {"pgup pgdn home end", "scroll"}, {"r", "run daily"}, {"p esc", "close"}, {"q", "quit"}}}
 
 // onPreviewKey handles a key while the preview is open.
 func (m Model) onPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {

@@ -21,4 +21,4 @@ q    quit; esc closes a panel, the form or the prompt
 
 
 
-↑↓ pgup pgdn scroll  esc back  q quit
+↑↓ pgup pgdn home end scroll  esc back  q quit

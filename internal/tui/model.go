@@ -350,7 +350,7 @@ var (
 	}
 	formKeys   = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}
 	addKeys    = [][][2]string{{{"enter", "add"}, {"tab", "complete"}, {"ctrl+f", "form"}, {"esc", "cancel"}}}
-	panelKeys  = [][][2]string{{{"↑↓ pgup pgdn", "scroll"}, {"esc", "back"}, {"q", "quit"}}}
+	panelKeys  = [][][2]string{{{"↑↓ pgup pgdn home end", "scroll"}, {"esc", "back"}, {"q", "quit"}}}
 	deleteKeys = [][][2]string{{{"y", "delete"}, {"any other key", "cancel"}}}
 )
 
