@@ -236,6 +236,7 @@ func TestEachPanelShowsOnlyItsOwnKeys(t *testing.T) {
 		"a": "tab ↑↓ field  enter save  esc cancel",
 		"?": "esc back  q quit",
 		"s": "esc back  q quit",
+		"d": "y delete  any other key cancel",
 	}
 	for k, want := range tests {
 		m := press(t, sized(t, newModel(t, twoEntries()), 120), key(k))
@@ -279,9 +280,10 @@ func runes(s string) []tea.KeyMsg {
 
 // screens are the keys that open each screen checked for its width.
 var screens = map[string][]tea.KeyMsg{
-	"list":          nil,
-	"split preview": {key("p")},
-	"help":          {key("?")},
+	"list":           nil,
+	"split preview":  {key("p")},
+	"help":           {key("?")},
+	"delete confirm": {key("d")},
 	"quick add": append([]tea.KeyMsg{key("i")},
 		runes("! Waiting for the customer portal review with the whole team 14:00-15:00 #cu")...),
 	"quick add error": append([]tea.KeyMsg{key("i")}, runes("Waiting for the customer portal review 25:00-26:00")...),

@@ -462,8 +462,11 @@ func (m Model) listView() string {
 func (m Model) listFrame() (above, below string) {
 	rule := m.style.rule.Render(strings.Repeat("─", m.width())) + "\n"
 	crumb, keys := "", listKeys
-	if m.adding {
+	switch {
+	case m.adding:
 		crumb, keys = "Quick add", addKeys
+	case m.delete:
+		keys = deleteKeys
 	}
 	above = m.header(crumb) + m.style.summary(m.events) + "\n" + rule
 	if m.adding {

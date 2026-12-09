@@ -311,9 +311,10 @@ var (
 		{{"p", "preview"}, {"r", "run"}, {"s", "status"}},
 		{{"?", "help"}, {"q", "quit"}},
 	}
-	formKeys  = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}
-	addKeys   = [][][2]string{{{"enter", "add"}, {"tab", "complete"}, {"ctrl+f", "form"}, {"esc", "cancel"}}}
-	panelKeys = [][][2]string{{{"esc", "back"}, {"q", "quit"}}}
+	formKeys   = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}
+	addKeys    = [][][2]string{{{"enter", "add"}, {"tab", "complete"}, {"ctrl+f", "form"}, {"esc", "cancel"}}}
+	panelKeys  = [][][2]string{{{"esc", "back"}, {"q", "quit"}}}
+	deleteKeys = [][][2]string{{{"y", "delete"}, {"any other key", "cancel"}}}
 )
 
 // open runs fn for the day in the background and shows its text in a
