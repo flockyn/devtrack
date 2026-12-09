@@ -61,7 +61,6 @@ type Model struct {
 // New returns the view opened on day, styled for stdout.
 func New(ctx context.Context, deps Deps, day time.Time) Model {
 	in := textinput.New()
-	in.Prompt = "Add: "
 	in.Placeholder = "@ meeting, ! blocker, > next; HH:MM-HH:MM #project"
 	in.Cursor.SetMode(cursor.CursorStatic)
 	return Model{ctx: ctx, deps: deps, style: newStyles(lipgloss.DefaultRenderer()), day: day, input: in}

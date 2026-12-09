@@ -12,7 +12,7 @@ devtrack › Today › Quick add                 ‹ Mon 30 2  [Tue 01 4]  Wed 0
 │ e edit · d delete                                                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
-Add: ! Waiting for review 14:00-15:00 #app 
+add › ! Waiting for review 14:00-15:00 #app 
 
                                                                 not reported yet
 enter add  esc cancel

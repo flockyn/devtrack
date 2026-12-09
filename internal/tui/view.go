@@ -171,12 +171,14 @@ const (
 func (m Model) row(e event.Event, l look) string {
 	s := m.style
 	base := s.r.NewStyle()
-	bar := "  "
 	if l.selected {
 		base = base.Background(colorSelect)
-		bar = s.accent.Render("▌") + " "
 	}
 	in := func(st lipgloss.Style, text string) string { return st.Inherit(base).Render(text) }
+	bar := in(base, "  ")
+	if l.selected {
+		bar = in(s.accent, "▌") + in(base, " ")
+	}
 	right := ""
 	if l.source {
 		src := "manual"
@@ -196,7 +198,7 @@ func (m Model) row(e event.Event, l look) string {
 		middle += in(base, " ") + in(s.dim, meta)
 	}
 	pad := max(0, l.width-fixed-lipgloss.Width(right)-lipgloss.Width(text)-lipgloss.Width(meta)-boolInt(meta != ""))
-	return in(base, bar) + in(s.time, fmt.Sprintf("%-*s", timeWidth, e.When(m.day.Location()))) + in(base, "  ") +
+	return bar + in(s.time, fmt.Sprintf("%-*s", timeWidth, e.When(m.day.Location()))) + in(base, "  ") +
 		in(s.kind(e.Label()), fmt.Sprintf("%-*s", kindWidth, "● "+e.Label())) + in(base, "  ") +
 		middle + in(base, strings.Repeat(" ", pad)) + right
 }
@@ -376,7 +378,7 @@ func (m Model) listView() string {
 		b.WriteString("\n" + box)
 	}
 	if m.adding {
-		b.WriteString("\n" + m.input.View() + "\n")
+		b.WriteString("\n" + m.prompt() + "\n")
 	}
 	b.WriteString("\n" + m.statusLine(true) + "\n")
 	keys := listKeys

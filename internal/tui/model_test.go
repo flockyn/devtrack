@@ -199,14 +199,14 @@ func typeText(t *testing.T, m Model, s string) Model {
 func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
 	m := press(t, newModel(t, f), key("left"), key("i"))
-	require.Contains(t, m.View(), "Add: ")
+	require.Contains(t, m.View(), "add › ")
 
 	m = typeText(t, m, "@ Planning #app")
 	m = press(t, m, key("enter"))
 
 	assert.Equal(t, []string{"2026-11-30 @ Planning #app"}, f.added)
 	assert.Contains(t, m.View(), "@ Planning #app", "the day is read again")
-	assert.NotContains(t, m.View(), "Add: ")
+	assert.NotContains(t, m.View(), "add › ")
 }
 
 func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
@@ -217,7 +217,7 @@ func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
 
 	assert.Empty(t, f.added)
 	assert.Contains(t, m.View(), "Error: invalid time range")
-	assert.Contains(t, m.View(), "Add: bad 25:00-26:00")
+	assert.Contains(t, m.View(), "add › bad 25:00-26:00")
 }
 
 func TestQuickAddEscCancels(t *testing.T) {
@@ -227,7 +227,7 @@ func TestQuickAddEscCancels(t *testing.T) {
 	m = press(t, m, key("esc"))
 
 	assert.Empty(t, f.added)
-	assert.NotContains(t, m.View(), "Add: ")
+	assert.NotContains(t, m.View(), "add › ")
 }
 
 func TestPShowsTheDaysPreviewAndEscGoesBack(t *testing.T) {

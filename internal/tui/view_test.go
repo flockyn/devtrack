@@ -210,7 +210,7 @@ func TestTheSelectedRowHasAnAccentBarAndABackground(t *testing.T) {
 	view := do(t, m, m.Init()).View()
 
 	assert.Contains(t, line(view, 4), "48;5;236", "the selected row")
-	assert.Contains(t, line(view, 4), "38;5;214m▌", "the accent bar")
+	assert.Contains(t, line(view, 4), "38;5;214;48;5;236m▌", "the accent bar")
 	assert.NotContains(t, line(view, 5), "48;5;236")
 	assert.Contains(t, line(view, 5), "38;5;111m● commit")
 }
