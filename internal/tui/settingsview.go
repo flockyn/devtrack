@@ -24,7 +24,7 @@ const (
 func (m Model) settingsView() string {
 	s := m.settings
 	head := m.settingsHeader()
-	foot := "\n" + m.settingsBox() + m.settingsStatus() + "\n" + m.hints(s.hints())
+	foot := "\n" + m.settingsBox() + "\n" + m.settingsStatus() + "\n" + m.hints(s.hints())
 	room := 0
 	if m.height > 0 {
 		room = m.height - 1 - strings.Count(head, "\n") - strings.Count(foot, "\n")
@@ -183,13 +183,15 @@ func (m Model) keyRow(it item, selected bool, labelWidth, width int) []string {
 	if it.entry != "" {
 		path = it.entry
 	}
+	marker := ""
 	if _, ok := s.changedAt(path); ok {
-		value += " " + st.accent.Render("●")
+		marker = " " + st.accent.Render("●")
 	}
-	if lipgloss.Width(bar+label+"  "+value+tag) <= width {
+	room := width - lipgloss.Width(bar+label+"  "+marker)
+	if lipgloss.Width(value+tag) <= room {
 		value += tag
 	}
-	lines := []string{cut(bar+label+"  "+value, width)}
+	lines := []string{cut(bar+label+"  "+cut(value, room)+marker, width)}
 	for _, l := range below {
 		lines = append(lines, cut(indent+l, width))
 	}
