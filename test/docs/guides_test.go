@@ -13,6 +13,7 @@ import (
 
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // root is the repository, relative to this package.
@@ -33,14 +34,6 @@ func guides(t *testing.T) []string {
 		files[i] = "docs/guides/" + filepath.Base(f)
 	}
 	return files
-}
-
-// read returns the file at path, relative to the repository.
-func read(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, path))
-	require.NoError(t, err)
-	return string(b)
 }
 
 // target returns the path that target, linked from the document at from, names.
@@ -69,7 +62,7 @@ var (
 // leaving out code, absolute URLs and links within the page.
 func relativeLinks(t *testing.T, path string) []string {
 	t.Helper()
-	text := codeSpan.ReplaceAllString(fence.ReplaceAllString(read(t, path), ""), "")
+	text := codeSpan.ReplaceAllString(fence.ReplaceAllString(fixtures.Read(t, path), ""), "")
 	var links []string
 	for _, re := range []*regexp.Regexp{mdLink, hrefLink} {
 		for _, m := range re.FindAllStringSubmatch(text, -1) {
@@ -122,7 +115,7 @@ func TestGuideLinksStayOnGitHubPages(t *testing.T) {
 func TestGuidesWithTemplatesAreRawForLiquid(t *testing.T) {
 	t.Parallel()
 	for _, guide := range guides(t) {
-		outside, rest := "", read(t, guide)
+		outside, rest := "", fixtures.Read(t, guide)
 		for {
 			before, inside, found := strings.Cut(rest, rawOpen)
 			outside += before
@@ -165,7 +158,7 @@ func guideKeys(t *testing.T) (core []string, plugins map[config.Kind]map[string]
 	t.Helper()
 	plugins = map[config.Kind]map[string][]string{}
 	section, plugin := "", ""
-	for line := range strings.Lines(read(t, "docs/guides/configuration.md")) {
+	for line := range strings.Lines(fixtures.Read(t, "docs/guides/configuration.md")) {
 		switch {
 		case strings.HasPrefix(line, "### "):
 			section, plugin = "", ""
@@ -259,7 +252,7 @@ func sectionOf(text, heading string) string {
 func TestFormatsGuideDocumentsEveryEventField(t *testing.T) {
 	t.Parallel()
 	var documented []string
-	for line := range strings.Lines(sectionOf(read(t, "docs/guides/formats.md"), "## Events")) {
+	for line := range strings.Lines(sectionOf(fixtures.Read(t, "docs/guides/formats.md"), "## Events")) {
 		first, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), "|")
 		if !strings.HasPrefix(line, "|") {
 			continue
