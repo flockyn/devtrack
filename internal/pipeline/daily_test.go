@@ -771,6 +771,59 @@ func TestDailyGoesOnPastAFailedCatchUpAndTriesItAgainNextRun(t *testing.T) {
 	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(published))
 }
 
+// twoLateDays makes d's run day the day after day, with day and the day
+// before reported and changed since.
+func twoLateDays(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, published *[]output.Report) {
+	t.Helper()
+	d, log, published = reportedDaily(t)
+	own := d.Day
+	d.Day = day.AddDate(0, 0, -1)
+	require.NoError(t, d.Run(t.Context()))
+	d.Day = own
+	lateNote(t, d, day.AddDate(0, 0, -1))
+	lateNote(t, d, day)
+	log.Reset()
+	*published = nil
+	return d, log, published
+}
+
+func TestDailyCatchesUpSeveralLateDaysOldestFirst(t *testing.T) {
+	d, log, published := twoLateDays(t)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-01", "2026-03-02", "2026-03-03"}, days(*published))
+	assert.Regexp(t, `^catch-up: 2026-03-01 changed after its report; rebuilding it\n(.*\n)*`+
+		`catch-up: 2026-03-02 changed after its report; rebuilding it\n`, log.String())
+}
+
+func TestDailyFailsWithEveryFailureOfTheRun(t *testing.T) {
+	d, _, _ := twoLateDays(t)
+	own := d.Day
+	o := newAlertingOutput(t)
+	o.MockOutput.EXPECT().Publish(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r output.Report) error {
+		if r.Day.Before(own) {
+			return errors.New("drive offline")
+		}
+		return nil
+	})
+	var alerted string
+	o.MockAlerter.EXPECT().Alert(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, text string) error {
+		alerted = text
+		return nil
+	}).Once()
+	d.Outputs = []output.Output{o}
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	for _, want := range []string{"catch-up 2026-03-01: outputs: drive offline", "catch-up 2026-03-02: outputs: drive offline", "archive: "} {
+		assert.ErrorContains(t, err, want)
+		assert.Contains(t, alerted, want)
+	}
+}
+
 // remoteDaily turns d into a remote mode run whose webhook calls go to sent,
 // each after a push through its day.
 func remoteDaily(t *testing.T, d *pipeline.Daily) (sent *[]string, pushed *[]string) {

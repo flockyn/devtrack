@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -107,7 +106,7 @@ func (d *Daily) run(ctx context.Context) error {
 	if err != nil && !errors.Is(err, ErrPartial) {
 		return err
 	}
-	return cmp.Or(d.runStages(ctx, stages[len(stages)-1:]), err, late)
+	return errors.Join(late, err, d.runStages(ctx, stages[len(stages)-1:]))
 }
 
 // runDay runs the run day's stages, all but the archive, and records the day
@@ -165,7 +164,7 @@ func (d *Daily) catchUp(ctx context.Context) error {
 		d.at(day)
 		if err := d.runDay(ctx); err != nil {
 			d.logf("catch-up", "%s failed: %v", date, err)
-			partial = fmt.Errorf("%w: catch-up %s: %w", ErrPartial, date, err)
+			partial = errors.Join(partial, fmt.Errorf("%w: catch-up %s: %w", ErrPartial, date, err))
 		}
 	}
 	return partial
@@ -226,7 +225,7 @@ func (d *Daily) runStages(ctx context.Context, ss []stage) error {
 		if !s.optional {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
-		partial = fmt.Errorf("%w: %s: %w", ErrPartial, s.name, err)
+		partial = errors.Join(partial, fmt.Errorf("%w: %s: %w", ErrPartial, s.name, err))
 	}
 	return partial
 }
