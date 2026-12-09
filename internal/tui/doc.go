@@ -7,8 +7,10 @@
 // after, each with its number of entries. Under it a summary counts the day's
 // entries per kind, meetings as their total time. Each row shows its kind in
 // the kind's colour, its source and its project; a box under the list shows
-// the selected entry and what can be done to it. A status line above the key
-// hints has the last outcome and when the daily run reported the open day.
+// the selected entry and what can be done to it; on a short terminal the list
+// scrolls to keep the selected entry in view. A status line above the key
+// hints has the last outcome and, for the 7 days the daily run's record
+// keeps, when it reported the open day.
 //
 // Left and right change the day, up and down select an entry. a opens a form
 // with a field each for the kind, text, time range, project and date, checked
@@ -16,7 +18,7 @@
 // one-line prompt in the same syntax as "devtrack add", coloured and parsed
 // as it is typed by the same parser as the add, with the entry dimmed at its
 // place in the list; tab completes its #project and ctrl+f moves it to the
-// form. e opens the form on the selected manual entry and d deletes it once
+// form, where esc goes back to the prompt. e opens the form on the selected manual entry and d deletes it once
 // confirmed; the store keeps both as corrections, so the log stays
 // append-only. p shows the day's report section beside the list, marking the
 // line that came from the selected entry, or across the whole width on a
