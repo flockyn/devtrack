@@ -23,11 +23,13 @@
     --mono: 'JetBrains Mono', ui-monospace, monospace;
     --nav-bar: 64px;
     --nav: var(--nav-bar);
+    --thumb: color-mix(in srgb, var(--text) 22%, transparent);
+    --thumb-hover: color-mix(in srgb, var(--text) 40%, transparent);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { color-scheme: dark; scrollbar-color: var(--line-strong) transparent; scroll-padding-top: calc(var(--nav) + 16px); -webkit-text-size-adjust: 100%; }
+html { color-scheme: dark; scroll-padding-top: calc(var(--nav) + 16px); -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--ink); color: var(--text); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: var(--text); text-decoration: none; }
 a:hover { color: var(--amber); }
@@ -35,6 +37,19 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline
 code, pre, .mono { font-family: var(--mono); }
 ::selection { background: rgba(242, 184, 75, 0.3); }
 h1, h2 { font-family: var(--head); }
+
+/* Scrollbars: thin, a rounded thumb on a clear track. Chromium drops the WebKit
+   rules of an element that sets the standard properties, so only browsers
+   without WebKit's scrollbars get those. */
+::-webkit-scrollbar { width: 6px; height: 6px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--thumb); }
+::-webkit-scrollbar-thumb:hover { background: var(--thumb-hover); }
+::-webkit-scrollbar-button { display: none; }
+@supports not selector(::-webkit-scrollbar) {
+    html, * { scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+    :not(html):hover { scrollbar-color: var(--thumb-hover) transparent; }
+}
 
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
 .accent, .t-amber { color: var(--amber); }
@@ -65,7 +80,7 @@ h1, h2 { font-family: var(--head); }
 h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line-height: 1.04; letter-spacing: -0.03em; }
 .lede { margin: 0 0 32px; font-size: 20px; line-height: 1.55; color: var(--muted); max-width: 620px; }
 .cta { display: flex; }
-.pill { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 14px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--raised); font: 14px var(--mono); white-space: nowrap; overflow-x: auto; scrollbar-width: thin; }
+.pill { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 14px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--raised); font: 14px var(--mono); white-space: nowrap; overflow-x: auto; }
 
 /* Demo */
 .demo-fig { margin: 0; }
