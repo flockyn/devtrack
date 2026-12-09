@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -101,17 +102,12 @@ func (d *Daily) run(ctx context.Context) error {
 	if started.IsZero() {
 		started = time.Now()
 	}
-	if err := d.catchUp(ctx, started); err != nil {
-		return err
-	}
+	late := d.catchUp(ctx, started)
 	err := d.runDay(ctx, started)
 	if err != nil && !errors.Is(err, ErrPartial) {
 		return err
 	}
-	if aerr := d.runStages(ctx, stages[len(stages)-1:]); aerr != nil {
-		return aerr
-	}
-	return err
+	return cmp.Or(d.runStages(ctx, stages[len(stages)-1:]), err, late)
 }
 
 // runDay runs the run day's stages, all but the archive, and records the day
@@ -127,22 +123,27 @@ func (d *Daily) runDay(ctx context.Context, started time.Time) error {
 }
 
 // catchUp rebuilds, oldest first, each of the last catchUpDays days whose
-// events or diffs changed after its report, then sets the run back to its day.
+// events or diffs changed after its report, then sets the run back to its
+// day. A day that fails is logged and left for the next run.
 func (d *Daily) catchUp(ctx context.Context, started time.Time) error {
 	own := d.Day
 	defer d.at(own)
 	late, err := d.lateDays(ctx)
 	if err != nil {
-		return err
+		d.logf("catch-up", "failed: %v", err)
+		return fmt.Errorf("%w: catch-up: %w", ErrPartial, err)
 	}
+	var partial error
 	for _, day := range late {
-		d.logf("catch-up", "%s changed after its report; rebuilding it", day.Format(time.DateOnly))
+		date := day.Format(time.DateOnly)
+		d.logf("catch-up", "%s changed after its report; rebuilding it", date)
 		d.at(day)
 		if err := d.runDay(ctx, started); err != nil {
-			return err
+			d.logf("catch-up", "%s failed: %v", date, err)
+			partial = fmt.Errorf("%w: catch-up %s: %w", ErrPartial, date, err)
 		}
 	}
-	return nil
+	return partial
 }
 
 // lateDays returns the days before the run's, at most catchUpDays back,

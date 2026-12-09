@@ -700,6 +700,36 @@ func TestDailyCatchesUpADayChangedAfterItsReport(t *testing.T) {
 	assert.True(t, reported(t, d)["2026-03-02"].After(first), "recorded again")
 }
 
+func TestDailyGoesOnPastAFailedCatchUpAndTriesItAgainNextRun(t *testing.T) {
+	d, log, _ := reportedDaily(t)
+	lateNote(t, d, day)
+	first := reported(t, d)["2026-03-02"]
+	var published []output.Report
+	broken := true
+	o := outputs.NewMockOutput(t)
+	o.EXPECT().Publish(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r output.Report) error {
+		if broken && r.Day.Day() == 2 {
+			return errors.New("drive offline")
+		}
+		published = append(published, r)
+		return nil
+	})
+	d.Outputs = []output.Output{o}
+
+	err := d.Run(t.Context())
+
+	require.ErrorIs(t, err, pipeline.ErrPartial)
+	assert.EqualError(t, err, "partly failed: catch-up 2026-03-02: outputs: drive offline")
+	assert.Equal(t, []string{"2026-03-03"}, days(published))
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 failed: outputs: drive offline\n")
+	assert.Equal(t, first, reported(t, d)["2026-03-02"], "not recorded")
+	assert.Contains(t, reported(t, d), "2026-03-03")
+
+	broken, published = false, nil
+	require.NoError(t, d.Run(t.Context()))
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(published))
+}
+
 func TestDailyCatchesUpOnlyRecentDaysChangedAfterTheirReport(t *testing.T) {
 	tests := map[string]func(t *testing.T, d *pipeline.Daily){
 		"unchanged since its report": func(*testing.T, *pipeline.Daily) {},
