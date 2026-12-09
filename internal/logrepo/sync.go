@@ -122,9 +122,9 @@ func (r *Repo) Commit(ctx context.Context, message string, files ...File) error 
 	return r.setCheckpoint(*r.written)
 }
 
-// fileTimeSlack widens "changed since the last sync" to cover coarse file
-// times and small clock steps; a day read again without changes is a no-op.
-const fileTimeSlack = 2 * time.Second
+// FileTimeSlack widens "changed since" to cover coarse file times and small
+// clock steps; a day read again without changes is a no-op.
+const FileTimeSlack = 2 * time.Second
 
 // days returns the store days through the day of through that are the day
 // of through, on or after the checkpoint day, or whose file changed since the
@@ -165,7 +165,7 @@ func (r *Repo) due(cp checkpoint, day time.Time) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("check day file: %w", err)
 	}
-	return info.ModTime().After(cp.synced.Add(-fileTimeSlack)), nil
+	return info.ModTime().After(cp.synced.Add(-FileTimeSlack)), nil
 }
 
 // checkpointFile is the file in the state dir that holds the checkpoint.

@@ -76,11 +76,11 @@ func (l Lookup) Run(ctx context.Context, day time.Time, evs []event.Event) (Resu
 		if len(own) == 0 && !t.Mine {
 			continue
 		}
-		if t.VPN && l.gaveUp[t.Name] {
-			res.Notes = append(res.Notes, t.Name+": lookup skipped earlier in this run")
-			continue
-		}
 		if t.VPN {
+			if l.gaveUp[t.Name] {
+				res.Notes = append(res.Notes, t.Name+": lookup skipped earlier in this run")
+				continue
+			}
 			note, err := l.wait(ctx, t)
 			if err != nil {
 				return res, err

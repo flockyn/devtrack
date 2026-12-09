@@ -17,6 +17,7 @@ import (
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/remote"
@@ -52,8 +53,8 @@ type Daily struct {
 	Diffs   []diffs.Record // the day's commit changes, set by collect
 	Found   Result         // the changes and notes, set by lookup
 	Summary Summary        // the day's report, set by summarize
-	Read    time.Time      // when the day's events were read, set by collect
 
+	read     time.Time            // when the day's events were read, set by collect
 	reported map[string]time.Time // when each day was reported, read by run
 }
 
@@ -118,11 +119,14 @@ func (d *Daily) run(ctx context.Context) error {
 // a failed optional stage.
 func (d *Daily) runDay(ctx context.Context) error {
 	err := d.runStages(ctx, stages[:len(stages)-1])
-	if err != nil && !errors.Is(err, ErrPartial) || d.State == "" || !d.wentOut() {
+	if err != nil && !errors.Is(err, ErrPartial) {
+		return err
+	}
+	if d.State == "" || !d.wentOut() {
 		return err
 	}
 	date := d.Day.Format(time.DateOnly)
-	if rerr := d.record(d.Read); rerr != nil {
+	if rerr := d.record(); rerr != nil {
 		d.logf("record", "%s failed: %v", date, rerr)
 		err = errors.Join(err, fmt.Errorf("%w: record %s: %w", ErrPartial, date, rerr))
 	}
@@ -192,7 +196,7 @@ func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
 		if err != nil {
 			return nil, err
 		}
-		if changed.After(at.Add(-changeSlack)) {
+		if changed.After(at.Add(-logrepo.FileTimeSlack)) {
 			late = append(late, day)
 		}
 	}
@@ -202,7 +206,7 @@ func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
 // at points the run at day, clearing what the stages set for another day.
 func (d *Daily) at(day time.Time) {
 	d.Day = day
-	d.Events, d.Diffs, d.Found, d.Summary, d.Read = nil, nil, Result{}, Summary{}, time.Time{}
+	d.Events, d.Diffs, d.Found, d.Summary, d.read = nil, nil, Result{}, Summary{}, time.Time{}
 }
 
 // runStages runs ss in order, going on past a failed optional stage.
@@ -259,7 +263,7 @@ func (d *Daily) pushStarts() string {
 // collect reads the day's events from the store, leaving out the checkouts
 // older versions recorded.
 func (d *Daily) collect(ctx context.Context) error {
-	d.Read = d.now()
+	d.read = d.now()
 	evs, err := d.Store.Day(ctx, d.Day)
 	if err != nil {
 		return err
@@ -425,20 +429,16 @@ func ReadReported(state string) (map[string]time.Time, error) {
 // catchUpDays is how many days before its own a run rebuilds.
 const catchUpDays = 7
 
-// changeSlack widens "changed after its report" to cover coarse file times;
-// a day rebuilt without changes merges the same lines again.
-const changeSlack = 2 * time.Second
-
-// record records in the state dir that the run's day was reported at,
-// forgetting the days too old for its catch-up.
-func (d *Daily) record(at time.Time) error {
+// record records in the state dir that the run's day was reported when its
+// events were read, forgetting the days too old for its catch-up.
+func (d *Daily) record() error {
 	oldest := d.Day.AddDate(0, 0, -catchUpDays).Format(time.DateOnly)
 	for day := range d.reported {
 		if day < oldest {
 			delete(d.reported, day)
 		}
 	}
-	d.reported[d.Day.Format(time.DateOnly)] = at
+	d.reported[d.Day.Format(time.DateOnly)] = d.read
 	b, err := json.Marshal(d.reported)
 	if err != nil {
 		return err
