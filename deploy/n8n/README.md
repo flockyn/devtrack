@@ -9,7 +9,7 @@ question.
 
 | File | Workflow | What it does |
 |---|---|---|
-| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`, also run by the GitHub push workflow as a sub-workflow. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events, its merge and pull requests and its commit changes, asks the LLM to merge the day into its section, with the commit changes as context, checks the answer (one retry, then the plain-list fallback; an answer quoting a changed line or a path of the commit changes is rejected too), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), makes the Drive copy of the report file in the format `drive_format` in `report.toml` sets (see [The Drive copy](#the-drive-copy)), creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day and its number of Done items, each Done item with its project, status, links, time and sentence, the blockers and next steps, and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
+| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`, also run by the GitHub push workflow as a sub-workflow. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events, its merge and pull requests and its commit changes, asks the LLM to merge the day into its section, with the commit changes as context, checks the answer (one retry, then the plain-list fallback; an answer quoting a changed line or a path of the commit changes is rejected too), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), makes the Drive copy of the report file in the format `drive` in `report.toml` sets (see [The Drive copy](#the-drive-copy)), creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day and its number of Done items, each Done item with its project, status, links, time and sentence, the blockers and next steps, and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
 | `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
 | `github.json` | DevTrack GitHub push | Webhook `POST /webhook/devtrack/github`, the log repo's push webhook. Checks GitHub's `X-Hub-Signature-256` with `DEVTRACK_GITHUB_SECRET` (401 without a valid one), answers a `ping` with 200, and on a push to the default branch takes the days whose `events/YYYY/MM/DD.jsonl` the push's `chore: events through <day>` commits added or changed. It runs the daily summary for each, oldest first, as a sub-workflow (Execute Workflow) with a signed request, and waits for each day's run to end before it starts the next, so the days run one at a time and in order, and each sends its own Telegram card. A day whose run fails does not stop the next. The workflows' own commits (`docs: <day>`, remote notes) start nothing. A day run this way counts as the day's webhook for the fallback. |
 | `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
@@ -106,12 +106,12 @@ credential.
 
 ## The Drive copy
 
-The daily workflow reads the format of the Drive copy from `drive_format` in `.devtrack/report.toml`, which devtrack
-pushes from `[pipeline.remote] drive_format` in the workstation's config; a `report.toml` without it, pushed by an older
-devtrack, means `docx`. Changing the format needs no change in n8n. The copy has the report file's name with the
+The daily workflow reads the format of the Drive copy from `drive` in `.devtrack/report.toml`, which devtrack pushes
+from `[pipeline.remote] drive` in the workstation's config; a `report.toml` without it, pushed by an older devtrack,
+means `docx`. Changing the format needs no change in n8n. The copy has the report file's name with the
 format's extension, and is created in `DEVTRACK_DRIVE_FOLDER_ID` or updated there when it exists.
 
-| `drive_format` | Copy | How it is made |
+| `drive` | Copy | How it is made |
 |---|---|---|
 | `docx`, `pdf`, `odt`, `rtf`, `html`, `txt` | `<name>.<format>` | The Markdown node turns the report file into HTML, **Upload as Google Doc** uploads it converted to a Google Doc (`<name>.<format> (converting)`), **Export** downloads that Doc in the format, the file is uploaded, and the Doc is deleted. |
 | `gdoc` | `<name>`, a Google Doc | The HTML is uploaded converted to a Google Doc, or into the week's Doc when it exists. |

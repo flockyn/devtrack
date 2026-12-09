@@ -77,7 +77,7 @@ func TestParseDefaultsTheDriveFormatToDocx(t *testing.T) {
 	require.NoError(t, err)
 	var out bytes.Buffer
 	require.NoError(t, cfg.Show(&out))
-	assert.Contains(t, out.String(), "\ndrive_format = 'docx'\n")
+	assert.Contains(t, out.String(), "\ndrive = 'docx'\n")
 }
 
 func TestParseDailyFormatDefaultsItsFilename(t *testing.T) {

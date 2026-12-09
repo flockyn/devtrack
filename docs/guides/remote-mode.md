@@ -67,7 +67,7 @@ reads them from there. The few places where n8n's report can differ are listed i
 
 ## The Drive copy
 
-n8n makes the Drive copy in the format `drive_format` in `[pipeline.remote]` sets (see
+n8n makes the Drive copy in the format `drive` in `[pipeline.remote]` sets (see
 [Configuration](configuration.md#pipelineremote)), `docx` by default: its Markdown node turns the report file into
 HTML, Google Drive converts that to a Google Doc, and the Doc is exported to the format and uploaded to the folder,
 then removed. `gdoc` keeps the Google Doc, and `md` uploads the report file as it is. The format is pushed with the

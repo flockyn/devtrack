@@ -142,7 +142,7 @@ func TestNewReporterPublishesTheDriveFormat(t *testing.T) {
 	settings, err := r.Settings()
 
 	require.NoError(t, err)
-	assert.Contains(t, string(settings["report.toml"]), "\ndrive_format = 'pdf'\n")
+	assert.Contains(t, string(settings["report.toml"]), "\ndrive = 'pdf'\n")
 }
 
 func TestUseOutputsAddsTheBuiltOutputsAndAsksThroughTelegram(t *testing.T) {

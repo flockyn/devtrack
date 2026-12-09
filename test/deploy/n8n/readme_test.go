@@ -49,7 +49,7 @@ func TestReadmeAsksForNoDevtrackBinary(t *testing.T) {
 	assert.NotContains(t, readme, "the `devtrack` binary")
 	assert.NotContains(t, readme, "N8N_RESTRICT_FILE_ACCESS_TO", "no node reads or writes files through n8n")
 	assert.Contains(t, readme, "Google's converter", "the Drive copy's layout can differ from local mode's")
-	assert.Contains(t, readme, "`drive_format`")
+	assert.Contains(t, readme, "`drive`")
 }
 
 func TestReadmeStatesTheDaysAPushMayMiss(t *testing.T) {

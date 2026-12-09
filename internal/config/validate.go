@@ -133,7 +133,7 @@ func validatePipeline(ps *problems, p Pipeline) {
 		ps.add("pipeline.remote.trigger", "%q is not a trigger; use %s or %s", p.Remote.Trigger, TriggerWebhook, TriggerPush)
 	}
 	if !slices.Contains(DriveFormats, p.Remote.DriveFormat) {
-		ps.add("pipeline.remote.drive_format", "%q is not a Drive format; use %s or %s", p.Remote.DriveFormat,
+		ps.add("pipeline.remote.drive", "%q is not a Drive format; use %s or %s", p.Remote.DriveFormat,
 			strings.Join(DriveFormats[:len(DriveFormats)-1], ", "), DriveFormats[len(DriveFormats)-1])
 	}
 	if err := p.Remote.Secret.check(); err != nil {

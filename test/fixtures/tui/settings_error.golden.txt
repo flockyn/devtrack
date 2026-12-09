@@ -1,12 +1,12 @@
 devtrack › Settings › Pipeline                         ~/.config/devtrack/config
 
 Sections           │ PIPELINE · where the daily summary runs
-  General          │ ▌ mode                local [remote] ●
-  Collect          │   remote.webhook      not set
-  Schedule         │                       ✗ missing; remote mode needs a webho…
-  Log repo         │   remote.secret       not set
-  Report           │   remote.trigger      [webhook] push  default
-▌ Pipeline ● ✗ 1   │   remote.drive_form…  [docx] pdf odt rtf html txt gdoc md
+  General          │ ▌ mode            local [remote] ●
+  Collect          │   remote.webhook  not set
+  Schedule         │                   ✗ missing; remote mode needs a webhook
+  Log repo         │   remote.secret   not set
+  Report           │   remote.trigger  [webhook] push  default
+▌ Pipeline ● ✗ 1   │   remote.drive    [docx] pdf odt rtf html txt gdoc md
   Code hosts 2     │ 
   LLM anthropic    │ 
   ╭──────────────────────────────────────────────────────────────────────────╮ 

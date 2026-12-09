@@ -12,7 +12,7 @@ type settingsFile struct {
 	Filename string `toml:"filename"`
 	Language string `toml:"language,omitempty"`
 
-	DriveFormat string `toml:"drive_format,omitempty"` // missing means docx
+	DriveFormat string `toml:"drive,omitempty"` // missing means docx
 }
 
 // Settings returns the files that let another machine make the same report

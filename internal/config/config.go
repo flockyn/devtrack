@@ -96,7 +96,7 @@ type Remote struct {
 	Secret  Secret `toml:"secret"`
 	Trigger string `toml:"trigger"` // webhook or push
 
-	DriveFormat string `toml:"drive_format"` // one of DriveFormats
+	DriveFormat string `toml:"drive"` // one of DriveFormats
 }
 
 // Archive controls the year-end archive.

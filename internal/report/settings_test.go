@@ -26,7 +26,7 @@ func TestSettingsHoldTheTemplatesThePromptAndTheReportSettings(t *testing.T) {
 		"report.toml": []byte("format = 'daily'\n" +
 			"filename = 'logs/{{.ISOYear}}/{{.Date}}.md'\n" +
 			"language = 'Indonesian'\n" +
-			"drive_format = 'pdf'\n"),
+			"drive = 'pdf'\n"),
 	}, got)
 }
 

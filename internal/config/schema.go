@@ -74,7 +74,7 @@ func Groups() []Group {
 			{Path: "pipeline.remote.secret", Type: TypeSecret, About: "Signs every request to the webhook."},
 			{Path: "pipeline.remote.trigger", Type: TypeChoice, Choices: []string{TriggerWebhook, TriggerPush},
 				About: "What starts the report: the webhook call, or the log repo's push."},
-			{Path: "pipeline.remote.drive_format", Type: TypeChoice, Choices: slices.Clone(DriveFormats),
+			{Path: "pipeline.remote.drive", Type: TypeChoice, Choices: slices.Clone(DriveFormats),
 				About: "Format of the Drive copy n8n makes; gdoc keeps the Google Doc, md uploads the report file."},
 		}},
 		{Name: "Code hosts", About: "where merge and pull requests are looked up",

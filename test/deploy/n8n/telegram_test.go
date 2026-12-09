@@ -364,12 +364,12 @@ func TestTelegramWeekLooksUpTheCopyInTheFormatOfTheReportSettings(t *testing.T) 
 	for _, format := range dtconfig.DriveFormats {
 		cases[format] = struct{ toml []byte }{publishedToml(t, format)}
 	}
-	cases["no drive_format"] = struct{ toml []byte }{fixtures.V1(t, "devtrack/report.toml")}
+	cases["no drive key"] = struct{ toml []byte }{fixtures.V1(t, "devtrack/report.toml")}
 	want := map[string]string{
 		"docx": "name = '" + week + ".docx'", "pdf": "name = '" + week + ".pdf'", "odt": "name = '" + week + ".odt'",
 		"rtf": "name = '" + week + ".rtf'", "html": "name = '" + week + ".html'", "txt": "name = '" + week + ".txt'",
 		"gdoc": "name = '" + week + "' and mimeType = '" + googleDoc + "'", "md": "name = '" + week + ".md'",
-		"no drive_format": "name = '" + week + ".docx'",
+		"no drive key": "name = '" + week + ".docx'",
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

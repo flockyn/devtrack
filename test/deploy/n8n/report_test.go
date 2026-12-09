@@ -430,7 +430,7 @@ func TestLoadDayUsesThePublishedPrompt(t *testing.T) {
 }
 
 // TestLoadDayReadsAReportTomlWithTheDriveFormat reads the settings a newer
-// devtrack publishes, with drive_format, as one without it.
+// devtrack publishes, with the drive key, as one without it.
 func TestLoadDayReadsAReportTomlWithTheDriveFormat(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
@@ -442,7 +442,7 @@ func TestLoadDayReadsAReportTomlWithTheDriveFormat(t *testing.T) {
 		t.Run(format, func(t *testing.T) {
 			t.Parallel()
 			s := maps.Clone(without)
-			s["report.toml"] = append(bytes.Clone(s["report.toml"]), "drive_format = '"+format+"'\n"...)
+			s["report.toml"] = append(bytes.Clone(s["report.toml"]), "drive = '"+format+"'\n"...)
 
 			res := runCode(t, w, "Load day", loadDay(logRepo(t, c, s, ""), c.day))
 
