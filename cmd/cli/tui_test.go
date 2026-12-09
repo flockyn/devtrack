@@ -116,9 +116,10 @@ func setClock(t *testing.T, at time.Time) {
 
 func TestTUISaveTimesANoteWhenItIsSaved(t *testing.T) {
 	useNotes(t, "")
+	opened := time.Date(2026, 12, 1, 9, 0, 0, 0, jakarta)
+	setClock(t, opened)
 	deps := testDeps(t)
 	ctx := context.Background()
-	opened := time.Date(2026, 12, 1, 9, 0, 0, 0, jakarta)
 	setClock(t, time.Date(2026, 12, 1, 9, 30, 15, 500, time.UTC))
 
 	require.NoError(t, deps.Save(ctx, opened, collector.Entry{Kind: "work", Text: "Review backlog"}))
@@ -147,6 +148,7 @@ func TestTUISaveTimesANoteSavedPastMidnightOnTheOpeningDayAtTheRealTime(t *testi
 
 func TestTUISaveKeepsTheShownDayWithTheSavesTime(t *testing.T) {
 	useNotes(t, "")
+	setClock(t, time.Date(2026, 12, 1, 9, 0, 0, 0, jakarta))
 	deps := testDeps(t)
 	ctx := context.Background()
 	moved := time.Date(2026, 11, 28, 9, 0, 0, 0, jakarta)
