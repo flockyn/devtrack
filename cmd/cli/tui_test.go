@@ -144,6 +144,22 @@ func TestTUISaveKeepsTheShownDayWithTheSavesTime(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 11, 28, 16, 30, 0, 0, jakarta), evs[0].Time.In(jakarta))
 }
 
+func TestTUISaveTimesANoteWithARangeAtItsStart(t *testing.T) {
+	useNotes(t, "")
+	deps := testDeps(t)
+	ctx := context.Background()
+	setClock(t, time.Date(2026, 12, 1, 16, 30, 0, 0, jakarta))
+
+	require.NoError(t, deps.Save(ctx, tuesday, collector.Entry{
+		Kind: "meeting", Text: "Standup", TimeFrom: "10:00", TimeTo: "10:15",
+	}))
+
+	evs, err := deps.Day(ctx, tuesday)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, time.Date(2026, 12, 1, 10, 0, 0, 0, jakarta), evs[0].Time.In(jakarta))
+}
+
 func TestTUIEditShowsOnceWithTheNewTextInListAndTheReport(t *testing.T) {
 	useReportFile(t, "## Tuesday - Dec_01\n", "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
 	paths, err := platform.DefaultPaths()
