@@ -159,8 +159,8 @@ func TestDailyCommitsTheReportOfADayChangedAfterItsRunWithTheNextRun(t *testing.
 	assert.Contains(t, out, "catch-up: 2026-12-01 changed after its report; rebuilding it\n")
 	assert.Equal(t, "docs: 2026-12-01\ndocs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
 	tuesday := section(t, remote, "## Tuesday - Dec_01\n")
-	assert.Contains(t, tuesday, "- **Review backlog**\n")
-	assert.Contains(t, tuesday, "- **Hotfix login**\n", "entries added in the same second come in either order")
+	assert.Regexp(t, `- \*\*Review backlog\*\* · \d{2}:\d{2}\n`, tuesday)
+	assert.Regexp(t, `- \*\*Hotfix login\*\* · \d{2}:\d{2}\n`, tuesday, "entries added in the same second come in either order")
 }
 
 // settle makes the events file of the YYYY-MM-DD day look written an hour
@@ -205,7 +205,7 @@ func TestDailyCommitsTheReportOfADayChangedAfterItsRunButPushedBeforeTheNextOne(
 	require.NoError(t, err)
 	assert.Contains(t, out, "catch-up: 2026-12-01 changed after its report; rebuilding it\n")
 	assert.Equal(t, "2", fixtures.Git(t, remote, "rev-list", "--count", "--grep=docs: 2026-12-01", "HEAD"))
-	assert.Contains(t, section(t, remote, "## Tuesday - Dec_01\n"), "- **Hotfix login**\n")
+	assert.Regexp(t, `- \*\*Hotfix login\*\* · \d{2}:\d{2}\n`, section(t, remote, "## Tuesday - Dec_01\n"))
 }
 
 // section returns the part of the W49 report on the remote's HEAD from

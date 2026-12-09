@@ -737,7 +737,7 @@ func TestDailyCatchesUpADayChangedAfterItsReport(t *testing.T) {
 	require.NoError(t, d.Run(t.Context()))
 
 	require.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(*published))
-	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n- **hotfix**\n", string((*published)[0].Section))
+	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup** · 09:00\n- **hotfix** · 21:00\n", string((*published)[0].Section))
 	assert.Empty(t, (*published)[1].Section, "the run's own day has no events")
 	assert.Regexp(t, `^catch-up: 2026-03-02 changed after its report; rebuilding it\ncollect: 2 events\n`, log.String())
 	assert.Contains(t, reported(t, d), "2026-03-03")
