@@ -481,8 +481,10 @@ func (s *settings) nextProblem() {
 	}
 }
 
-// locate selects the row of the key path, opening its section and entry.
+// locate selects the row of the key path, opening its section and entry;
+// with no such row, the selection stays.
 func (s *settings) locate(path string) bool {
+	group, entry, row, top := s.group, s.entry, s.row, s.top
 	for gi, g := range s.groups {
 		s.group, s.entry, s.top = gi, "", 0
 		if l := g.List; l != nil && !l.Single && strings.HasPrefix(path, l.Table+"[") {
@@ -496,6 +498,7 @@ func (s *settings) locate(path string) bool {
 			}
 		}
 	}
+	s.group, s.entry, s.row, s.top = group, entry, row, top
 	return false
 }
 

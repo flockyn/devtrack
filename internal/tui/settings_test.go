@@ -302,6 +302,17 @@ func TestSaveIsRefusedWhileTheConfigHasProblems(t *testing.T) {
 	assert.Contains(t, rowOf(t, m.View(), "remote.webhook"), "▌")
 }
 
+func TestNStaysPutWhenAProblemHasNoKeyInSettings(t *testing.T) {
+	c := newConfig()
+	c.data = strings.Replace(c.data, "version  = 1\n", "version  = 1\nbogus = 2\n", 1)
+	m := press(t, section(t, c, 6), key("down"), key("enter"), key("down"))
+	require.NotEmpty(t, m.settings.problems)
+	require.Contains(t, rowOf(t, m.View(), "mine"), "▌")
+	m = press(t, m, key("n"))
+	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Settings › Code hosts › github "), line(m.View(), 0))
+	assert.Contains(t, rowOf(t, m.View(), "mine"), "▌", "the same row stays selected")
+}
+
 func TestSavingAFileChangedOnDiskAsksBeforeOverwriting(t *testing.T) {
 	c := newConfig()
 	c.saveErr = []error{config.ErrChanged, config.ErrChanged}
