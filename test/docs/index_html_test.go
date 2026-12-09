@@ -272,6 +272,38 @@ func TestOneDayPictureFollowsTheStep(t *testing.T) {
 	fixtures.Has(t, stylesheet, ".how.pinned .how-in { position: sticky; top: var(--nav);", "does not pin the section under the nav")
 }
 
+// A step's picture lists only the entries that exist by its time, and a
+// picture shown in more than one place is the same everywhere.
+func TestOneDayPicturesShowOnlyWhatHappenedByThen(t *testing.T) {
+	t.Parallel()
+	day := oneDay(t)
+	all := map[string][]string{}
+	for _, m := range screenRE.FindAllStringSubmatch(fixtures.Read(t, page), -1) {
+		if seen, ok := all[m[1]]; ok {
+			assert.Equal(t, seen, strings.Split(m[2], "\n"), "the copies of the %s picture differ", m[1])
+		}
+		all[m[1]] = strings.Split(m[2], "\n")
+	}
+	row := regexp.MustCompile(`^[▌ ] (\d\d:\d\d)`)
+	for k, then := range []string{"09:30", "10:00"} {
+		frame := element(t, day, `<figure class="frame" data-frame="`+strconv.Itoa(k)+`">`, "</figure>")
+		m := screenRE.FindStringSubmatch(frame)
+		if !assert.NotNil(t, m, "step %d has no TUI picture", k) {
+			continue
+		}
+		lines := strings.Split(m[2], "\n")
+		for _, l := range lines[4:] {
+			if strings.TrimSpace(plain(l)) == "" {
+				break
+			}
+			at := row.FindStringSubmatch(plain(l))
+			if assert.NotNil(t, at, "the %s picture's list has a line that is not an entry: %q", m[1], plain(l)) {
+				assert.LessOrEqual(t, at[1], then, "the %s picture, at %s, lists an entry from later: %q", m[1], then, plain(l))
+			}
+		}
+	}
+}
+
 // readme returns the README-style section of short entries.
 func readme(t *testing.T) string {
 	t.Helper()
