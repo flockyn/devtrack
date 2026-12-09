@@ -71,12 +71,9 @@ func runConfigShow(cmd *cobra.Command, _ []string) error {
 
 // loadConfig finds and loads the config file, pointing to init when it is missing.
 func loadConfig(cmd *cobra.Command) (string, *config.Config, error) {
-	path, found, err := configPath(cmd)
+	path, err := existingConfig(cmd)
 	if err != nil {
 		return "", nil, err
-	}
-	if !found {
-		return "", nil, fmt.Errorf("no config file at %s; run \"devtrack init\" to create one", path)
 	}
 	cfg, err := config.Load(path)
 	return path, cfg, err

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -188,7 +189,7 @@ func (s *settings) items() []item {
 	l := g.List
 	switch {
 	case l == nil:
-	case l.Table == string(config.KindLLM):
+	case l.Single:
 		out = append(out, s.entryItems(l, l.Table)...)
 	default:
 		for i := range s.doc.Entries(l.Table) {
@@ -235,28 +236,20 @@ func (s *settings) entryItems(l *config.List, path string) []item {
 	var out []item
 	known := map[string]bool{l.Kind.Selector(): true}
 	for _, f := range fields {
-		known[f.Path] = true
-		f.Path = path + "." + f.Path
-		out = append(out, item{field: f, label: label(strings.TrimPrefix(f.Path, path))})
+		rel := f.Path
+		known[rel] = true
+		f.Path = path + "." + rel
+		out = append(out, item{field: f, label: rel})
 	}
 	v, _ := s.doc.Value(path)
 	keys, _ := v.(map[string]any)
-	for _, k := range sortedKeys(keys) {
+	for _, k := range slices.Sorted(maps.Keys(keys)) {
 		if !known[k] {
 			f := config.Field{Path: path + "." + k, Type: config.TypeSecret, About: "Not a key of this entry; x removes it."}
 			out = append(out, item{field: f, label: k})
 		}
 	}
 	return out
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }
 
 // text is the string at path, or "".
@@ -280,9 +273,7 @@ func (s *settings) selected() (item, bool) {
 // whether to leave Settings.
 func (s *settings) onKey(msg tea.KeyMsg, deps Deps) (tea.Cmd, bool) {
 	s.output = ""
-	if s.dialog == refusedDialog || s.dialog == savedDialog && len(s.install) == 0 || s.dialog == installDialog {
-		s.dialog = noDialog
-	}
+	s.dialog = noDialog // what is left open here only tells
 	switch msg.String() {
 	case "up", "k":
 		s.row = max(0, s.row-1)
@@ -394,7 +385,7 @@ func (s *settings) remove() {
 	switch l := s.list(); {
 	case s.entry != "":
 		path = s.entry
-	case l != nil && l.Table == string(config.KindLLM):
+	case l != nil && l.Single:
 		path = l.Table
 	}
 	if path == "" {
@@ -408,7 +399,7 @@ func (s *settings) remove() {
 // fixed keys at once.
 func (s *settings) openAdd() {
 	l := s.list()
-	if l == nil || l.Table == string(config.KindLLM) || s.entry != "" {
+	if l == nil || l.Single || s.entry != "" {
 		return
 	}
 	if l.Kind == "" {
@@ -494,7 +485,7 @@ func (s *settings) nextProblem() {
 func (s *settings) locate(path string) bool {
 	for gi, g := range s.groups {
 		s.group, s.entry, s.top = gi, "", 0
-		if l := g.List; l != nil && l.Table != string(config.KindLLM) && strings.HasPrefix(path, l.Table+"[") {
+		if l := g.List; l != nil && !l.Single && strings.HasPrefix(path, l.Table+"[") {
 			end := len(l.Table) + strings.IndexByte(path[len(l.Table):], ']') + 1
 			s.entry = path[:end]
 		}
@@ -665,7 +656,7 @@ func (s *settings) diffKey(f config.Field, path string) (change, bool) {
 // diffList is the changes of a list's entries: added, removed, or by key.
 func (s *settings) diffList(l *config.List) []change {
 	var out []change
-	if l.Table == string(config.KindLLM) {
+	if l.Single {
 		return s.diffEntry(l, l.Table)
 	}
 	was, now := s.was.Entries(l.Table), s.doc.Entries(l.Table)
@@ -689,16 +680,14 @@ func (s *settings) diffEntry(l *config.List, path string) []change {
 	for _, d := range []*config.Doc{s.was, s.doc} {
 		v, _ := d.Value(path)
 		m, _ := v.(map[string]any)
-		for k := range m {
-			keys[k] = nil
-		}
+		maps.Copy(keys, m)
 	}
 	types := map[string]config.Field{}
 	for _, it := range s.entryItems(l, path) {
 		types[strings.TrimPrefix(it.field.Path, path+".")] = it.field
 	}
 	var out []change
-	for _, k := range sortedKeys(keys) {
+	for _, k := range slices.Sorted(maps.Keys(keys)) {
 		f, ok := types[k]
 		if !ok {
 			f = config.Field{Type: config.TypeSecret}

@@ -114,7 +114,7 @@ func (s *settings) groupExtra(g config.Group) string {
 	switch l := g.List; {
 	case l == nil:
 		return ""
-	case l.Table == string(config.KindLLM):
+	case l.Single:
 		return s.text(l.Table + "." + l.Kind.Selector())
 	case s.doc.Entries(l.Table) > 0 && len(g.Fields) == 0:
 		return fmt.Sprint(s.doc.Entries(l.Table))
@@ -431,7 +431,7 @@ func (m Model) typedNotes(f config.Field) []string {
 			}
 		}
 	}
-	for _, p := range s.typedProblems() {
+	for _, p := range s.edit.problems {
 		lines = append(lines, st.kind(collector.KindBlocker).Render("✗ "+p))
 	}
 	return lines
@@ -532,7 +532,7 @@ func (s *settings) hints() [][][2]string {
 	if len(s.problems) > 0 {
 		keys[1] = append(keys[1], [2]string{"n", "next problem"})
 	}
-	if l := s.list(); l != nil && l.Table != string(config.KindLLM) {
+	if l := s.list(); l != nil && !l.Single {
 		keys = append(keys, [][2]string{{"a", "add " + l.Noun}, {"D", "remove"}})
 	} else if l != nil {
 		keys = append(keys, [][2]string{{"D", "remove"}})

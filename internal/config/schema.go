@@ -22,8 +22,9 @@ type Field struct {
 // List is a list of entries in a group: plugin entries of Kind, or, for
 // an empty Kind, tables with Fields.
 type List struct {
-	Table  string // the array table, or the one table of [llm]
+	Table  string // the array table, or the one table when Single
 	Kind   Kind
+	Single bool    // one table, such as [llm], not an array of entries
 	Noun   string  // what one entry is called, such as "host"
 	Fields []Field // each entry's keys when Kind is empty
 }
@@ -77,7 +78,7 @@ func Groups() []Group {
 		{Name: "Code hosts", About: "where merge and pull requests are looked up",
 			List: &List{Table: string(KindHost), Kind: KindHost, Noun: "host"}},
 		{Name: "LLM", About: "the model that writes the daily summary",
-			List: &List{Table: string(KindLLM), Kind: KindLLM, Noun: "model"}},
+			List: &List{Table: string(KindLLM), Kind: KindLLM, Noun: "model", Single: true}},
 		{Name: "Outputs", About: "where the report goes besides the log repo",
 			List: &List{Table: string(KindOutput), Kind: KindOutput, Noun: "output"}},
 		{Name: "Archive", About: "the year-end archive", Fields: []Field{

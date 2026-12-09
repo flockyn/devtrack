@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,9 @@ type fieldEdit struct {
 	picks  []bool   // which choices a TypeChoices key holds
 	at     int      // the choice the picker points at
 	err    string   // why the typed text cannot be set
+	// problems are what config validate says of the typed value, checked
+	// once per key rather than per frame.
+	problems []string
 }
 
 // lined reports whether the key is edited as lines.
@@ -70,6 +74,7 @@ func (s *settings) startEdit(f config.Field) tea.Cmd {
 	}
 	s.edit = e
 	if e.typing {
+		e.problems = s.typedProblems()
 		return e.input.Focus()
 	}
 	return nil
@@ -97,7 +102,7 @@ func (e *fieldEdit) echo() {
 		return
 	}
 	e.input.EchoMode = textinput.EchoPassword
-	if strings.HasPrefix(e.input.Value(), "env:") {
+	if _, ref := config.Secret(e.input.Value()).EnvName(); ref {
 		e.input.EchoMode = textinput.EchoNormal
 	}
 }
@@ -116,22 +121,27 @@ func asStrings(v any) []string {
 func mapLines(v any) []string {
 	m, _ := v.(map[string]any)
 	var out []string
-	for _, k := range sortedKeys(m) {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
 		out = append(out, fmt.Sprintf("%s = %v", k, m[k]))
 	}
 	return out
 }
 
-// onEditKey handles a key in the open editor.
+// onEditKey handles a key in the open editor, then checks what is typed.
 func (s *settings) onEditKey(msg tea.KeyMsg) tea.Cmd {
+	var cmd tea.Cmd
 	switch e := s.edit; {
 	case e.typing:
-		return s.onTypingKey(msg)
+		cmd = s.onTypingKey(msg)
 	case e.picks != nil:
 		s.onPickKey(msg)
-		return nil
+	default:
+		cmd = s.onLinesKey(msg)
 	}
-	return s.onLinesKey(msg)
+	if s.edit != nil {
+		s.edit.problems = s.typedProblems()
+	}
+	return cmd
 }
 
 // onTypingKey handles a key in the input.
@@ -176,13 +186,9 @@ func (e *fieldEdit) candidate() (any, error) {
 	if !e.lined() {
 		return typedValue(e.field, text)
 	}
-	lines := slices.Clone(e.lines)
-	switch {
-	case !e.typing:
-	case e.adding:
-		lines = slices.Insert(lines, min(e.line+1, len(lines)), text)
-	default:
-		lines[e.line] = text
+	lines := e.lines
+	if e.typing {
+		lines, _ = e.withTyped()
 	}
 	if e.field.Type == config.TypeStrings {
 		return lines, nil
@@ -215,15 +221,21 @@ func typedValue(f config.Field, text string) (any, error) {
 	return text, nil
 }
 
+// withTyped is a copy of the lines with the typed one added after the
+// selected line or in its place, and the typed line's index.
+func (e *fieldEdit) withTyped() ([]string, int) {
+	lines, at := slices.Clone(e.lines), e.line
+	if e.adding {
+		at = min(e.line+1, len(lines))
+		return slices.Insert(lines, at, e.input.Value()), at
+	}
+	lines[at] = e.input.Value()
+	return lines, at
+}
+
 // commitLine puts the typed line in the lines and closes the input.
 func (e *fieldEdit) commitLine() {
-	text := e.input.Value()
-	if e.adding {
-		e.line = min(e.line+1, len(e.lines))
-		e.lines = slices.Insert(e.lines, e.line, text)
-	} else {
-		e.lines[e.line] = text
-	}
+	e.lines, e.line = e.withTyped()
 	e.typing, e.adding = false, false
 }
 
@@ -305,7 +317,7 @@ func (s *settings) onPickKey(msg tea.KeyMsg) {
 				picked = append(picked, e.field.Choices[i])
 			}
 		}
-		s.apply(s.doc.Set(e.field.Path, append([]string{}, picked...)))
+		s.apply(s.doc.Set(e.field.Path, picked))
 		s.edit = nil
 	case "esc":
 		s.edit = nil
@@ -371,7 +383,7 @@ func plainValue(f config.Field, v any, set bool) string {
 		return "[" + strings.Join(parts, ", ") + "]"
 	case map[string]any:
 		parts := make([]string, 0, len(v))
-		for _, k := range sortedKeys(v) {
+		for _, k := range slices.Sorted(maps.Keys(v)) {
 			parts = append(parts, k+" = "+plainValue(f, v[k], true))
 		}
 		return "{" + strings.Join(parts, ", ") + "}"
