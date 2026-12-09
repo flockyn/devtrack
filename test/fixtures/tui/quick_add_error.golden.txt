@@ -16,4 +16,4 @@ error    invalid time range "25:00-26:00": use HH:MM-HH:MM, such as 09:00-10:30
                                           │ app  shop
 
                                                                 not reported yet
-enter add  esc cancel
+enter add  tab complete  esc cancel

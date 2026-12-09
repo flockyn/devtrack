@@ -8,6 +8,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
+
+	"github.com/flockyn/devtrack/internal/event"
 )
 
 func TestSegmentsMarkWhatTheParserRecognises(t *testing.T) {
@@ -51,6 +53,20 @@ func TestTheParsePanelShowsTheParsersError(t *testing.T) {
 func TestTheParsePanelListsAllProjectsUntilOneIsTyped(t *testing.T) {
 	m := typeText(t, press(t, newModel(t, twoEntries()), key("i")), "Review")
 	assert.Regexp(t, `\nproject +– +│ app  shop\n`, m.View())
+}
+
+func TestTabCompletesTheTypedProject(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("i")), "Review #sh")
+
+	m = press(t, m, key("tab"))
+	assert.Contains(t, m.View(), "add › Review #shop ")
+
+	m = press(t, typeText(t, press(t, m, key("tab")), " x"), key("tab"))
+	assert.Contains(t, m.View(), "add › Review #shop x ", "tab does nothing without a #project")
+
+	press(t, m, key("enter"))
+	assert.Equal(t, []string{"2026-12-01 Review #shop x"}, f.added)
 }
 
 // colourModel returns a model on twoEntries rendered for a 256-colour terminal.
