@@ -691,12 +691,15 @@ func TestDailyRecordsTheReportEvenWhenOnlyTheArchiveFails(t *testing.T) {
 }
 
 // reportedDaily returns a local run of the day after day, whose state dir
-// records day as reported now, and the reports its output publishes.
+// records day as reported now, an hour after its events were written, and
+// the reports its output publishes.
 func reportedDaily(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, published *[]output.Report) {
 	t.Helper()
 	d, log, _ = newDaily(t)
 	d.State = t.TempDir()
 	require.NoError(t, d.Run(t.Context()))
+	before := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), before, before))
 	d.Day = d.Day.AddDate(0, 0, 1)
 	log.Reset()
 	published = &[]output.Report{}
@@ -785,6 +788,30 @@ func twoLateDays(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, published 
 	log.Reset()
 	*published = nil
 	return d, log, published
+}
+
+func TestDailyCatchesUpADayWhoseFileTimeIsCoarserThanItsReport(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	lateNote(t, d, day)
+	coarse := reported(t, d)["2026-03-02"].Add(-time.Second)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), coarse, coarse))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(*published))
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 changed after its report; rebuilding it\n")
+}
+
+func TestDailyCatchesUpADayWhoseDiffsAloneChanged(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	require.NoError(t, d.Store.AppendDiffs(t.Context(), day, diffs.Record{Repo: "api", SHA: "abc1234", Mode: "stats", Files: []diffs.File{{Path: "main.go", Add: 3}}}))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.DiffsPath(day), later, later))
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(*published))
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 changed after its report; rebuilding it\n")
 }
 
 func TestDailyCatchesUpSeveralLateDaysOldestFirst(t *testing.T) {

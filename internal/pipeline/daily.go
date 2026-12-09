@@ -188,7 +188,7 @@ func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
 		if err != nil {
 			return nil, err
 		}
-		if changed.After(at) {
+		if changed.After(at.Add(-changeSlack)) {
 			late = append(late, day)
 		}
 	}
@@ -420,6 +420,10 @@ func ReadReported(state string) (map[string]time.Time, error) {
 
 // catchUpDays is how many days before its own a run rebuilds.
 const catchUpDays = 7
+
+// changeSlack widens "changed after its report" to cover coarse file times;
+// a day rebuilt without changes merges the same lines again.
+const changeSlack = 2 * time.Second
 
 // record records in the state dir that the run's day was reported at,
 // forgetting the days too old for its catch-up.

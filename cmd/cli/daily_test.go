@@ -163,6 +163,16 @@ func TestDailyCommitsTheReportOfADayChangedAfterItsRunWithTheNextRun(t *testing.
 	assert.Contains(t, tuesday, "- **Hotfix login**\n", "entries added in the same second come in either order")
 }
 
+// settle makes the events file of the YYYY-MM-DD day look written an hour
+// ago, so the next run does not see it as changed after its report.
+func settle(t *testing.T, day string) {
+	t.Helper()
+	paths, err := platform.DefaultPaths()
+	require.NoError(t, err)
+	before := time.Now().Add(-time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(paths.Data, "events", day[:4], day[5:7], day[8:]+".jsonl"), before, before))
+}
+
 // setReported records in the state dir that day was reported at.
 func setReported(t *testing.T, state, day string, at time.Time) {
 	t.Helper()
@@ -283,6 +293,7 @@ func TestDailyUpdatesTheWeeksFileInGoogleDrive(t *testing.T) {
 	for _, day := range []string{"2026-12-01", "2026-12-02"} {
 		_, err = run(t, "dev", "add", "Review backlog on "+day, "--date", day)
 		require.NoError(t, err)
+		settle(t, day)
 		_, err = run(t, "dev", "daily", "--date", day, "--skip-lookup")
 		require.NoError(t, err)
 	}
