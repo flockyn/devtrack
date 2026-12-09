@@ -139,7 +139,7 @@ func settings(t *testing.T, format string) map[string][]byte {
 	require.NoError(t, err)
 	prompt, err := report.LoadPrompt("")
 	require.NoError(t, err)
-	s, err := report.Merger{Format: f, Prompt: prompt}.Settings(f.Filename)
+	s, err := report.Merger{Format: f, Prompt: prompt}.Settings(f.Filename, dtconfig.DriveDocx)
 	require.NoError(t, err)
 	return s
 }

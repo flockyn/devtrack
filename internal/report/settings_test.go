@@ -16,7 +16,7 @@ func TestSettingsHoldTheTemplatesThePromptAndTheReportSettings(t *testing.T) {
 	file, err := embedded.ReadFile("templates/daily/file.md.tmpl")
 	require.NoError(t, err)
 
-	got, err := m.Settings(DailyFilename)
+	got, err := m.Settings(DailyFilename, "pdf")
 
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]byte{
@@ -25,6 +25,17 @@ func TestSettingsHoldTheTemplatesThePromptAndTheReportSettings(t *testing.T) {
 		"prompt.md":          []byte("Merge it.\n"),
 		"report.toml": []byte("format = 'daily'\n" +
 			"filename = 'logs/{{.ISOYear}}/{{.Date}}.md'\n" +
-			"language = 'Indonesian'\n"),
+			"language = 'Indonesian'\n" +
+			"drive_format = 'pdf'\n"),
 	}, got)
+}
+
+func TestSettingsLeaveOutAnEmptyDriveFormat(t *testing.T) {
+	f, err := LoadFormat(FormatWeeklyDays, nil)
+	require.NoError(t, err)
+
+	got, err := Merger{Format: f}.Settings(WeeklyDaysFilename, "")
+
+	require.NoError(t, err)
+	assert.Equal(t, "format = 'weekly-days'\nfilename = '"+WeeklyDaysFilename+"'\n", string(got["report.toml"]))
 }

@@ -254,13 +254,14 @@ Each push replaces `.devtrack/` with what another machine, such as n8n in remote
 | File | Holds |
 |---|---|
 | `prompt.md` | the LLM prompt in use |
-| `report.toml` | `format`, `filename` and, when set, `language` |
+| `report.toml` | `format`, `filename`, `language` when set, and `drive_format`, the format of the Drive copy n8n makes (a file without it, from an older devtrack, means `docx`) |
 | `<format>/file.md.tmpl`, `<format>/day.md.tmpl` | the format's two templates |
 
 ```toml
 format = 'weekly-days'
 filename = 'logs/{{.ISOYear}}/{{.ISOYear}}_W{{.ISOWeek}}_{{.Monday}}-{{.Friday}}.md'
 language = 'English'
+drive_format = 'docx'
 ```
 
 DevTrack on your machine reads its own config, not `.devtrack/`.

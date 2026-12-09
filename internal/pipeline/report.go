@@ -16,6 +16,8 @@ type Reporter struct {
 	Merger   report.Merger
 	Dir      string // the log repo
 	Filename string // the report.filename pattern
+
+	DriveFormat string // the format of n8n's Drive copy, published with the settings
 }
 
 // Summary is a day merged into its report file.
@@ -27,7 +29,7 @@ type Summary struct {
 
 // Settings returns the files that let another machine make the same report.
 func (r Reporter) Settings() (map[string][]byte, error) {
-	return r.Merger.Settings(r.Filename)
+	return r.Merger.Settings(r.Filename, r.DriveFormat)
 }
 
 // Merge merges day into its section of the report file, starting the file
