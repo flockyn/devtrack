@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -371,4 +372,18 @@ func TestBuildDayTimesACorrectedNoteByWhenItWasFirstAdded(t *testing.T) {
 	got := pipeline.BuildDay(day, evs, nil)
 
 	assert.Equal(t, []report.Entry{{Text: "Fix the login form", Time: report.TimeRange{From: "09:15"}}}, got.Work)
+}
+
+func TestBuildDayTimesANoteWhoseRangeWasRemovedByItsOldRangeStart(t *testing.T) {
+	dir := t.TempDir()
+	s := store.New(platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}, time.UTC)
+	note := collector.Entry{Kind: "work", Text: "Support QA", TimeFrom: "10:00", TimeTo: "12:00"}.Note(day.Add(14 * time.Hour))
+	changed := event.Event{Kind: "work", Text: "Support QA"}
+	require.NoError(t, s.Append(t.Context(), note, event.Update(note, changed, day.Add(15*time.Hour))))
+	evs, err := s.Day(t.Context(), day)
+	require.NoError(t, err)
+
+	got := pipeline.BuildDay(day, evs, nil)
+
+	assert.Equal(t, []report.Entry{{Text: "Support QA", Time: report.TimeRange{From: "10:00"}}}, got.Work)
 }

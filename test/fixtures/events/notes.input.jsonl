@@ -5,3 +5,5 @@
 {"v":1,"id":"a0d0000000000005","type":"note","time":"2026-12-07T11:20:00+07:00","kind":"blocker","text":"No DB access"}
 {"v":1,"id":"a0d0000000000006","type":"note","time":"2026-12-07T11:25:00+07:00","kind":"next","text":"Pair on tokens"}
 {"v":1,"id":"a0d0000000000007","type":"note","time":"2026-12-07T13:00:00+07:00","kind":"blocker","text":"VPN down","time_from":"13:00","time_to":"14:00"}
+{"v":1,"id":"a0d0000000000008","type":"note","time":"2026-12-07T15:00:00+07:00","kind":"work","text":"Support QA","time_from":"15:00","time_to":"16:00"}
+{"v":1,"id":"a0d0000000000009","type":"note_updated","time":"2026-12-07T17:30:00+07:00","kind":"work","text":"Support QA","target":"a0d0000000000008","target_time":"2026-12-07T15:00:00+07:00"}
