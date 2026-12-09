@@ -90,7 +90,14 @@
         if (!term) return;
         var width = term.offsetWidth;
         var height = term.offsetHeight;
-        var scale = Math.min(1, (window.innerWidth - 48) / width, (window.innerHeight - 120) / height);
+        // The room inside the dialog, less its bar under the picture.
+        var css = getComputedStyle(zoom);
+        var roomX = zoom.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+        var roomY = zoom.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) -
+            byId('zoom-bar').offsetHeight - (parseFloat(css.rowGap) || 0);
+        // Never below half size, where the text stops being readable: on a
+        // small screen the box scrolls instead.
+        var scale = Math.max(0.5, Math.min(1, roomX / width, roomY / height));
         term.style.transform = 'scale(' + scale.toFixed(4) + ')';
         zoomFit.style.width = (width * scale).toFixed(1) + 'px';
         zoomFit.style.height = (height * scale).toFixed(1) + 'px';
@@ -102,6 +109,7 @@
         byId('zoom-label').textContent = tile.getAttribute('aria-label').replace(/^Zoom: /, '');
         zoom.showModal();
         fitZoom();
+        zoomFit.parentNode.scrollTo(0, 0);
     };
     if (zoom) {
         zoom.addEventListener('click', function (e) {
