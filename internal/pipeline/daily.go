@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -36,6 +37,10 @@ type Daily struct {
 	// Archive archives a finished year once due; nil skips it.
 	Archive func(ctx context.Context, now time.Time) (archive.Plan, error)
 	Log     io.Writer
+	// State is the state dir that records when each day was reported; ""
+	// records nothing. Started is when the run started; zero means Run's start.
+	State   string
+	Started time.Time
 
 	Reporter Reporter
 	Outputs  []output.Output
@@ -89,10 +94,33 @@ func (d *Daily) alert(ctx context.Context, text string) {
 	}
 }
 
-// run runs the stages; see Run.
+// run runs the stages, recording the day as reported once all but the
+// archive succeeded; see Run.
 func (d *Daily) run(ctx context.Context) error {
+	started := d.Started
+	if started.IsZero() {
+		started = time.Now()
+	}
+	n := len(stages) - 1 // the archive is the run's, not the day's
+	err := d.runStages(ctx, stages[:n])
+	if err != nil && !errors.Is(err, ErrPartial) {
+		return err
+	}
+	if err == nil && d.State != "" {
+		if err := recordReported(d.State, d.Day, started); err != nil {
+			return err
+		}
+	}
+	if aerr := d.runStages(ctx, stages[n:]); aerr != nil {
+		return aerr
+	}
+	return err
+}
+
+// runStages runs ss in order, going on past a failed optional stage.
+func (d *Daily) runStages(ctx context.Context, ss []stage) error {
 	var partial error
-	for _, s := range stages {
+	for _, s := range ss {
 		if s.skip != nil && s.skip(d) {
 			continue
 		}
@@ -272,6 +300,48 @@ func RecordRun(state string, at time.Time, err error) error {
 	line := at.Format(time.RFC3339Nano) + " " + outcome + "\n"
 	if err := os.WriteFile(filepath.Join(state, lastRunFileName), []byte(line), 0o600); err != nil {
 		return fmt.Errorf("record the daily run: %w", err)
+	}
+	return nil
+}
+
+// reportedFileName is the file in the state dir that records when each day
+// was reported.
+const reportedFileName = "daily.reported"
+
+// ReadReported returns when the report of each day recorded in the state
+// dir was built, by its YYYY-MM-DD day.
+func ReadReported(state string) (map[string]time.Time, error) {
+	b, err := os.ReadFile(filepath.Join(state, reportedFileName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return map[string]time.Time{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the reported days: %w", err)
+	}
+	got := map[string]time.Time{}
+	if err := json.Unmarshal(b, &got); err != nil {
+		return nil, fmt.Errorf("read the reported days: %w", err)
+	}
+	return got, nil
+}
+
+// recordReported records in the state dir that the report of day was built
+// at.
+func recordReported(state string, day, at time.Time) error {
+	got, err := ReadReported(state)
+	if err != nil {
+		return err
+	}
+	got[day.Format(time.DateOnly)] = at
+	b, err := json.Marshal(got)
+	if err != nil {
+		return fmt.Errorf("record the reported day: %w", err)
+	}
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		return fmt.Errorf("create state dir: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(state, reportedFileName), b, 0o600); err != nil {
+		return fmt.Errorf("record the reported day: %w", err)
 	}
 	return nil
 }

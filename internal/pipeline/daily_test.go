@@ -238,6 +238,20 @@ func TestDailyArchivesLastInEitherMode(t *testing.T) {
 	}
 }
 
+func TestDailyArchivesAfterAFailedLookup(t *testing.T) {
+	d, _, _ := newDaily(t)
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+	d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+	archived := false
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) {
+		archived = true
+		return archive.Plan{}, nil
+	}
+
+	require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+	assert.True(t, archived)
+}
+
 func TestDailyOnlyPartlyFailsWhenTheArchiveFails(t *testing.T) {
 	d, _, _ := newDaily(t)
 	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
@@ -564,4 +578,60 @@ func TestUseRemoteInLocalModeLeavesTheRunAlone(t *testing.T) {
 
 	assert.Nil(t, d.Notify)
 	assert.Nil(t, d.Lookup.Asker)
+}
+
+// reportedAt is the start of the runs that report day in the tests.
+var reportedAt = day.Add(17 * time.Hour)
+
+// reported returns the days recorded as reported in d's state dir.
+func reported(t *testing.T, d *pipeline.Daily) map[string]time.Time {
+	t.Helper()
+	got, err := pipeline.ReadReported(d.State)
+	require.NoError(t, err)
+	return got
+}
+
+func TestDailyRecordsWhenItReportedTheDay(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	d.Started = reportedAt
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
+}
+
+func TestDailyRecordsNoReportOfADayItDidNotFinish(t *testing.T) {
+	tests := map[string]func(t *testing.T, d *pipeline.Daily){
+		"failed": func(_ *testing.T, d *pipeline.Daily) {
+			d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
+		},
+		"partial": func(t *testing.T, d *pipeline.Daily) {
+			require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+			d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+		},
+	}
+	for name, fail := range tests {
+		t.Run(name, func(t *testing.T) {
+			d, _, _ := newDaily(t)
+			d.State = t.TempDir()
+			d.Started = reportedAt
+			fail(t, d)
+
+			require.Error(t, d.Run(t.Context()))
+
+			assert.Empty(t, reported(t, d))
+		})
+	}
+}
+
+func TestDailyRecordsTheReportEvenWhenOnlyTheArchiveFails(t *testing.T) {
+	d, _, _ := newDaily(t)
+	d.State = t.TempDir()
+	d.Started = reportedAt
+	d.Archive = func(context.Context, time.Time) (archive.Plan, error) { return archive.Plan{}, archive.ErrCorrupt }
+
+	require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+
+	assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
 }
