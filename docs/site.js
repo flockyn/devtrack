@@ -59,7 +59,7 @@
         ];
         for (var n = 1; n <= typed.length; n++) steps.push({ prompt: typed.slice(0, n), dur: 55 });
         steps.push({ dur: 700 });
-        steps.push({ key: 'enter', prompt: null, rows: 4, sel: 3, flash: true, note: '✓ Added "Waiting for VPN access"', dur: 1700 });
+        steps.push({ key: 'enter', prompt: null, rows: 4, sel: 3, flash: true, note: 'Added "Waiting for VPN access"', dur: 1700 });
         steps.push({ key: 'p', preview: true, dur: 1400 });
         steps.push({ key: '↑↓', sel: 1, dur: 1100 });
         steps.push({ key: '↑↓', sel: 2, dur: 1800 });
@@ -114,7 +114,7 @@
                 var c = k === 0 && prefixes[t] ? 'k-' + prefixes[t] : /^\d{1,2}:\d{2}/.test(t) ? 'k-commit' : t[0] === '#' ? 't-amber' : '';
                 return '<span class="' + c + '">' + esc(t) + '</span>';
             }).join('');
-            el.note.textContent = f.note || ' ';
+            html(el.note, f.note ? '<span class="k-next">✓</span> ' + esc(f.note) : ' ');
             var set = adding ? groups.add : f.preview ? groups.preview : groups.today;
             html(el.hints, set.map(function (g) {
                 return g.map(function (h) {
