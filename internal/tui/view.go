@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/flockyn/devtrack/internal/collector"
 	"github.com/flockyn/devtrack/internal/event"
@@ -103,9 +104,13 @@ func (m Model) header(crumb string) string {
 	if crumb != "" {
 		left += sep + crumb
 	}
-	right := m.strip()
+	return m.spread(left, m.strip()) + "\n\n"
+}
+
+// spread is left and right on one line as wide as the terminal.
+func (m Model) spread(left, right string) string {
 	gap := max(1, m.width()-lipgloss.Width(left)-lipgloss.Width(right))
-	return left + strings.Repeat(" ", gap) + right + "\n\n"
+	return left + strings.Repeat(" ", gap) + right
 }
 
 // strip is the day before, the open day and the day after, each with its
@@ -137,33 +142,24 @@ type look struct {
 // list is the day's rows, width wide, with the source column when source,
 // and the quick-add entry dimmed at its place.
 func (m Model) list(source bool, width int) string {
-	l := look{width: width, source: source}
-	evs := m.events
-	pending, ok := m.pending()
-	if ok {
-		evs = append(slices.Clone(evs), pending)
-	}
-	for _, e := range evs {
-		if p := project(e); p != "" {
-			l.project = max(l.project, lipgloss.Width(p))
+	evs, sel, at := m.events, m.sel, -1
+	if pending, ok := m.pending(); ok {
+		at = sort.Search(len(evs), func(i int) bool {
+			return evs[i].When(m.day.Location()) > pending.When(m.day.Location())
+		})
+		evs = slices.Insert(slices.Clone(evs), at, pending)
+		if at <= sel {
+			sel++
 		}
+	}
+	l := look{width: width, source: source}
+	for _, e := range evs {
+		l.project = max(l.project, lipgloss.Width(project(e)))
 	}
 	var b strings.Builder
-	at := len(m.events)
-	if ok {
-		at = sort.Search(len(m.events), func(i int) bool {
-			return m.events[i].When(m.day.Location()) > pending.When(m.day.Location())
-		})
-	}
-	for i, e := range m.events {
-		if i == at {
-			b.WriteString(m.row(pending, look{width: width, source: source, project: l.project, pending: true}) + "\n")
-		}
-		l.selected = i == m.sel
+	for i, e := range evs {
+		l.selected, l.pending = i == sel, i == at
 		b.WriteString(m.row(e, l) + "\n")
-	}
-	if ok && at == len(m.events) {
-		b.WriteString(m.row(pending, look{width: width, source: source, project: l.project, pending: true}) + "\n")
 	}
 	return b.String()
 }
@@ -226,8 +222,8 @@ func (m Model) row(e event.Event, l look) string {
 	if meta != "" {
 		middle += in(base, " ") + in(s.dim, meta)
 	}
-	pad := max(0, l.width-fixed-lipgloss.Width(right)-lipgloss.Width(text)-lipgloss.Width(meta)-boolInt(meta != ""))
-	return bar + in(s.time, fmt.Sprintf("%-*s", timeWidth, e.When(m.day.Location()))) + in(base, "  ") +
+	pad := max(0, l.width-fixed-lipgloss.Width(right)-lipgloss.Width(middle))
+	return bar + in(s.dim, fmt.Sprintf("%-*s", timeWidth, e.When(m.day.Location()))) + in(base, "  ") +
 		in(s.kind(e.Label()), fmt.Sprintf("%-*s", kindWidth, "● "+e.Label())) + in(base, "  ") +
 		middle + in(base, strings.Repeat(" ", pad)) + right
 }
@@ -277,11 +273,7 @@ func cut(s string, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	r := []rune(s)
-	for lipgloss.Width(string(r))+1 > width {
-		r = r[:len(r)-1]
-	}
-	return strings.TrimRight(string(r), " ") + "…"
+	return strings.TrimRight(ansi.Truncate(s, width-1, ""), " ") + "…"
 }
 
 // selectedBox is the selected entry's text, kind, time and project in a box
@@ -316,9 +308,7 @@ func (m Model) statusLine(report bool) string {
 	if !report {
 		return left
 	}
-	right := s.dim.Render(m.reportedText())
-	gap := max(1, m.width()-lipgloss.Width(left)-lipgloss.Width(right))
-	return left + strings.Repeat(" ", gap) + right
+	return m.spread(left, s.dim.Render(m.reportedText()))
 }
 
 // reportedText says when the open day was reported, with the day when that
@@ -375,7 +365,7 @@ func (m Model) View() string {
 	switch {
 	case m.formOnly && m.form == nil:
 		return ""
-	case m.previewing:
+	case m.panel == previewTitle:
 		return m.previewView()
 	case m.panel != "":
 		return m.header(m.panel) + m.body + "\n" + m.hints(panelKeys)

@@ -21,14 +21,13 @@ const (
 // styles are the view's styles, made by one renderer so that its color
 // profile, such as none under NO_COLOR, applies to all of them.
 type styles struct {
-	title, time, dim, accent, rule lipgloss.Style
-	r                              *lipgloss.Renderer
+	title, dim, accent, rule lipgloss.Style
+	r                        *lipgloss.Renderer
 }
 
 func newStyles(r *lipgloss.Renderer) styles {
 	return styles{
 		title:  r.NewStyle().Bold(true).Foreground(colorAccent),
-		time:   r.NewStyle().Foreground(colorDim),
 		dim:    r.NewStyle().Foreground(colorDim),
 		accent: r.NewStyle().Foreground(colorAccent),
 		rule:   r.NewStyle().Foreground(colorRule),

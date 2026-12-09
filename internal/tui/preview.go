@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"github.com/flockyn/devtrack/internal/event"
 )
@@ -21,15 +20,13 @@ var previewKeys = [][][2]string{{{"↑↓", "select"}, {"r", "run daily"}, {"p e
 // onPreviewKey handles a key while the preview is open.
 func (m Model) onPreviewKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
-	case "up", "k":
-		m.sel = max(0, m.sel-1)
-	case "down", "j":
-		m.sel = max(0, min(m.sel+1, len(m.events)-1))
+	case "up", "k", "down", "j":
+		m.moveSel(msg.String())
 	case "r":
-		m.previewing, m.report = false, ""
-		return m.open(runTitle, m.deps.Run)
+		m.panel, m.body = "", ""
+		return m.open(runTitle, m.deps.Run, true)
 	case "p", "esc":
-		m.previewing, m.report = false, ""
+		m.panel, m.body = "", ""
 	case "q":
 		return m, tea.Quit
 	}
@@ -49,12 +46,7 @@ func (m Model) previewView() string {
 		b.WriteString(m.style.rule.Render(strings.Repeat("─", width)) + "\n")
 		leftWidth := width/2 - 2
 		left := strings.Split(strings.TrimSuffix(m.list(false, leftWidth), "\n"), "\n")
-		right := m.reportLines(width - leftWidth - 3)
-		for i := range max(len(left), len(right)) {
-			l := lineAt(left, i)
-			b.WriteString(l + strings.Repeat(" ", max(0, leftWidth-lipgloss.Width(l))) +
-				m.style.rule.Render(" │ ") + lineAt(right, i) + "\n")
-		}
+		b.WriteString(m.style.sideBySide(left, m.reportLines(width-leftWidth-3), leftWidth))
 	}
 	b.WriteString("\n" + m.statusLine(true) + "\n")
 	b.WriteString(m.hints(previewKeys))
@@ -65,7 +57,7 @@ func (m Model) previewView() string {
 // the selected entry marked with an accent bar and a background.
 func (m Model) reportLines(width int) []string {
 	s := m.style
-	lines := strings.Split(strings.TrimRight(m.report, "\n"), "\n")
+	lines := strings.Split(strings.TrimRight(m.body, "\n"), "\n")
 	mark := -1
 	if m.sel < len(m.events) {
 		mark = reportLine(lines, m.events[m.sel])
@@ -86,14 +78,14 @@ func (m Model) reportLines(width int) []string {
 }
 
 // reportLine is the index of the first of lines that came from e, the one
-// with its text or subject, or -1.
+// with its text or subject that is not a heading, or -1.
 func reportLine(lines []string, e event.Event) int {
 	text, _ := entryText(e)
 	if text == "" {
 		return -1
 	}
 	for i, l := range lines {
-		if strings.Contains(l, text) {
+		if !strings.HasPrefix(l, "#") && strings.Contains(l, text) {
 			return i
 		}
 	}

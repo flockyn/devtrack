@@ -129,32 +129,35 @@ func (m Model) parsePanel() string {
 		s.dim.Render("projects"),
 		strings.Join(m.matches(), "  "),
 	}
-	leftWidth := m.width() - legendWidth - 3
-	var b strings.Builder
+	head := ""
 	if failure != "" {
-		b.WriteString(s.r.NewStyle().Width(m.width()).Render(failure) + "\n")
+		head = s.r.NewStyle().Width(m.width()).Render(failure) + "\n"
 	}
-	for i := range max(len(left), len(right)) {
-		l, r := lineAt(left, i), lineAt(right, i)
-		if leftWidth < 30 {
-			b.WriteString(l + "\n")
-			continue
-		}
-		l = s.r.NewStyle().MaxWidth(leftWidth).Render(l)
-		b.WriteString(l + strings.Repeat(" ", leftWidth-lipgloss.Width(l)) + s.rule.Render(" │ ") + r + "\n")
-	}
+	leftWidth := m.width() - legendWidth - 3
 	if leftWidth < 30 {
-		b.WriteString(strings.Join(right, "\n") + "\n")
+		return head + strings.Join(append(left, right...), "\n") + "\n"
 	}
-	return b.String()
+	for i, l := range left {
+		left[i] = s.r.NewStyle().MaxWidth(leftWidth).Render(l)
+	}
+	return head + s.sideBySide(left, right, leftWidth)
 }
 
-// lineAt is lines[i], or "" past its end.
-func lineAt(lines []string, i int) string {
-	if i < len(lines) {
-		return lines[i]
+// sideBySide is left, padded to leftWidth, and right in two columns split
+// by a rule.
+func (s styles) sideBySide(left, right []string, leftWidth int) string {
+	at := func(lines []string, i int) string {
+		if i < len(lines) {
+			return lines[i]
+		}
+		return ""
 	}
-	return ""
+	var b strings.Builder
+	for i := range max(len(left), len(right)) {
+		l := at(left, i)
+		b.WriteString(l + strings.Repeat(" ", max(0, leftWidth-lipgloss.Width(l))) + s.rule.Render(" │ ") + at(right, i) + "\n")
+	}
+	return b.String()
 }
 
 // parsed is the line's kind, text, time and project as the parser reads

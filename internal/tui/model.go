@@ -39,27 +39,25 @@ type Deps struct {
 
 // Model is the Today view.
 type Model struct {
-	ctx        context.Context
-	deps       Deps
-	style      styles
-	day        time.Time
-	events     []event.Event
-	sel        int    // the index of the selected entry
-	note       string // the last outcome or error, shown under the list
-	adding     bool   // the quick-add prompt is open
-	delete     bool   // the note asks to confirm deleting the selected entry
-	form       *form  // the open entry form, if any
-	formOnly   bool   // the form alone, which quits once closed
-	panel      string // the title of the open text panel, if any
-	body       string // the open text panel's text
-	input      textinput.Model
-	cols       int       // the terminal's width, 0 until it is known
-	counts     [2]int    // the entries of the day before and the day after
-	reported   time.Time // when the daily run reported the day; zero if not
-	projects   []string  // the known projects, which quick add completes
-	now        func() time.Time
-	previewing bool   // the report preview is open
-	report     string // the previewed report section
+	ctx      context.Context
+	deps     Deps
+	style    styles
+	day      time.Time
+	events   []event.Event
+	sel      int    // the index of the selected entry
+	note     string // the last outcome or error, shown under the list
+	adding   bool   // the quick-add prompt is open
+	delete   bool   // the note asks to confirm deleting the selected entry
+	form     *form  // the open entry form, if any
+	formOnly bool   // the form alone, which quits once closed
+	panel    string // the title of the open text panel, if any
+	body     string // the open text panel's text
+	input    textinput.Model
+	cols     int       // the terminal's width, 0 until it is known
+	counts   [2]int    // the entries of the day before and the day after
+	reported time.Time // when the daily run reported the day; zero if not
+	projects []string  // the known projects, which quick add completes
+	now      func() time.Time
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -74,6 +72,7 @@ func New(ctx context.Context, deps Deps, day time.Time) Model {
 type panelMsg struct {
 	title, body string
 	err         error
+	reload      bool // read the day again, as the panel's call may change it
 }
 
 // WithRenderer returns m styled through r, whose color profile applies.
@@ -183,16 +182,16 @@ func (m Model) onKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.onDeleteKey(msg)
 	case m.form != nil:
 		return m.onFormKey(msg)
+	case m.panel == previewTitle:
+		return m.onPreviewKey(msg)
 	case m.panel != "":
 		return m.onPanelKey(msg)
-	case m.previewing:
-		return m.onPreviewKey(msg)
 	}
 	return m.onKey(msg)
 }
 
-// onPanel opens the preview or the panel msg is for, or notes its error;
-// after a daily run it reads the day again for its report record.
+// onPanel opens the panel msg is for, or notes its error, and reads the day
+// again when msg asks to.
 func (m Model) onPanel(msg panelMsg) (tea.Model, tea.Cmd) {
 	m.note = ""
 	if msg.err != nil {
@@ -202,12 +201,8 @@ func (m Model) onPanel(msg panelMsg) (tea.Model, tea.Cmd) {
 		}
 		msg.body += "\n" + errNote(msg.err) + "\n"
 	}
-	if msg.title == previewTitle {
-		m.previewing, m.report = true, msg.body
-		return m, nil
-	}
 	m.panel, m.body = msg.title, msg.body
-	if msg.title == runTitle {
+	if msg.reload {
 		return m, m.load()
 	}
 	return m, nil
@@ -220,10 +215,8 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.moveDay(-1)
 	case "right", "l":
 		return m.moveDay(1)
-	case "up", "k":
-		m.sel = max(0, m.sel-1)
-	case "down", "j":
-		m.sel = max(0, min(m.sel+1, len(m.events)-1))
+	case "up", "k", "down", "j":
+		m.moveSel(msg.String())
 	case "a":
 		return m.openForm(newForm(m.day, event.Event{}))
 	case "e":
@@ -235,7 +228,10 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openForm(editForm(e))
 	case "i":
 		m.adding, m.note = true, ""
-		return m, tea.Batch(m.input.Focus(), m.loadProjects())
+		if m.projects == nil {
+			return m, tea.Batch(m.input.Focus(), m.loadProjects())
+		}
+		return m, m.input.Focus()
 	case "d":
 		e, ok := m.selected()
 		if !ok {
@@ -244,17 +240,26 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.delete, m.note = true, fmt.Sprintf("Delete %q? y/n", e.Text)
 	case "p":
-		return m.open(previewTitle, m.deps.Preview)
+		return m.open(previewTitle, m.deps.Preview, false)
 	case "r":
-		return m.open(runTitle, m.deps.Run)
+		return m.open(runTitle, m.deps.Run, true)
 	case "s":
-		return m.open("Status", m.deps.Status)
+		return m.open("Status", m.deps.Status, false)
 	case "?":
 		m.panel, m.body, m.note = "Help", help, ""
 	case "q":
 		return m, tea.Quit
 	}
 	return m, nil
+}
+
+// moveSel moves the selection up or down for key, within the day's entries.
+func (m *Model) moveSel(key string) {
+	if key == "up" || key == "k" {
+		m.sel = max(0, m.sel-1)
+		return
+	}
+	m.sel = max(0, min(m.sel+1, len(m.events)-1))
 }
 
 // runTitle is the title of the daily run's panel.
@@ -289,13 +294,13 @@ var (
 )
 
 // open runs fn for the day in the background and shows its text in a
-// panel called title.
-func (m Model) open(title string, fn func(context.Context, time.Time) (string, error)) (tea.Model, tea.Cmd) {
+// panel called title, then reads the day again when reload.
+func (m Model) open(title string, fn func(context.Context, time.Time) (string, error), reload bool) (tea.Model, tea.Cmd) {
 	m.note = title + "…"
 	ctx, day := m.ctx, m.day
 	return m, func() tea.Msg {
 		body, err := fn(ctx, day)
-		return panelMsg{title: title, body: body, err: err}
+		return panelMsg{title: title, body: body, err: err, reload: reload}
 	}
 }
 
@@ -421,9 +426,7 @@ func (m Model) onAddKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			e = collector.Entry{Kind: collector.KindWork, Text: strings.TrimSpace(m.input.Value())}
 		}
 		m.closePrompt()
-		return m.openForm(newForm(m.day, event.Event{
-			Kind: e.Kind, Text: e.Text, TimeFrom: e.TimeFrom, TimeTo: e.TimeTo, Project: e.Project,
-		}))
+		return m.openForm(newForm(m.day, e.Note(m.day)))
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)

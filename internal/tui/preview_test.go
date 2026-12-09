@@ -24,6 +24,7 @@ func TestReportLineIsTheLineTheEntryCameFrom(t *testing.T) {
 		{"blocker", event.Event{Type: event.Note, Kind: "blocker", Text: "Waiting for VPN access"}, 10},
 		{"not in the report", event.Event{Type: event.Note, Kind: "work", Text: "Lunch"}, -1},
 		{"no text", event.Event{Type: event.Push, Repo: "app"}, -1},
+		{"not a heading", event.Event{Type: event.Note, Kind: "work", Text: "Tuesday"}, -1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
