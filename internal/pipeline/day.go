@@ -65,9 +65,13 @@ func BuildDay(day time.Time, evs []event.Event, changes []host.Change) report.Da
 	return d
 }
 
-// addNote adds a manual entry to the list of its kind.
+// addNote adds a manual entry to the list of its kind, timed by its range,
+// else by when it was added.
 func addNote(d *report.Day, e event.Event) {
 	entry := report.Entry{Text: e.Text, Time: report.TimeRange{From: e.TimeFrom, To: e.TimeTo}, Project: e.Project}
+	if e.TimeFrom == "" {
+		entry.Time.From = e.Time.Format("15:04")
+	}
 	switch e.Kind {
 	case "meeting":
 		d.Meetings = append(d.Meetings, entry)
