@@ -64,9 +64,9 @@ h1, h2 { font-family: var(--head); }
 .eyebrow { margin: 0 0 24px; font: 13px var(--mono); color: var(--muted); }
 h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line-height: 1.04; letter-spacing: -0.03em; }
 .lede { margin: 0 0 32px; font-size: 20px; line-height: 1.55; color: var(--muted); max-width: 620px; }
-.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px 30px; align-items: center; }
 .pill { display: inline-flex; align-items: center; gap: 12px; padding: 14px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--raised); font: 14px var(--mono); }
-.quiet { padding: 14px 18px; font-weight: 500; color: var(--muted); }
+.quiet { padding: 14px 0; font-weight: 500; color: var(--muted); }
 
 /* Demo */
 .demo-fig { margin: 0; }
