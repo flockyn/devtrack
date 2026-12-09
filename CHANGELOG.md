@@ -1,6 +1,10 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.1.0...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.2.0-rc.1...1.x)
+
+## [v1.2.0-rc.1](https://github.com/flockyn/devtrack/compare/v1.1.0...v1.2.0-rc.1) - 2026-12-09
+
+* [1.x] feat: remote mode makes the Drive copy with n8n and Google Drive, in the format from the config by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/181
 
 ## [v1.1.0](https://github.com/flockyn/devtrack/compare/v1.0.10...v1.1.0) - 2026-12-09
 
