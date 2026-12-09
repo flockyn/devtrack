@@ -2,9 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 
@@ -218,21 +220,31 @@ func (m Model) pending() (event.Event, bool) {
 	return e.Note(at), true
 }
 
-// typedProject is the #project being typed at the end of the line, if any.
-func (m Model) typedProject() (string, bool) {
+// typedProject is the #project being typed and where it is in the line:
+// the last field, or the one before a trailing time range the parser takes.
+func (m Model) typedProject() (typed string, span [2]int, ok bool) {
 	line := m.input.Value()
-	i := strings.LastIndexAny(line, " \t")
-	last := line[i+1:]
-	if !strings.HasPrefix(last, "#") {
-		return "", false
+	spans := fieldSpans(line)
+	for back := 1; back <= min(2, len(spans)); back++ {
+		sp := spans[len(spans)-back]
+		field := line[sp[0]:sp[1]]
+		if !strings.HasPrefix(field, "#") {
+			continue
+		}
+		if back == 2 {
+			if e, err := collector.ParseEntry(line); err != nil || e.Project != field[1:] || e.TimeFrom == "" {
+				return "", span, false
+			}
+		}
+		return field[1:], sp, true
 	}
-	return last[1:], true
+	return "", span, false
 }
 
 // matches are the known projects that start as the typed #project does, or
 // all of them when none is typed.
 func (m Model) matches() []string {
-	typed, _ := m.typedProject()
+	typed, _, _ := m.typedProject()
 	var out []string
 	for _, p := range m.projects {
 		if strings.HasPrefix(p, typed) {
@@ -242,19 +254,31 @@ func (m Model) matches() []string {
 	return out
 }
 
-// completion is the known project that tab completes the typed #project to,
-// or "" when there is none.
+// completion is what tab completes the typed #project to: the start the
+// matching projects share, or "" when that adds nothing or the typed name
+// is already a known project.
 func (m Model) completion() string {
-	typed, ok := m.typedProject()
-	if !ok {
+	typed, _, ok := m.typedProject()
+	if !ok || slices.Contains(m.projects, typed) {
 		return ""
 	}
-	for _, p := range m.matches() {
-		if p != typed {
-			return p
+	matches := m.matches()
+	if len(matches) == 0 {
+		return ""
+	}
+	shared := matches[0]
+	for _, p := range matches[1:] {
+		for !strings.HasPrefix(p, shared) {
+			shared = shared[:len(shared)-1]
 		}
 	}
-	return ""
+	for !utf8.ValidString(shared) {
+		shared = shared[:len(shared)-1]
+	}
+	if shared == typed {
+		return ""
+	}
+	return shared
 }
 
 // fieldSpans returns the start and end of each space-separated field of s.

@@ -150,3 +150,24 @@ func TestThePromptScrollsToKeepTheCursorInView(t *testing.T) {
 	assert.True(t, strings.HasPrefix(prompt, "add › Review the backlog"), "the start shows: %q", prompt)
 	assert.LessOrEqual(t, lipgloss.Width(prompt), 60, prompt)
 }
+
+func TestTabFillsOnlyWhatTheMatchingProjectsShare(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}, projects: []string{"app", "app-web", "shop"}}
+	m := typeText(t, press(t, newModel(t, f), key("i")), "Review #a")
+
+	m = press(t, m, key("tab"))
+	assert.Contains(t, m.View(), "add › Review #app \n", "the shared prefix")
+
+	m = press(t, m, key("tab"))
+	assert.Contains(t, m.View(), "add › Review #app \n", "app is a project: no completion to app-web")
+	assert.NotContains(t, m.View(), "tab: ")
+}
+
+func TestTabCompletesAProjectBeforeTheTimeRange(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("i")), "Review #sh 09:00-10:00")
+	assert.Contains(t, m.View(), "tab: shop")
+
+	m = press(t, m, key("tab"))
+	assert.Contains(t, m.View(), "add › Review #shop 09:00-10:00")
+}

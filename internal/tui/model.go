@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -422,9 +423,10 @@ func (m Model) onAddKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return addedMsg{text: e.Text, err: add(ctx, day, line)} }
 	case tea.KeyTab:
 		if c := m.completion(); c != "" {
-			typed, _ := m.typedProject()
-			m.input.SetValue(strings.TrimSuffix(m.input.Value(), typed) + c)
-			m.input.CursorEnd()
+			_, span, _ := m.typedProject()
+			line := m.input.Value()
+			m.input.SetValue(line[:span[0]+1] + c + line[span[1]:])
+			m.input.SetCursor(utf8.RuneCountInString(line[:span[0]+1] + c))
 		}
 		return m, nil
 	case tea.KeyCtrlF:
