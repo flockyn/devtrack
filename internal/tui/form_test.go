@@ -109,17 +109,24 @@ func TestTheFormSitsAboveTheFooterUnderTheList(t *testing.T) {
 		}
 		m = press(t, m, key("e"))
 		view := m.View()
-		foot := "\n" + m.statusLine(false) + "\n" + m.hints(formKeys)
+		foot := formFoot(m)
 		if !assertFrame(t, view, width, height, foot) {
 			continue
 		}
 		above := strings.Split(view, "\n")[:height-len(splitLines(foot))]
 		fields := splitLines(m.form.view())
 		assert.Equal(t, fields, above[len(above)-len(fields):], "%dx%d: the form is last:\n%s", width, height, view)
-		if height >= 24 {
-			assert.Equal(t, "16", selectedRow(t, view), "%dx%d: the list shows the entry:\n%s", width, height, view)
-		}
+		assert.Equal(t, "16", selectedRow(t, view), "%dx%d: the list shows the entry:\n%s", width, height, view)
 	}
+}
+
+// formFoot is the form's footer: the status line when there is a status,
+// then the key hints.
+func formFoot(m Model) string {
+	if m.note == "" {
+		return "\n" + m.hints(formKeys)
+	}
+	return "\n" + m.statusLine(false) + "\n" + m.hints(formKeys)
 }
 
 func TestTheDeleteQuestionSitsAboveTheKeyHints(t *testing.T) {
