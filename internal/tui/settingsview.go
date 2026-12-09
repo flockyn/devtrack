@@ -95,8 +95,7 @@ func (m Model) settingsPanes(room int, describe bool) string {
 	left, s.sectionsTop = m.scrolled(pane{lines: m.sectionLines(), sel: s.group + 1, top: s.sectionsTop}, room)
 	right, s.top = m.scrolled(pane{lines: keys, sel: sel, top: s.top}, max(0, keysRoom))
 	if room > 0 {
-		left = append(left, make([]string, max(0, room-len(left)))...)
-		right = append(right, make([]string, max(0, keysRoom-len(right)))...)
+		left, right = padTo(left, room), padTo(right, keysRoom)
 	}
 	return m.style.sideBySide(left, append(right, box...), sectionsWidth)
 }

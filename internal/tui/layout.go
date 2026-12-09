@@ -46,6 +46,11 @@ func (m Model) room(head, dock, foot string) int {
 	return max(0, m.height-len(splitLines(head))-len(splitLines(dock))-len(splitLines(foot)))
 }
 
+// padTo is lines with blank ones added to make n.
+func padTo(lines []string, n int) []string {
+	return append(lines, make([]string, max(0, n-len(lines)))...)
+}
+
 // scrollLines is the text that fits room from top, with markers of the
 // lines hidden above and below, and that top, kept within the last page.
 // A room of 0 shows all.

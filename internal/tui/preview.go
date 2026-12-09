@@ -49,9 +49,7 @@ func (m Model) previewView() string {
 		return m.frame(head, strings.Join(report, "\n"), "", foot)
 	}
 	left, _ := m.listRows(false, m.leftWidth(), room)
-	if room > len(left) {
-		left = append(left, make([]string, room-len(left))...) // the column rule runs down the body
-	}
+	left = padTo(left, room) // the column rule runs down the body
 	return m.frame(head, m.style.sideBySide(left, report, m.leftWidth()), "", foot)
 }
 
@@ -81,7 +79,7 @@ func (m Model) reportWidth() int {
 // the selected entry marked with an accent bar and a background.
 func (m Model) reportLines(width int) []string {
 	s := m.style
-	lines := strings.Split(strings.TrimRight(m.body, "\n"), "\n")
+	lines := m.bodyLines()
 	mark := m.mark()
 	out := make([]string, len(lines))
 	for i, l := range lines {
@@ -104,8 +102,11 @@ func (m Model) mark() int {
 	if m.sel >= len(m.events) {
 		return -1
 	}
-	return reportLine(strings.Split(strings.TrimRight(m.body, "\n"), "\n"), m.events[m.sel])
+	return reportLine(m.bodyLines(), m.events[m.sel])
 }
+
+// bodyLines is the open panel's text, a line each, without trailing blank ones.
+func (m Model) bodyLines() []string { return strings.Split(strings.TrimRight(m.body, "\n"), "\n") }
 
 // reportLine is the index of the first of lines that came from e, the one
 // with its text or subject that is not a heading, or -1.
