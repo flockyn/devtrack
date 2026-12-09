@@ -19,7 +19,7 @@ import (
 
 // settingsScreens are the keys that open each Settings screen, from General.
 var settingsScreens = map[string][]tea.KeyMsg{
-	"sections": keys(tabs(2)),
+	"sections":     keys(tabs(2)),
 	"plugin entry": keys(tabs(6), []tea.KeyMsg{key("enter")}),
 	"secret field": keys(tabs(6), []tea.KeyMsg{key("down"), key("enter"), key("enter"), key("ctrl+u")},
 		runes("env:GITLAB_TOKEN")),
