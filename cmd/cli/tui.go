@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -25,7 +30,7 @@ var stdoutIsTerminal = isTerminal
 // the TUI runs commands of the root that calls it.
 var openTUI func(cmd *cobra.Command, version string) error
 
-func init() { openTUI, openAddForm = runTUI, runAddForm }
+func init() { openTUI, openAddForm, openSettings = runTUI, runAddForm, runSettings }
 
 // clock is the TUI's time when it opens and when it saves a note; tests
 // replace it.
@@ -95,7 +100,7 @@ func (f *inFlight) wait() {
 func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 	day, add, preview, run, status := d.Day, d.Add, d.Preview, d.Run, d.Status
 	remove, save, edit, projects, count := d.Remove, d.Save, d.Edit, d.Projects, d.Count
-	reported := d.Reported
+	reported, readConfig, saveConfig, install := d.Reported, d.Config, d.SaveConfig, d.Install
 	text := func(fn func(context.Context, time.Time) (string, error)) func(context.Context, time.Time) (string, error) {
 		return func(ctx context.Context, t time.Time) (string, error) {
 			return tracked(f, func() (string, error) { return fn(ctx, t) })
@@ -129,6 +134,21 @@ func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 		Reported: func(ctx context.Context) (map[string]time.Time, error) {
 			return tracked(f, func() (map[string]time.Time, error) { return reported(ctx) })
 		},
+		Config: func() (string, []byte, error) {
+			var path string
+			data, err := tracked(f, func() (data []byte, err error) {
+				path, data, err = readConfig()
+				return data, err
+			})
+			return path, data, err
+		},
+		SaveConfig: func(was, data []byte, force bool) error {
+			return f.do(func() error { return saveConfig(was, data, force) })
+		},
+		Install: func(ctx context.Context) (string, error) {
+			return tracked(f, func() (string, error) { return install(ctx) })
+		},
+		LookupEnv: d.LookupEnv,
 	}
 }
 
@@ -151,7 +171,7 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 		return tui.Deps{}, time.Time{}, err
 	}
 	w := &tuiWiring{cmd: cmd, version: version, notes: n, opened: clock().In(n.loc)}
-	return tui.Deps{
+	deps := tui.Deps{
 		Day:     n.store.Day,
 		Add:     w.add,
 		Preview: w.preview,
@@ -174,7 +194,9 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 			}
 			return pipeline.ReadReported(paths.State)
 		},
-	}, w.opened, nil
+	}
+	wireSettings(&deps, cmd, version)
+	return deps, w.opened, nil
 }
 
 // tuiWiring is what the TUI's dependencies share.
@@ -277,4 +299,88 @@ func (w *tuiWiring) command(ctx context.Context, args ...string) (string, error)
 	root.SetArgs(args)
 	err := root.ExecuteContext(ctx)
 	return out.String(), err
+}
+
+// openSettings opens Settings alone; tests replace it. It is set in init, as
+// Settings runs commands of the root that calls it.
+var openSettings func(cmd *cobra.Command) error
+
+// runSettings runs the terminal UI on Settings alone until the user leaves it.
+func runSettings(cmd *cobra.Command) error {
+	var d tui.Deps
+	wireSettings(&d, cmd, cmd.Root().Version)
+	if _, _, err := d.Config(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(cmd.Context())
+	var calls inFlight
+	m := tui.New(ctx, calls.wrap(d), clock()).OnlySettings()
+	final, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
+		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	cancel()
+	calls.wait()
+	if err != nil {
+		return err
+	}
+	if fm, ok := final.(tui.Model); ok {
+		return fm.Err()
+	}
+	return nil
+}
+
+// wireSettings wires Settings to the config file cmd's flags name: read
+// once it is private, saved in place, and devtrack install run with it.
+func wireSettings(d *tui.Deps, cmd *cobra.Command, version string) {
+	w := &tuiWiring{cmd: cmd, version: version}
+	d.Config = func() (string, []byte, error) {
+		path, err := existingConfig(cmd)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := platform.CheckPrivateFile(path); err != nil {
+			return "", nil, err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", nil, fmt.Errorf("read config: %w", err)
+		}
+		return shownPath(path), data, nil
+	}
+	d.SaveConfig = func(was, data []byte, force bool) error {
+		path, err := existingConfig(cmd)
+		if err != nil {
+			return err
+		}
+		if force {
+			return config.Overwrite(path, data)
+		}
+		return config.Save(path, was, data)
+	}
+	d.Install = func(ctx context.Context) (string, error) { return w.command(ctx, "install") }
+	d.LookupEnv = os.LookupEnv
+}
+
+// existingConfig returns the path of the config file, pointing to init
+// when it is missing.
+func existingConfig(cmd *cobra.Command) (string, error) {
+	path, found, err := configPath(cmd)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("no config file at %s; run \"devtrack init\" to create one", path)
+	}
+	return path, nil
+}
+
+// shownPath is path with the home folder written as ~.
+func shownPath(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
+		return "~/" + filepath.ToSlash(rest)
+	}
+	return path
 }

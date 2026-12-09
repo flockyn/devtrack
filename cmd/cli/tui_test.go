@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -460,4 +461,64 @@ func TestTUIRefusesNotesOfAnArchivedYear(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, raw, 1, "nothing is appended")
 	assert.Equal(t, note.ID, raw[0].ID)
+}
+
+func TestSettingsReadsAndSavesTheConfigFileInPlace(t *testing.T) {
+	path := useHome(t)
+	writeConfig(t, path, "# mine\nversion = 1\n")
+	var d tui.Deps
+	wireSettings(&d, NewRootCmd("dev"), "dev")
+
+	shown, data, err := d.Config()
+	require.NoError(t, err)
+	assert.Equal(t, path, shown, "a path outside the home folder shows whole")
+	assert.Equal(t, "# mine\nversion = 1\n", string(data))
+
+	require.NoError(t, d.SaveConfig(data, []byte("# mine\nversion = 1\ntimezone = \"UTC\"\n"), false))
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "# mine\nversion = 1\ntimezone = \"UTC\"\n", string(got))
+	assert.NoError(t, platform.CheckPrivateFile(path))
+
+	assert.ErrorIs(t, d.SaveConfig(data, []byte("version = 1\n"), false), config.ErrChanged)
+	require.NoError(t, d.SaveConfig(data, []byte("version = 1\n"), true))
+	got, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "version = 1\n", string(got))
+
+	assert.Error(t, d.SaveConfig([]byte("version = 1\n"), []byte("version = 2\n"), false))
+}
+
+func TestSettingsRefusesAConfigOthersCanRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes are Unix permissions")
+	}
+	path := useHome(t)
+	writeConfig(t, path, "version = 1\n")
+	require.NoError(t, os.Chmod(path, 0o644))
+	var d tui.Deps
+	wireSettings(&d, NewRootCmd("dev"), "dev")
+	_, _, err := d.Config()
+	assert.ErrorContains(t, err, "chmod 600")
+}
+
+func TestShownPathStartsWithATildeInTheHomeFolder(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	assert.Equal(t, "~/.config/devtrack/config", shownPath(filepath.Join(home, ".config", "devtrack", "config")))
+	assert.Equal(t, "/etc/devtrack", shownPath("/etc/devtrack"))
+}
+
+func TestTheTUIWiresSettings(t *testing.T) {
+	useNotes(t, "")
+	deps := testDeps(t)
+	assert.NotNil(t, deps.Config)
+	assert.NotNil(t, deps.SaveConfig)
+	assert.NotNil(t, deps.Install)
+	assert.NotNil(t, deps.LookupEnv)
+	var calls inFlight
+	wrapped := calls.wrap(deps)
+	_, data, err := wrapped.Config()
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "version = 1")
 }

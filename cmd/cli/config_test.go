@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -101,4 +102,38 @@ func TestConfigShowRejectsInvalidFile(t *testing.T) {
 	out, err := run(t, "dev", "config", "show")
 	assert.EqualError(t, err, path+":1: version: config version 3 is newer than this devtrack reads (1); update devtrack")
 	assert.Empty(t, out)
+}
+
+// fakeSettings makes the root command see a terminal on stdout or not, and
+// records whether config edit opened Settings instead of running it.
+func fakeSettings(t *testing.T, terminal bool) *bool {
+	t.Helper()
+	opened := false
+	oldTerm, oldOpen := stdoutIsTerminal, openSettings
+	t.Cleanup(func() { stdoutIsTerminal, openSettings = oldTerm, oldOpen })
+	stdoutIsTerminal = func(any) bool { return terminal }
+	openSettings = func(*cobra.Command) error { opened = true; return nil }
+	return &opened
+}
+
+func TestConfigEditOpensSettingsOnATerminal(t *testing.T) {
+	opened := fakeSettings(t, true)
+	_, err := run(t, "dev", "config", "edit")
+	require.NoError(t, err)
+	assert.True(t, *opened)
+}
+
+func TestConfigEditNeedsATerminal(t *testing.T) {
+	opened := fakeSettings(t, false)
+	_, err := run(t, "dev", "config", "edit")
+	assert.ErrorContains(t, err, "config edit needs a terminal")
+	assert.False(t, *opened)
+}
+
+func TestConfigEditPointsToInitWhenTheFileIsMissing(t *testing.T) {
+	useHome(t)
+	stdoutIsTerminal = func(any) bool { return true }
+	t.Cleanup(func() { stdoutIsTerminal = isTerminal })
+	_, err := run(t, "dev", "config", "edit")
+	assert.ErrorContains(t, err, `run "devtrack init" to create one`)
 }

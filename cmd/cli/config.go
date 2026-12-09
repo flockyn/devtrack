@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -12,7 +13,7 @@ import (
 func newConfigCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Check or print the config file",
+		Short: "Check, print or edit the config file",
 		Args:  cobra.NoArgs,
 	}
 	cmd.AddCommand(&cobra.Command{
@@ -25,8 +26,24 @@ func newConfigCmd() *cobra.Command {
 		Short: "Print the config with defaults filled in and secrets masked",
 		Args:  cobra.NoArgs,
 		RunE:  runConfigShow,
+	}, &cobra.Command{
+		Use:   "edit",
+		Short: "Edit the config file in the terminal UI's Settings screen",
+		Long: `Opens the terminal UI on Settings: every section and key of the config file,
+with its default and a description. Saving changes only the values that
+changed, in place, once the whole file passes the same check as
+config validate; comments, key order and anything else stay as they were.`,
+		Args: cobra.NoArgs,
+		RunE: runConfigEdit,
 	})
 	return cmd
+}
+
+func runConfigEdit(cmd *cobra.Command, _ []string) error {
+	if !stdoutIsTerminal(cmd.OutOrStdout()) {
+		return errors.New("config edit needs a terminal; edit the file instead and check it with devtrack config validate")
+	}
+	return openSettings(cmd)
 }
 
 func runConfigValidate(cmd *cobra.Command, _ []string) error {
