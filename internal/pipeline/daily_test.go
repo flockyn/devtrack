@@ -648,3 +648,54 @@ func TestDailyRecordsTheReportEvenWhenOnlyTheArchiveFails(t *testing.T) {
 
 	assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
 }
+
+// reportedDaily returns a local run of the day after day, whose state dir
+// records day as reported now, and the reports its output publishes.
+func reportedDaily(t *testing.T) (d *pipeline.Daily, log *bytes.Buffer, published *[]output.Report) {
+	t.Helper()
+	d, log, _ = newDaily(t)
+	d.State = t.TempDir()
+	require.NoError(t, d.Run(t.Context()))
+	d.Day = d.Day.AddDate(0, 0, 1)
+	log.Reset()
+	published = &[]output.Report{}
+	o := outputs.NewMockOutput(t)
+	o.EXPECT().Publish(mock.Anything, mock.Anything).RunAndReturn(func(_ context.Context, r output.Report) error {
+		*published = append(*published, r)
+		return nil
+	}).Maybe()
+	d.Outputs = []output.Output{o}
+	return d, log, published
+}
+
+// lateNote adds a note to day at 21:00, written an hour after its report.
+func lateNote(t *testing.T, d *pipeline.Daily, day time.Time) {
+	t.Helper()
+	require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Note, Time: day.Add(21 * time.Hour), Kind: "work", Text: "hotfix"}.Sealed()))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(d.Store.Path(day), later, later))
+}
+
+// days returns the days of reports, as YYYY-MM-DD.
+func days(reports []output.Report) []string {
+	var out []string
+	for _, r := range reports {
+		out = append(out, r.Day.Format(time.DateOnly))
+	}
+	return out
+}
+
+func TestDailyCatchesUpADayChangedAfterItsReport(t *testing.T) {
+	d, log, published := reportedDaily(t)
+	lateNote(t, d, day)
+	first := reported(t, d)["2026-03-02"]
+
+	require.NoError(t, d.Run(t.Context()))
+
+	require.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(*published))
+	assert.Equal(t, "## Monday - Mar_02\n\n**✅ Done**\n\n- **standup**\n- **hotfix**\n", string((*published)[0].Section))
+	assert.Empty(t, (*published)[1].Section, "the run's own day has no events")
+	assert.Regexp(t, `^catch-up: 2026-03-02 changed after its report; rebuilding it\ncollect: 2 events\n`, log.String())
+	assert.Contains(t, reported(t, d), "2026-03-03")
+	assert.True(t, reported(t, d)["2026-03-02"].After(first), "recorded again")
+}

@@ -94,27 +94,89 @@ func (d *Daily) alert(ctx context.Context, text string) {
 	}
 }
 
-// run runs the stages, recording the day as reported once all but the
-// archive succeeded; see Run.
+// run catches up the late days, then runs the run's own day and the
+// archive; see Run.
 func (d *Daily) run(ctx context.Context) error {
 	started := d.Started
 	if started.IsZero() {
 		started = time.Now()
 	}
-	n := len(stages) - 1 // the archive is the run's, not the day's
-	err := d.runStages(ctx, stages[:n])
+	if err := d.catchUp(ctx, started); err != nil {
+		return err
+	}
+	err := d.runDay(ctx, started)
 	if err != nil && !errors.Is(err, ErrPartial) {
 		return err
 	}
-	if err == nil && d.State != "" {
-		if err := recordReported(d.State, d.Day, started); err != nil {
-			return err
-		}
-	}
-	if aerr := d.runStages(ctx, stages[n:]); aerr != nil {
+	if aerr := d.runStages(ctx, stages[len(stages)-1:]); aerr != nil {
 		return aerr
 	}
 	return err
+}
+
+// runDay runs the run day's stages, all but the archive, and records the day
+// as reported at started once they all succeeded.
+func (d *Daily) runDay(ctx context.Context, started time.Time) error {
+	if err := d.runStages(ctx, stages[:len(stages)-1]); err != nil {
+		return err
+	}
+	if d.State == "" {
+		return nil
+	}
+	return recordReported(d.State, d.Day, started)
+}
+
+// catchUp rebuilds, oldest first, each of the last catchUpDays days whose
+// events or diffs changed after its report, then sets the run back to its day.
+func (d *Daily) catchUp(ctx context.Context, started time.Time) error {
+	own := d.Day
+	defer d.at(own)
+	late, err := d.lateDays(ctx)
+	if err != nil {
+		return err
+	}
+	for _, day := range late {
+		d.logf("catch-up", "%s changed after its report; rebuilding it", day.Format(time.DateOnly))
+		d.at(day)
+		if err := d.runDay(ctx, started); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// lateDays returns the days before the run's, at most catchUpDays back,
+// recorded as reported and changed since, oldest first.
+func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
+	if d.State == "" {
+		return nil, nil
+	}
+	reported, err := ReadReported(d.State)
+	if err != nil {
+		return nil, err
+	}
+	var late []time.Time
+	for back := catchUpDays; back > 0; back-- {
+		day := d.Day.AddDate(0, 0, -back)
+		at, ok := reported[day.Format(time.DateOnly)]
+		if !ok {
+			continue
+		}
+		changed, err := d.Store.DayChanged(ctx, day)
+		if err != nil {
+			return nil, err
+		}
+		if changed.After(at) {
+			late = append(late, day)
+		}
+	}
+	return late, nil
+}
+
+// at points the run at day, clearing what the stages set for another day.
+func (d *Daily) at(day time.Time) {
+	d.Day = day
+	d.Events, d.Diffs, d.Found, d.Summary = nil, nil, Result{}, Summary{}
 }
 
 // runStages runs ss in order, going on past a failed optional stage.
