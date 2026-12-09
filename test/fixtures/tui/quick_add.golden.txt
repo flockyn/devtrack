@@ -1,10 +1,19 @@
-DevTrack · Tue 2026-12-01
+devtrack › Today › Quick add                 ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
 
-> 08:00        work      Review backlog #app
-  09:30        commit    app main: Fix login
-  10:00-11:00  meeting   Planning
-  11:00        blocker   Waiting for VPN access
+4 entries · ● 1 commit · ● 1h meeting · ● 1 blocker
+────────────────────────────────────────────────────────────────────────────────
+▌ 08:00        ● work      Review backlog                           manual  #app
+  09:30        ● commit    Fix login app · main                     git     #app
+  10:00-11:00  ● meeting   Planning                                 manual      
+  11:00        ● blocker   Waiting for VPN access                   manual      
+  14:00-15:00  ● blocker   Waiting for review                       new      #ap
 
-Add: ! Waiting for review 14:00-15:00 #app 
+add › ! Waiting for review 14:00-15:00 #ap 
+────────────────────────────────────────────────────────────────────────────────
+kind     blocker from !                   │ prefixes
+text     Waiting for review               │ @ meeting  ! blocker  > next step
+time     14:00-15:00 1h                   │ projects
+project  ap  tab: app                     │ app
 
-←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit
+                                                                not reported yet
+enter add  tab complete  ctrl+f form  esc cancel

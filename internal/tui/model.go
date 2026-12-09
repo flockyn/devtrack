@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -32,39 +33,52 @@ type Deps struct {
 	// Projects returns the repos and aliases known around day, which the
 	// form suggests.
 	Projects func(ctx context.Context, day time.Time) ([]string, error)
+	Count    func(ctx context.Context, day time.Time) (int, error) // the day's number of entries
+	// Reported returns when the daily run reported each day, by YYYY-MM-DD.
+	Reported func(ctx context.Context) (map[string]time.Time, error)
 }
 
 // Model is the Today view.
 type Model struct {
-	ctx      context.Context
-	deps     Deps
-	style    styles
-	day      time.Time
-	events   []event.Event
-	sel      int    // the index of the selected entry
-	note     string // the last outcome or error, shown under the list
-	adding   bool   // the quick-add prompt is open
-	delete   bool   // the note asks to confirm deleting the selected entry
-	form     *form  // the open entry form, if any
-	formOnly bool   // the form alone, which quits once closed
-	panel    string // the title of the open text panel, if any
-	body     string // the open text panel's text
-	input    textinput.Model
+	ctx         context.Context
+	deps        Deps
+	style       styles
+	day         time.Time
+	events      []event.Event
+	sel         int    // the index of the selected entry
+	note        string // the last outcome or error, shown under the list
+	adding      bool   // the quick-add prompt is open
+	delete      bool   // the note asks to confirm deleting the selected entry
+	form        *form  // the open entry form, if any
+	formOnly    bool   // the form alone, which quits once closed
+	formLine    string // the quick-add line the form was opened from, which esc returns to
+	panel       string // the title of the open text panel, if any
+	body        string // the open text panel's text
+	input       textinput.Model
+	cols        int       // the terminal's width, 0 until it is known
+	height      int       // the terminal's height, 0 until it is known
+	top         int       // the first of the list's rows that shows
+	counts      [2]int    // the entries of the day before and the day after
+	countErr    [2]error  // why a count could not be read
+	reported    time.Time // when the daily run reported the day; zero if not
+	reportedErr error     // why the reported days could not be read
+	projects    []string  // the known projects, which quick add completes
+	now         func() time.Time
 }
 
 // New returns the view opened on day, styled for stdout.
 func New(ctx context.Context, deps Deps, day time.Time) Model {
 	in := textinput.New()
-	in.Prompt = "Add: "
 	in.Placeholder = "@ meeting, ! blocker, > next; HH:MM-HH:MM #project"
 	in.Cursor.SetMode(cursor.CursorStatic)
-	return Model{ctx: ctx, deps: deps, style: newStyles(lipgloss.DefaultRenderer()), day: day, input: in}
+	return Model{ctx: ctx, deps: deps, style: newStyles(lipgloss.DefaultRenderer()), day: day, input: in, now: time.Now}
 }
 
 // panelMsg is text to show in a panel, or why it could not be made.
 type panelMsg struct {
 	title, body string
 	err         error
+	reload      bool // read the day again, as the panel's call may change it
 }
 
 // WithRenderer returns m styled through r, whose color profile applies.
@@ -74,13 +88,21 @@ func (m Model) WithRenderer(r *lipgloss.Renderer) Model {
 }
 
 // addedMsg is the outcome of a quick add.
-type addedMsg struct{ err error }
+type addedMsg struct {
+	text string
+	err  error
+}
 
-// dayMsg is a loaded day.
+// dayMsg is a loaded day, with the entries of the day before and after,
+// when it was reported, and why any of them could not be read.
 type dayMsg struct {
-	day    time.Time
-	events []event.Event
-	err    error
+	day         time.Time
+	events      []event.Event
+	counts      [2]int
+	countErr    [2]error
+	reported    time.Time
+	reportedErr error
+	err         error
 }
 
 // Init loads the day, or for the form alone its project suggestions.
@@ -91,52 +113,54 @@ func (m Model) Init() tea.Cmd {
 	return m.load()
 }
 
-// load reads the model's day.
+// load reads the model's day and counts the entries of its neighbours.
 func (m Model) load() tea.Cmd {
-	ctx, day, read := m.ctx, m.day, m.deps.Day
+	ctx, day, read, count, reported := m.ctx, m.day, m.deps.Day, m.deps.Count, m.deps.Reported
 	return func() tea.Msg {
 		evs, err := read(ctx, day)
-		return dayMsg{day: day, events: evs, err: err}
+		msg := dayMsg{day: day, events: evs, err: err}
+		for i, offset := range []int{-1, 1} {
+			if count != nil {
+				msg.counts[i], msg.countErr[i] = count(ctx, day.AddDate(0, 0, offset))
+			}
+		}
+		if reported != nil {
+			var days map[string]time.Time
+			days, msg.reportedErr = reported(ctx)
+			msg.reported = days[day.Format(time.DateOnly)]
+		}
+		return msg
 	}
 }
 
-// Update handles a key or a finished load.
+// Update handles a key or a finished load, then scrolls the list to keep
+// the selected row in view.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.update(msg)
+	if n, ok := next.(Model); ok && n.panel == "" && n.form == nil {
+		_, n.top, _ = n.shownRows()
+		next = n
+	}
+	return next, cmd
+}
+
+// update handles a key or a finished load.
+func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.cols, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
-		if msg.Type == tea.KeyCtrlC {
-			return m, tea.Quit
-		}
-		if m.adding {
-			return m.onAddKey(msg)
-		}
-		if m.delete {
-			return m.onDeleteKey(msg)
-		}
-		if m.form != nil {
-			return m.onFormKey(msg)
-		}
-		if m.panel != "" {
-			return m.onPanelKey(msg)
-		}
-		return m.onKey(msg)
+		return m.onKeyMsg(msg)
 	case panelMsg:
-		m.note = ""
-		if msg.err != nil {
-			if msg.body == "" {
-				m.note = errNote(msg.err)
-				return m, nil
-			}
-			msg.body += "\n" + errNote(msg.err) + "\n"
-		}
-		m.panel, m.body = msg.title, msg.body
+		return m.onPanel(msg)
 	case deletedMsg:
-		m.note = "Deleted."
+		m.note = done("Deleted", msg.text)
 		if msg.err != nil {
 			m.note = errNote(msg.err)
 		}
 		return m, m.load()
 	case projectsMsg:
+		m.projects = msg
 		if m.form != nil {
 			m.form.inputs[fieldProject].SetSuggestions(msg)
 		}
@@ -153,16 +177,55 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.closePrompt()
-		m.note = "Added."
+		m.note = done("Added", msg.text)
 		return m, m.load()
 	case dayMsg:
 		if msg.day.Equal(m.day) {
-			m.events = byTime(msg.events, m.day.Location())
+			m.events, m.counts, m.countErr = byTime(msg.events, m.day.Location()), msg.counts, msg.countErr
+			m.reported, m.reportedErr = msg.reported, msg.reportedErr
 			m.sel = max(0, min(m.sel, len(m.events)-1))
 			if msg.err != nil {
 				m.note = errNote(msg.err)
 			}
 		}
+	}
+	return m, nil
+}
+
+// onKeyMsg passes a key to the open prompt, form, panel or preview, or else
+// to the list; ctrl+c quits from any of them.
+func (m Model) onKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case msg.Type == tea.KeyCtrlC:
+		return m, tea.Quit
+	case m.adding:
+		return m.onAddKey(msg)
+	case m.delete:
+		return m.onDeleteKey(msg)
+	case m.form != nil:
+		return m.onFormKey(msg)
+	case m.panel == previewTitle:
+		return m.onPreviewKey(msg)
+	case m.panel != "":
+		return m.onPanelKey(msg)
+	}
+	return m.onKey(msg)
+}
+
+// onPanel opens the panel msg is for, or notes its error, and reads the day
+// again when msg asks to.
+func (m Model) onPanel(msg panelMsg) (tea.Model, tea.Cmd) {
+	m.note = ""
+	if msg.err != nil {
+		if msg.body == "" {
+			m.note = errNote(msg.err)
+			return m, nil
+		}
+		msg.body += "\n" + errNote(msg.err) + "\n"
+	}
+	m.panel, m.body = msg.title, msg.body
+	if msg.reload {
+		return m, m.load()
 	}
 	return m, nil
 }
@@ -174,10 +237,8 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.moveDay(-1)
 	case "right", "l":
 		return m.moveDay(1)
-	case "up", "k":
-		m.sel = max(0, m.sel-1)
-	case "down", "j":
-		m.sel = max(0, min(m.sel+1, len(m.events)-1))
+	case "up", "k", "down", "j":
+		m.moveSel(msg.String())
 	case "a":
 		return m.openForm(newForm(m.day, event.Event{}))
 	case "e":
@@ -189,6 +250,9 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openForm(editForm(e))
 	case "i":
 		m.adding, m.note = true, ""
+		if m.projects == nil {
+			return m, tea.Batch(m.input.Focus(), m.loadProjects())
+		}
 		return m, m.input.Focus()
 	case "d":
 		e, ok := m.selected()
@@ -198,11 +262,11 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.delete, m.note = true, fmt.Sprintf("Delete %q? y/n", e.Text)
 	case "p":
-		return m.open("Preview", m.deps.Preview)
+		return m.open(previewTitle, m.deps.Preview, false)
 	case "r":
-		return m.open("Daily run", m.deps.Run)
+		return m.open(runTitle, m.deps.Run, true)
 	case "s":
-		return m.open("Status", m.deps.Status)
+		return m.open("Status", m.deps.Status, false)
 	case "?":
 		m.panel, m.body, m.note = "Help", help, ""
 	case "q":
@@ -211,10 +275,23 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// moveSel moves the selection up or down for key, within the day's entries.
+func (m *Model) moveSel(key string) {
+	if key == "up" || key == "k" {
+		m.sel = max(0, m.sel-1)
+		return
+	}
+	m.sel = max(0, min(m.sel+1, len(m.events)-1))
+}
+
+// runTitle is the title of the daily run's panel.
+const runTitle = "Daily run"
+
 // help is the Help panel's text.
 const help = `←/→  previous and next day
 ↑/↓  select an entry
-a    add an entry in a form: tab completes the kind and project
+a    add an entry in a form: tab completes the kind
+     and project
 i    quick add: @ meeting, ! blocker, > next step,
      then HH:MM-HH:MM and #project at the end
 e    edit the selected entry
@@ -226,20 +303,28 @@ s    show the status
 q    quit; esc closes a panel, the form or the prompt
 `
 
-// formHints is the key line under the form.
-const formHints = "tab/↑/↓ field · enter save · esc cancel"
-
-// hints is the key line under the list.
-const hints = "←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit"
+// The key hints of each view, in groups: a key and what it does.
+var (
+	listKeys = [][][2]string{
+		{{"←→", "day"}, {"↑↓", "select"}},
+		{{"i", "quick add"}, {"a", "form"}, {"e", "edit"}, {"d", "delete"}},
+		{{"p", "preview"}, {"r", "run"}, {"s", "status"}},
+		{{"?", "help"}, {"q", "quit"}},
+	}
+	formKeys   = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}
+	addKeys    = [][][2]string{{{"enter", "add"}, {"tab", "complete"}, {"ctrl+f", "form"}, {"esc", "cancel"}}}
+	panelKeys  = [][][2]string{{{"esc", "back"}, {"q", "quit"}}}
+	deleteKeys = [][][2]string{{{"y", "delete"}, {"any other key", "cancel"}}}
+)
 
 // open runs fn for the day in the background and shows its text in a
-// panel called title.
-func (m Model) open(title string, fn func(context.Context, time.Time) (string, error)) (tea.Model, tea.Cmd) {
+// panel called title, then reads the day again when reload.
+func (m Model) open(title string, fn func(context.Context, time.Time) (string, error), reload bool) (tea.Model, tea.Cmd) {
 	m.note = title + "…"
 	ctx, day := m.ctx, m.day
 	return m, func() tea.Msg {
 		body, err := fn(ctx, day)
-		return panelMsg{title: title, body: body, err: err}
+		return panelMsg{title: title, body: body, err: err, reload: reload}
 	}
 }
 
@@ -265,7 +350,7 @@ type savedMsg struct {
 
 // closeForm closes the form and reads the day again, or quits the form alone.
 func (m Model) closeForm() (tea.Model, tea.Cmd) {
-	m.form = nil
+	m.form, m.formLine = nil, ""
 	if m.formOnly {
 		return m, tea.Quit
 	}
@@ -295,9 +380,9 @@ func (m Model) save() tea.Cmd {
 	}
 	ctx, deps := m.ctx, m.deps
 	if t := m.form.target; t != nil {
-		return func() tea.Msg { return savedMsg{note: "Updated.", err: deps.Edit(ctx, *t, e)} }
+		return func() tea.Msg { return savedMsg{note: done("Updated", e.Text), err: deps.Edit(ctx, *t, e)} }
 	}
-	return func() tea.Msg { return savedMsg{note: "Added.", err: deps.Save(ctx, day, e)} }
+	return func() tea.Msg { return savedMsg{note: done("Added", e.Text), err: deps.Save(ctx, day, e)} }
 }
 
 // onFormKey handles a key in the entry form.
@@ -305,6 +390,11 @@ func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
 	case tea.KeyEsc:
 		m.note = ""
+		if line := m.formLine; line != "" {
+			m.form, m.formLine, m.adding = nil, "", true
+			m.input.SetValue(line)
+			return m, m.input.Focus()
+		}
 		return m.closeForm()
 	case tea.KeyTab:
 		return m, m.form.tab(msg)
@@ -319,7 +409,10 @@ func (m Model) onFormKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // deletedMsg is the outcome of a delete.
-type deletedMsg struct{ err error }
+type deletedMsg struct {
+	text string
+	err  error
+}
 
 // selected returns the selected entry when it is a manual one.
 func (m Model) selected() (event.Event, bool) {
@@ -329,14 +422,16 @@ func (m Model) selected() (event.Event, bool) {
 	return m.events[m.sel], true
 }
 
-// onDeleteKey deletes the selected entry on y and cancels on any other key.
+// onDeleteKey deletes the selected entry on y, if it is still a manual
+// one, and cancels on any other key.
 func (m Model) onDeleteKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.delete, m.note = false, ""
-	if msg.String() != "y" {
+	target, ok := m.selected()
+	if msg.String() != "y" || !ok {
 		return m, nil
 	}
-	ctx, target, remove := m.ctx, m.events[m.sel], m.deps.Remove
-	return m, func() tea.Msg { return deletedMsg{err: remove(ctx, target)} }
+	ctx, remove := m.ctx, m.deps.Remove
+	return m, func() tea.Msg { return deletedMsg{text: target.Text, err: remove(ctx, target)} }
 }
 
 // onAddKey handles a key in the quick-add prompt.
@@ -347,7 +442,25 @@ func (m Model) onAddKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.KeyEnter:
 		ctx, day, line, add := m.ctx, m.day, m.input.Value(), m.deps.Add
-		return m, func() tea.Msg { return addedMsg{err: add(ctx, day, line)} }
+		e, _ := collector.ParseEntry(line) // the add reports the error
+		return m, func() tea.Msg { return addedMsg{text: e.Text, err: add(ctx, day, line)} }
+	case tea.KeyTab:
+		if c := m.completion(); c != "" {
+			_, span, _ := m.typedProject()
+			line := m.input.Value()
+			m.input.SetValue(line[:span[0]+1] + c + line[span[1]:])
+			m.input.SetCursor(utf8.RuneCountInString(line[:span[0]+1] + c))
+		}
+		return m, nil
+	case tea.KeyCtrlF:
+		line := m.input.Value()
+		e, err := collector.ParseEntry(line)
+		if err != nil {
+			e = collector.Entry{Kind: collector.KindWork, Text: strings.TrimSpace(line)}
+		}
+		m.closePrompt()
+		m.formLine = line
+		return m.openForm(newForm(m.day, e.Note(m.day)))
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
@@ -377,58 +490,11 @@ func byTime(evs []event.Event, loc *time.Location) []event.Event {
 	return evs
 }
 
-// errNote is how an error shows under the list or in a panel.
-func errNote(err error) string { return "Error: " + err.Error() }
+// errPrefix starts the note of an error.
+const errPrefix = "Error: "
 
-// title is the screen's heading line with what, if any, before the day.
-func (m Model) title(what string) string {
-	return m.style.title.Render("DevTrack · "+what+m.day.Format("Mon 2006-01-02")) + "\n\n"
-}
+// errNote is how an error shows in the status line or in a panel.
+func errNote(err error) string { return errPrefix + err.Error() }
 
-// View renders the current screen.
-func (m Model) View() string {
-	if m.formOnly && m.form == nil {
-		return ""
-	}
-	var b strings.Builder
-	if m.panel != "" {
-		b.WriteString(m.title(m.panel + " · "))
-		b.WriteString(m.body)
-		b.WriteString("\n" + m.style.dim.Render("esc back") + "\n")
-		return b.String()
-	}
-	if m.form != nil {
-		what := "Add · "
-		if m.form.target != nil {
-			what = "Edit · "
-		}
-		b.WriteString(m.title(what))
-		b.WriteString(m.form.view())
-		if m.note != "" {
-			b.WriteString("\n" + m.note + "\n")
-		}
-		b.WriteString("\n" + m.style.dim.Render(formHints) + "\n")
-		return b.String()
-	}
-	b.WriteString(m.title(""))
-	if len(m.events) == 0 {
-		b.WriteString(m.style.dim.Render("No entries on this day.") + "\n")
-	}
-	loc := m.day.Location()
-	for i, e := range m.events {
-		mark := "  "
-		if i == m.sel {
-			mark = "> "
-		}
-		fmt.Fprintf(&b, "%s%s  %s  %s\n", mark, m.style.time.Render(fmt.Sprintf("%-11s", e.When(loc))),
-			m.style.kind.Render(fmt.Sprintf("%-8s", e.Label())), e.Describe())
-	}
-	if m.note != "" {
-		b.WriteString("\n" + m.note + "\n")
-	}
-	if m.adding {
-		b.WriteString("\n" + m.input.View() + "\n")
-	}
-	b.WriteString("\n" + m.style.dim.Render(hints) + "\n")
-	return b.String()
-}
+// done is the note of an outcome: what was done to the entry text.
+func done(what, text string) string { return fmt.Sprintf("✓ %s %q", what, text) }

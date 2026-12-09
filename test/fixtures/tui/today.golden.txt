@@ -1,8 +1,17 @@
-DevTrack · Tue 2026-12-01
+devtrack › Today                             ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
 
-> 08:00        work      Review backlog #app
-  09:30        commit    app main: Fix login
-  10:00-11:00  meeting   Planning
-  11:00        blocker   Waiting for VPN access
+4 entries · ● 1 commit · ● 1h meeting · ● 1 blocker
+────────────────────────────────────────────────────────────────────────────────
+▌ 08:00        ● work      Review backlog                           manual  #app
+  09:30        ● commit    Fix login app · main                     git     #app
+  10:00-11:00  ● meeting   Planning                                 manual      
+  11:00        ● blocker   Waiting for VPN access                   manual      
 
-←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Review backlog · work · 08:00 · #app                                         │
+│ e edit · d delete                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+                                                                not reported yet
+←→ day  ↑↓ select │ i quick add  a form  e edit  d delete
+p preview  r run  s status │ ? help  q quit

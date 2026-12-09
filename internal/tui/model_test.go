@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -37,6 +38,12 @@ type fake struct {
 	saved   []string // the form's entries, as "YYYY-MM-DD kind|text|from-to|project"
 	edited  []string // the edits, as "id kind|text|from-to|project"
 	runErr  error
+	// reported is when each day was reported; a run reports its day at 17:02
+	reported map[string]time.Time
+	// countErr and reportedErr fail Count for a day and Reported
+	countErr    map[string]error
+	reportedErr error
+	projects    []string // the known projects; app and shop when nil
 }
 
 func (f *fake) deps() Deps {
@@ -47,16 +54,35 @@ func (f *fake) deps() Deps {
 			return f.days[d], nil
 		},
 		Preview: func(_ context.Context, day time.Time) (string, error) {
-			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n", nil
+			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n- Fix login (app, main)\n- Planning 10:00-11:00\n", nil
 		},
 		Run: func(_ context.Context, day time.Time) (string, error) {
 			f.ran = append(f.ran, day.Format(time.DateOnly))
+			if f.reported == nil {
+				f.reported = map[string]time.Time{}
+			}
+			f.reported[day.Format(time.DateOnly)] = time.Date(day.Year(), day.Month(), day.Day(), 17, 2, 0, 0, jakarta)
 			return "collect: 1 events\n", f.runErr
 		},
 		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
 		},
-		Projects: func(context.Context, time.Time) ([]string, error) { return []string{"app", "shop"}, nil },
+		Projects: func(context.Context, time.Time) ([]string, error) {
+			if f.projects != nil {
+				return f.projects, nil
+			}
+			return []string{"app", "shop"}, nil
+		},
+		Reported: func(context.Context) (map[string]time.Time, error) {
+			if f.reportedErr != nil {
+				return nil, f.reportedErr
+			}
+			return maps.Clone(f.reported), nil
+		},
+		Count: func(_ context.Context, day time.Time) (int, error) {
+			d := day.Format(time.DateOnly)
+			return len(f.days[d]), f.countErr[d]
+		},
 		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
 			f.edited = append(f.edited, fmt.Sprintf("%s %s|%s|%s-%s|%s", target.ID, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
 			d := target.Time.Format(time.DateOnly)
@@ -95,6 +121,7 @@ func (f *fake) deps() Deps {
 func newModel(t *testing.T, f *fake) Model {
 	t.Helper()
 	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	m.now = func() time.Time { return tuesday }
 	return do(t, m, m.Init())
 }
 
@@ -102,8 +129,15 @@ func newModel(t *testing.T, f *fake) Model {
 func do(t *testing.T, m Model, cmd tea.Cmd) Model {
 	t.Helper()
 	for cmd != nil {
+		msg := cmd()
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, c := range batch {
+				m = do(t, m, c)
+			}
+			return m
+		}
 		var next tea.Model
-		next, cmd = m.Update(cmd())
+		next, cmd = m.Update(msg)
 		m = next.(Model)
 	}
 	return m
@@ -150,10 +184,10 @@ func TestViewListsTheDaysEntriesInTimeOrder(t *testing.T) {
 
 	view := newModel(t, f).View()
 
-	require.Contains(t, view, "Tue 2026-12-01")
-	assert.Regexp(t, `(?s)08:00 +work +Review backlog #app\n`+
-		`  09:30 +commit +app main: Fix login\n`+
-		`  10:00-11:00 +meeting +Planning\n`, view)
+	require.Contains(t, view, "[Tue 01")
+	assert.Regexp(t, `(?s)08:00 +● work +Review backlog +manual +#app\n`+
+		`  09:30 +● commit +Fix login app · main +git +#app\n`+
+		`  10:00-11:00 +● meeting +Planning +manual +\n`, view)
 }
 
 func TestViewSaysWhenTheDayIsEmpty(t *testing.T) {
@@ -167,11 +201,11 @@ func TestArrowsChangeTheDay(t *testing.T) {
 	m := newModel(t, f)
 
 	m = press(t, m, key("left"))
-	assert.Contains(t, m.View(), "Mon 2026-11-30")
+	assert.Contains(t, m.View(), "[Mon 30")
 	assert.Contains(t, m.View(), "Monday work")
 
 	m = press(t, m, key("right"), key("right"))
-	assert.Contains(t, m.View(), "Wed 2026-12-02")
+	assert.Contains(t, m.View(), "[Wed 02")
 	assert.NotContains(t, m.View(), "Monday work")
 	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01", "2026-12-02"}, f.asked)
 }
@@ -188,14 +222,14 @@ func typeText(t *testing.T, m Model, s string) Model {
 func TestQuickAddAddsTheLineToTheDay(t *testing.T) {
 	f := &fake{days: map[string][]event.Event{}}
 	m := press(t, newModel(t, f), key("left"), key("i"))
-	require.Contains(t, m.View(), "Add: ")
+	require.Contains(t, m.View(), "add › ")
 
 	m = typeText(t, m, "@ Planning #app")
 	m = press(t, m, key("enter"))
 
 	assert.Equal(t, []string{"2026-11-30 @ Planning #app"}, f.added)
 	assert.Contains(t, m.View(), "@ Planning #app", "the day is read again")
-	assert.NotContains(t, m.View(), "Add: ")
+	assert.NotContains(t, m.View(), "add › ")
 }
 
 func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
@@ -206,7 +240,7 @@ func TestQuickAddKeepsTheLineOnAnError(t *testing.T) {
 
 	assert.Empty(t, f.added)
 	assert.Contains(t, m.View(), "Error: invalid time range")
-	assert.Contains(t, m.View(), "Add: bad 25:00-26:00")
+	assert.Contains(t, m.View(), "add › bad 25:00-26:00")
 }
 
 func TestQuickAddEscCancels(t *testing.T) {
@@ -216,14 +250,15 @@ func TestQuickAddEscCancels(t *testing.T) {
 	m = press(t, m, key("esc"))
 
 	assert.Empty(t, f.added)
-	assert.NotContains(t, m.View(), "Add: ")
+	assert.NotContains(t, m.View(), "add › ")
 }
 
 func TestPShowsTheDaysPreviewAndEscGoesBack(t *testing.T) {
 	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("left"), key("p"))
 
 	assert.Contains(t, m.View(), "Preview")
-	assert.Contains(t, m.View(), "## Monday - Nov_30\n\n- Review backlog\n")
+	assert.Contains(t, m.View(), "## Monday - Nov_30")
+	assert.Contains(t, m.View(), "- Review backlog")
 
 	m = press(t, m, key("esc"))
 	assert.NotContains(t, m.View(), "Review backlog")
@@ -267,7 +302,7 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 
 func TestListShowsTheKeyHints(t *testing.T) {
 	view := newModel(t, &fake{days: map[string][]event.Event{}}).View()
-	assert.Contains(t, view, "e edit · d delete")
+	assert.Contains(t, view, "e edit  d delete")
 	assert.Contains(t, view, "? help")
 }
 
@@ -312,19 +347,29 @@ func TestViewIsColoredUnlessNOCOLORIsSet(t *testing.T) {
 	assert.NotContains(t, colorModel(t, "NO_COLOR=1").View(), "\x1b[")
 }
 
-// assertScreen runs the view on a day with entries in a test program, waits
-// for the day, sends keys and waits for want on the screen, then compares the
-// final view with the golden name.
+// assertScreen is assertScreenAt on an 80-column terminal.
 func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
+	t.Helper()
+	assertScreenAt(t, 80, name, want, keys...)
+}
+
+// assertScreenAt runs the view on a day with entries in a test program width
+// columns wide, waits for the day, sends keys and waits for want on the
+// screen, then compares the final view with the golden name.
+func assertScreenAt(t *testing.T, width int, name, want string, keys ...tea.KeyMsg) {
 	t.Helper()
 	f := &fake{days: map[string][]event.Event{"2026-12-01": {
 		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog", Project: "app"},
 		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
 		{Type: event.Note, Time: at(10, 0), Kind: "meeting", Text: "Planning", TimeFrom: "10:00", TimeTo: "11:00"},
 		{Type: event.Note, Time: at(11, 0), Kind: "blocker", Text: "Waiting for VPN access"},
+	}, "2026-11-30": {
+		{Type: event.Note, Time: at(9, 0).AddDate(0, 0, -1), Kind: "work", Text: "Write the release notes"},
+		{Type: event.Note, Time: at(16, 0).AddDate(0, 0, -1), Kind: "next", Text: "Tag the release"},
 	}}}
 	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
+	m.now = func() time.Time { return tuesday }
+	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(width, 24))
 	shows := func(s string) func([]byte) bool {
 		return func(b []byte) bool { return strings.Contains(string(b), s) }
 	}
@@ -345,10 +390,17 @@ func TestScreens(t *testing.T) {
 	t.Run("today", func(t *testing.T) { assertScreen(t, "today.golden.txt", "") })
 	t.Run("quick add", func(t *testing.T) {
 		keys := []tea.KeyMsg{key("i")}
-		for _, r := range "! Waiting for review 14:00-15:00 #app" {
+		for _, r := range "! Waiting for review 14:00-15:00 #ap" {
 			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
 		}
-		assertScreen(t, "quick_add.golden.txt", "15:00 #app", keys...)
+		assertScreen(t, "quick_add.golden.txt", "tab: app", keys...)
+	})
+	t.Run("quick add error", func(t *testing.T) {
+		keys := []tea.KeyMsg{key("i")}
+		for _, r := range "Late 25:00-26:00" {
+			keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		}
+		assertScreen(t, "quick_add_error.golden.txt", "such as 09:00", keys...)
 	})
 	t.Run("add form", func(t *testing.T) {
 		keys := []tea.KeyMsg{key("a")}
@@ -361,8 +413,15 @@ func TestScreens(t *testing.T) {
 		assertScreen(t, "edit_form.golden.txt", "Edit", key("down"), key("down"), key("e"))
 	})
 	t.Run("delete", func(t *testing.T) { assertScreen(t, "delete.golden.txt", "y/n", key("d")) })
-	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
+	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "close", key("p")) })
+	t.Run("split preview", func(t *testing.T) {
+		assertScreenAt(t, 120, "split_preview.golden.txt", "close", key("p"), key("down"))
+	})
 	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
+	t.Run("selected commit", func(t *testing.T) {
+		assertScreen(t, "selected_commit.golden.txt", "read-only", key("down"))
+	})
+	t.Run("day strip", func(t *testing.T) { assertScreen(t, "day_strip.golden.txt", "Tag the release", key("left")) })
 }
 
 func TestUpAndDownSelectAnEntry(t *testing.T) {
@@ -371,14 +430,14 @@ func TestUpAndDownSelectAnEntry(t *testing.T) {
 		{Type: event.Commit, Time: at(9, 30), Repo: "app", Branch: "main", Subject: "Fix login"},
 	}}}
 	m := newModel(t, f)
-	assert.Contains(t, m.View(), "> 08:00")
+	assert.Contains(t, m.View(), "▌ 08:00")
 
 	m = press(t, m, key("down"), key("down"))
 	assert.Contains(t, m.View(), "  08:00")
-	assert.Contains(t, m.View(), "> 09:30", "the selection stops at the last entry")
+	assert.Contains(t, m.View(), "▌ 09:30", "the selection stops at the last entry")
 
 	m = press(t, m, key("k"))
-	assert.Contains(t, m.View(), "> 08:00")
+	assert.Contains(t, m.View(), "▌ 08:00")
 }
 
 // twoEntries is a day with a manual entry, selected first, and a commit.
@@ -397,8 +456,8 @@ func TestDDeletesTheSelectedNoteOnceConfirmed(t *testing.T) {
 	m = press(t, m, key("y"))
 
 	assert.Equal(t, []string{"n1"}, f.removed)
-	assert.NotContains(t, m.View(), "Review backlog", "the day is read again")
-	assert.Contains(t, m.View(), "Deleted.")
+	assert.NotContains(t, m.View(), "● work", "the day is read again")
+	assert.Contains(t, m.View(), `✓ Deleted "Review backlog"`)
 }
 
 func TestDDoesNothingUnlessConfirmed(t *testing.T) {
@@ -410,10 +469,35 @@ func TestDDoesNothingUnlessConfirmed(t *testing.T) {
 	assert.Contains(t, m.View(), "Review backlog")
 }
 
+func TestYDeletesNothingWhenTheEntryIsGoneMeanwhile(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("d"))
+	next, _ := m.Update(dayMsg{day: tuesday})
+	m = next.(Model)
+
+	assert.NotPanics(t, func() { m = press(t, m, key("y")) })
+	assert.Empty(t, f.removed)
+}
+
 func TestDRefusesAGitEvent(t *testing.T) {
 	f := twoEntries()
 	m := press(t, newModel(t, f), key("down"), key("d"), key("y"))
 
 	assert.Empty(t, f.removed)
 	assert.Contains(t, m.View(), "Only manual entries can be deleted.")
+}
+
+func TestAFailedCountShowsAsAQuestionMark(t *testing.T) {
+	f := twoEntries()
+	f.countErr = map[string]error{"2026-11-30": errors.New("disk on fire")}
+	head := line(sized(t, newModel(t, f), 80).View(), 0)
+	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 ?  [Tue 01 2]  Wed 02 –  ›"), head)
+}
+
+func TestAFailedReportedRecordShowsAsUnknown(t *testing.T) {
+	f := twoEntries()
+	f.reportedErr = errors.New("bad record")
+	got := status(sized(t, newModel(t, f), 80).View())
+	assert.True(t, strings.HasSuffix(got, " reported ?"), got)
+	assert.NotContains(t, got, "not reported yet")
 }

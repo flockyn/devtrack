@@ -259,6 +259,19 @@ func TestTUIProjectsAreTheAliasesAndTheReposOfRecentDays(t *testing.T) {
 	assert.Equal(t, []string{"app", "infra", "shop", "wiki"}, got)
 }
 
+func TestTUICountIsTheNumberOfTheDaysEntries(t *testing.T) {
+	s := useNotes(t, "")
+	note := func(text string, days int) event.Event {
+		return event.Event{Type: event.Note, Time: tuesday.AddDate(0, 0, days), Kind: "work", Text: text}.Sealed()
+	}
+	require.NoError(t, s.Append(context.Background(), note("a", 0), note("b", 0), note("c", 1)))
+
+	got, err := testDeps(t).Count(context.Background(), tuesday)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, got)
+}
+
 func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		t.Error("the preview called the LLM")
@@ -303,6 +316,21 @@ func TestTUIRunRunsDailyForTheDayAndReturnsItsLog(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, out, "collect: 1 events\n")
 	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:events/2026/12/01.jsonl"), `"text":"Review backlog"`)
+}
+
+func TestTUIReportedReadsTheDaysTheDailyRunReported(t *testing.T) {
+	useLogRepo(t, "")
+	deps := testDeps(t)
+	got, err := deps.Reported(context.Background())
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	_, err = deps.Run(context.Background(), tuesday)
+	require.NoError(t, err)
+
+	got, err = deps.Reported(context.Background())
+	require.NoError(t, err)
+	assert.Contains(t, got, "2026-12-01")
 }
 
 func TestTUIStatusShowsTheStatus(t *testing.T) {

@@ -1,0 +1,12 @@
+devtrack › Today › Preview                                                           ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
+
+4 entries · ● 1 commit · ● 1h meeting · ● 1 blocker
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  08:00        ● work      Review backlog             #app │   ## Tuesday - Dec_01
+▌ 09:30        ● commit    Fix login app · main       #app │   
+  10:00-11:00  ● meeting   Planning                        │   - Review backlog
+  11:00        ● blocker   Waiting for VPN access          │ ▌ - Fix login (app, main)
+                                                           │   - Planning 10:00-11:00
+
+                                                                                                        not reported yet
+↑↓ select  r run daily  p esc close  q quit

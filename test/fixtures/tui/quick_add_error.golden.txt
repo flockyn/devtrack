@@ -1,0 +1,19 @@
+devtrack › Today › Quick add                 ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
+
+4 entries · ● 1 commit · ● 1h meeting · ● 1 blocker
+────────────────────────────────────────────────────────────────────────────────
+▌ 08:00        ● work      Review backlog                           manual  #app
+  09:30        ● commit    Fix login app · main                     git     #app
+  10:00-11:00  ● meeting   Planning                                 manual      
+  11:00        ● blocker   Waiting for VPN access                   manual      
+
+add › Late 25:00-26:00 
+────────────────────────────────────────────────────────────────────────────────
+error    invalid time range "25:00-26:00": use HH:MM-HH:MM, such as 09:00-10:30 
+                                          │ prefixes
+                                          │ @ meeting  ! blocker  > next step
+                                          │ projects
+                                          │ app  shop
+
+                                                                not reported yet
+enter add  tab complete  ctrl+f form  esc cancel

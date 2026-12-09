@@ -1,0 +1,15 @@
+devtrack › Today                             ‹ Sun 29 –  [Mon 30 2]  Tue 01 4  ›
+
+2 entries · ● 1 next step
+────────────────────────────────────────────────────────────────────────────────
+▌ 09:00        ● work      Write the release notes                        manual
+  16:00        ● next      Tag the release                                manual
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Write the release notes · work · 09:00                                       │
+│ e edit · d delete                                                            │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+                                                                not reported yet
+←→ day  ↑↓ select │ i quick add  a form  e edit  d delete
+p preview  r run  s status │ ? help  q quit
