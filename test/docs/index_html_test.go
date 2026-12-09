@@ -116,6 +116,12 @@ func TestHeroTilesZoomTheTUIPictures(t *testing.T) {
 	fixtures.Has(t, script, "if (e.target === zoom) zoom.close();", "does not close the zoom on a click outside the picture")
 }
 
+// Without the script the tiles can't zoom, so they are not shown.
+func TestHeroTilesNeedTheScript(t *testing.T) {
+	t.Parallel()
+	fixtures.Has(t, stylesheet, "html:not(.js) .mosaic { display: none; }", "shows tiles that can't zoom without the script")
+}
+
 func TestHeroTilesStopMovingForReducedMotion(t *testing.T) {
 	t.Parallel()
 	fixtures.Has(t, stylesheet, ".mosaic .col { display: flex; flex-direction: column; gap: 18px; animation: up 90s linear infinite;", "does not scroll the tile columns")
@@ -254,7 +260,7 @@ func TestOneDayPictureFollowsTheStep(t *testing.T) {
 	day := oneDay(t)
 	for k, want := range []string{
 		`<div class="term" data-screen="today_commit"`,
-		`<div class="fit" data-screen-slot="quick_add"></div>`,
+		`<div class="term" data-screen="quick_add"`,
 		"logs/2026/2026_W50_Dec_07-Dec_11.md",
 		"Telegram",
 	} {

@@ -46,8 +46,8 @@
     var toc = document.querySelectorAll('.toc a');
     if (toc.length) follow(toc, Array.prototype.map.call(toc, function (a) { return a.getAttribute('href').slice(1); }), 160);
 
-    // TUI pictures: one copy of each screen sits in the page or in the screens
-    // template; every other place that shows it gets a clone.
+    // TUI pictures: each screen sits in the page or in the screens template;
+    // the tiles and the zoom show clones of it.
     var templ = byId('screens');
     var screen = function (name) {
         var found = document.querySelector('.term[data-screen="' + name + '"]:not([aria-hidden])') ||
@@ -63,12 +63,7 @@
     };
 
     // A picture fills the width of its box, scaled down from the terminal's
-    // size; a box named for a screen gets a copy of it. Without the script
-    // the box scrolls.
-    document.querySelectorAll('[data-screen-slot]').forEach(function (box) {
-        var term = screen(box.dataset.screenSlot);
-        if (term) box.appendChild(term);
-    });
+    // size. Without the script the box scrolls.
     var fitBox = function (box) {
         var term = box.querySelector('.term');
         if (!term) return;
