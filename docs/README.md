@@ -4,7 +4,9 @@ This folder is served by GitHub Pages at [flockyn.github.io/devtrack](https://fl
 
 ## Files
 
-- `index.html`: the landing page, built with Tailwind CSS.
+- `index.html`: the landing page.
+- `site.css`, `site.js`: the stylesheet and script of the landing page and the guides; without the script every
+  section still shows.
 - `guides/*.md`: the user guides. GitHub shows them as Markdown; Pages renders each to `guides/<name>.html`.
 - `_config.yml`, `_layouts/default.html`: the Jekyll settings and the page around each guide.
 - `404.html`: sends unknown paths back to the landing page.
@@ -55,6 +57,6 @@ go test ./test/docs/
 ```
 
 The tests run both installers against a fake release server, check that every relative link in the README and the
-guides resolves, that the configuration guide documents exactly the keys of the config schema, and that the formats
+guides resolves, that the landing page and the guide layout carry the logo and the site's own stylesheet and script, that the configuration guide documents exactly the keys of the config schema, and that the formats
 guide documents every event field. The PowerShell tests run when `pwsh` (or Windows PowerShell on Windows) is installed and are skipped otherwise. CI
 also runs ShellCheck on `install.sh` and PSScriptAnalyzer on `install.ps1`.
