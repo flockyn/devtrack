@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/cursor"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -105,6 +106,26 @@ func (e *fieldEdit) echo() {
 	if _, ref := config.Secret(e.input.Value()).EnvName(); ref {
 		e.input.EchoMode = textinput.EchoNormal
 	}
+}
+
+// maskPassword is text with the password of a URL in it, as in
+// https://user:password@host, starred one for one.
+func maskPassword(text string) string {
+	_, rest, ok := strings.Cut(text, "://")
+	if !ok {
+		return text
+	}
+	start := len(text) - len(rest)
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		rest = rest[:i]
+	}
+	at := strings.LastIndexByte(rest, '@')
+	colon := strings.IndexByte(rest, ':')
+	if at < 0 || colon < 0 || colon > at {
+		return text
+	}
+	from, to := start+colon+1, start+at
+	return text[:from] + strings.Repeat("*", utf8.RuneCountInString(text[from:to])) + text[to:]
 }
 
 // asStrings returns the strings of a decoded list.

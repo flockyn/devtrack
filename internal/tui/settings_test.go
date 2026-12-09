@@ -240,6 +240,16 @@ func TestADiffOverrideIsAddedWithItsMode(t *testing.T) {
 // secret is the literal token of the settings config's first host.
 const secret = "glpat-literal-secret"
 
+func TestAURLsPasswordIsMaskedWhileTyping(t *testing.T) {
+	m := section(t, newConfig(), 5)
+	m = press(t, m, key("down"), key("enter"))
+	m = press(t, m, runes("https://me:hunter2@n8n.example.com/x")...)
+	assert.NotContains(t, m.View(), "hunter2")
+	assert.Contains(t, m.View(), "https://me:*******@n8n.example.com/x")
+	m = press(t, m, key("enter"))
+	assert.Equal(t, "https://me:hunter2@n8n.example.com/x", value(t, m, "pipeline.remote.webhook"))
+}
+
 func TestSecretsAreNeverShown(t *testing.T) {
 	m := section(t, newConfig(), 6)
 	m = press(t, m, key("enter"), key("down"))

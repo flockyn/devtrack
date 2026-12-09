@@ -340,7 +340,11 @@ func (m Model) editorLines(width int) (value string, below []string) {
 	}
 	if !e.lined() {
 		e.input.Width = max(1, width-1)
-		return e.input.View(), nil
+		in := e.input
+		if masked := maskPassword(in.Value()); masked != in.Value() {
+			in.SetValue(masked) // as long as the text, so the cursor stays put
+		}
+		return in.View(), nil
 	}
 	value = st.dim.Render(plural(len(e.lines), "line", "lines"))
 	for i, l := range e.lines {
