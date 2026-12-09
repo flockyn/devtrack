@@ -7,10 +7,10 @@ next. Add those as manual entries; they go into the same day's section of the re
 
 | Kind | Prefix | Lands in the report |
 |---|---|---|
-| `work` | none | under **✅ Done**, with its project and time |
-| `meeting` | `@` | under **✅ Done**, marked `meeting`, with its project and time |
-| `blocker` | `!` | under **🚧 Blockers** |
-| `next` | `>` | under **➡️ Next** |
+| `work` | none | under **✅ Done**, with its project and its time range, else the time it was added |
+| `meeting` | `@` | under **✅ Done**, marked `meeting`, with its project and its time range, else the time it was added |
+| `blocker` | `!` | under **🚧 Blockers**, with its time range if it has one |
+| `next` | `>` | under **➡️ Next**, with its time range if it has one |
 
 ## One line per entry
 
@@ -24,8 +24,12 @@ Support QA with the release 09:00-12:00
 > Finish the refund flow #shop
 ```
 
-An entry without a time range shows the time it was added, `HH:MM` in your time zone, as a Git task in one minute
-does; with `--date` that is the same time of day on the given date. Editing the entry later keeps that time.
+A work entry or meeting without a time range shows one time, `HH:MM` in your time zone: when it was added, or with
+`--date` the same time of day on the given date. Meetings are listed in time order, so a meeting without a range sorts
+by when it was added. A blocker or next item without a range shows no time.
+
+Editing an entry keeps its time. An entry with a range is stored at its range's start, so if an edit removes the range,
+the entry shows that old start rather than when it was added.
 
 The project is a repository's name or alias, as in the day's Git events. A `#` followed by digits only, such as
 `#123`, is an issue reference and stays in the text.
