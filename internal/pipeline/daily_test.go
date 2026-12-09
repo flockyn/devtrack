@@ -606,9 +606,8 @@ func TestDailyRecordsNoReportOfADayItDidNotFinish(t *testing.T) {
 		"failed": func(_ *testing.T, d *pipeline.Daily) {
 			d.Push = func(context.Context, time.Time) error { return errors.New("remote rejected") }
 		},
-		"partial": func(t *testing.T, d *pipeline.Daily) {
-			require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
-			d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+		"summarize failed": func(_ *testing.T, d *pipeline.Daily) {
+			d.Reporter.Filename = "{{"
 		},
 	}
 	for name, fail := range tests {
@@ -621,6 +620,25 @@ func TestDailyRecordsNoReportOfADayItDidNotFinish(t *testing.T) {
 			require.Error(t, d.Run(t.Context()))
 
 			assert.Empty(t, reported(t, d))
+		})
+	}
+}
+
+func TestDailyRecordsTheReportThatWentOutDespiteAFailedLookup(t *testing.T) {
+	for _, mode := range []string{config.ModeLocal, config.ModeRemote} {
+		t.Run(mode, func(t *testing.T) {
+			d, _, _ := newDaily(t)
+			d.State = t.TempDir()
+			d.Started = reportedAt
+			if mode == config.ModeRemote {
+				remoteDaily(t, d)
+			}
+			require.NoError(t, d.Store.Append(t.Context(), event.Event{Type: event.Push, Time: day.Add(10 * time.Hour), Remote: remote, Branch: "feature"}.Sealed()))
+			d.Lookup = pipeline.Lookup{Hosts: []pipeline.Target{{Host: failingHost(t)}}}
+
+			require.ErrorIs(t, d.Run(t.Context()), pipeline.ErrPartial)
+
+			assert.Equal(t, map[string]time.Time{"2026-03-02": reportedAt}, reported(t, d))
 		})
 	}
 }

@@ -114,20 +114,25 @@ func (d *Daily) run(ctx context.Context) error {
 }
 
 // runDay runs the run day's stages, all but the archive, and records the day
-// as reported at started once they all succeeded.
+// as reported at started once its report went out, even past a failed
+// optional stage.
 func (d *Daily) runDay(ctx context.Context, started time.Time) error {
-	if err := d.runStages(ctx, stages[:len(stages)-1]); err != nil {
+	err := d.runStages(ctx, stages[:len(stages)-1])
+	if err != nil && !errors.Is(err, ErrPartial) || d.State == "" || !d.wentOut() {
 		return err
 	}
-	if d.State == "" {
-		return nil
-	}
 	date := d.Day.Format(time.DateOnly)
-	if err := d.record(started); err != nil {
-		d.logf("record", "%s failed: %v", date, err)
-		return fmt.Errorf("%w: record %s: %w", ErrPartial, date, err)
+	if rerr := d.record(started); rerr != nil {
+		d.logf("record", "%s failed: %v", date, rerr)
+		err = errors.Join(err, fmt.Errorf("%w: record %s: %w", ErrPartial, date, rerr))
 	}
-	return nil
+	return err
+}
+
+// wentOut reports whether the day's report went out once its required
+// stages succeeded: a day with events in local mode needs its summary too.
+func (d *Daily) wentOut() bool {
+	return d.remote() || len(d.Events) == 0 || d.Summary.Path != ""
 }
 
 // readReported reads the reported days from the state dir, starting without
