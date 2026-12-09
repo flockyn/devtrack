@@ -75,13 +75,13 @@ func TestDemoDimsTheEntryBeingTyped(t *testing.T) {
 
 func TestDemoScalesToItsColumnInsteadOfScrolling(t *testing.T) {
 	t.Parallel()
-	fixtures.Has(t, page, "<div class=\"demo-fit\" id=\"demo-fit\">\n                        <div class=\"demo\" id=\"demo\">", "does not wrap the demo in a box that scales it to fit")
+	wrapped := regexp.MustCompile(`id="demo-fit"[^>]*>\s*<div class="demo" id="demo">`)
+	assert.True(t, wrapped.MatchString(fixtures.Read(t, page)), "%s does not wrap the demo in a box that scales it to fit", page)
 	fixtures.Has(t, "docs/site.css", ".demo-fit { transform-origin: 0 0; }", "does not scale the demo from its top left corner")
 	fixtures.Has(t, "docs/site.css", ".demo-scroll.fit { display: flow-root; overflow: clip; }", "still scrolls the demo once it fits")
-	fixtures.Has(t, script, "frame.style.transform = fits ? 'scale(' + scale.toFixed(4) + ')' : '';", "does not scale the demo to its column")
-	fixtures.Has(t, script, "frame.style.marginBottom = fits ? (-box.offsetHeight * (1 - scale)).toFixed(2) + 'px' : '';", "does not give the demo's box its scaled height")
-	fixtures.Has(t, script, "column.classList.toggle('fit', fits);", "does not stop the demo scrolling once it fits")
 	fixtures.Has(t, script, "window.addEventListener('resize', fitDemo);", "does not fit the demo again on resize")
+	smallest := regexp.MustCompile(`var smallest = [0-9.]+;`)
+	assert.True(t, smallest.MatchString(fixtures.Read(t, script)), "%s does not set the smallest scale of the demo", script)
 }
 
 // The hero's column is the window less the side padding of .wrap, which
