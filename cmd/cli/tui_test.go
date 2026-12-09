@@ -129,6 +129,22 @@ func TestTUISaveTimesANoteWhenItIsSaved(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 12, 1, 16, 30, 15, 0, jakarta), evs[0].Time.In(jakarta))
 }
 
+func TestTUISaveTimesANoteSavedPastMidnightOnTheOpeningDayAtTheRealTime(t *testing.T) {
+	useNotes(t, "")
+	opened := time.Date(2026, 12, 1, 23, 50, 0, 0, jakarta)
+	setClock(t, opened)
+	deps := testDeps(t)
+	ctx := context.Background()
+	setClock(t, time.Date(2026, 12, 2, 0, 10, 0, 0, jakarta))
+
+	require.NoError(t, deps.Save(ctx, opened, collector.Entry{Kind: "work", Text: "Review backlog"}))
+
+	evs, err := deps.Day(ctx, opened.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, time.Date(2026, 12, 2, 0, 10, 0, 0, jakarta), evs[0].Time.In(jakarta))
+}
+
 func TestTUISaveKeepsTheShownDayWithTheSavesTime(t *testing.T) {
 	useNotes(t, "")
 	deps := testDeps(t)

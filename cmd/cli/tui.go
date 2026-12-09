@@ -32,13 +32,13 @@ var clock = time.Now
 // runTUI runs the terminal UI on today until the user quits it. Colors
 // follow the terminal through the default renderer, and NO_COLOR turns them off.
 func runTUI(cmd *cobra.Command, version string) error {
-	deps, loc, err := tuiDeps(cmd, version)
+	deps, opened, err := tuiDeps(cmd, version)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithCancel(cmd.Context())
 	var calls inFlight
-	m := tui.New(ctx, calls.wrap(deps), time.Now().In(loc))
+	m := tui.New(ctx, calls.wrap(deps), opened)
 	_, err = tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
 		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
 	cancel()
@@ -49,7 +49,7 @@ func runTUI(cmd *cobra.Command, version string) error {
 // runAddForm runs the TUI form for one entry on the day of e.Time, filled
 // from e, and prints the entry it adds.
 func runAddForm(cmd *cobra.Command, n *notes, e event.Event) error {
-	w := &tuiWiring{cmd: cmd, notes: n}
+	w := &tuiWiring{cmd: cmd, notes: n, opened: clock().In(n.loc)}
 	ctx, cancel := context.WithCancel(cmd.Context())
 	var calls inFlight
 	deps := calls.wrap(tui.Deps{Save: w.save, Projects: w.projects})
@@ -134,13 +134,14 @@ func tracked[T any](f *inFlight, fn func() (T, error)) (T, error) {
 }
 
 // tuiDeps wires the TUI to the store, the shared entry parser and the
-// pipeline, with the config that cmd's flags name, and returns its time zone.
-func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, *time.Location, error) {
+// pipeline, with the config that cmd's flags name, and returns the time it
+// opens on.
+func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 	n, err := openNotes(cmd)
 	if err != nil {
-		return tui.Deps{}, nil, err
+		return tui.Deps{}, time.Time{}, err
 	}
-	w := &tuiWiring{cmd: cmd, version: version, notes: n}
+	w := &tuiWiring{cmd: cmd, version: version, notes: n, opened: clock().In(n.loc)}
 	return tui.Deps{
 		Day:     n.store.Day,
 		Add:     w.add,
@@ -153,7 +154,7 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, *time.Location, erro
 		Edit:     w.edit,
 		Remove:   w.remove,
 		Projects: w.projects,
-	}, n.loc, nil
+	}, w.opened, nil
 }
 
 // tuiWiring is what the TUI's dependencies share.
@@ -161,6 +162,7 @@ type tuiWiring struct {
 	cmd     *cobra.Command
 	version string
 	notes   *notes
+	opened  time.Time     // the clock's time when the view opened
 	added   []event.Event // the notes save stored
 }
 
@@ -173,13 +175,14 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 	return w.save(ctx, day, e)
 }
 
-// save stores the form's entry e on day, timed by the clock in the
-// configured zone.
+// save stores the form's entry e at the clock's time in the configured zone,
+// or on day at that time of day when day is not the one the view opened on.
 func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
 	e.Text = w.notes.redact.Redact(e.Text)
-	now := clock().In(w.notes.loc).Truncate(time.Second)
-	day = day.In(w.notes.loc)
-	at := time.Date(day.Year(), day.Month(), day.Day(), now.Hour(), now.Minute(), now.Second(), 0, w.notes.loc)
+	at := clock().In(w.notes.loc).Truncate(time.Second)
+	if day = day.In(w.notes.loc); day.Format(time.DateOnly) != w.opened.Format(time.DateOnly) {
+		at = time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), at.Second(), 0, w.notes.loc)
+	}
 	note := e.Note(at)
 	if err := w.notes.append(ctx, note); err != nil {
 		return err
