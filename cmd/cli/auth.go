@@ -39,7 +39,7 @@ func runAuthGDrive(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	s := outputOfType(cfg, "gdrive")
+	s := cfg.Output("gdrive")
 	if s == nil {
 		return errors.New("no Google Drive output; add an [[outputs]] section with type gdrive")
 	}

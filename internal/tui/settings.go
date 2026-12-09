@@ -619,34 +619,25 @@ func (s *settings) needInstall(saved *config.Doc) []string {
 			}
 		}
 	}
-	if !wantsBot(s.was) && wantsBot(saved) { // install starts the bot, but never stops it
-		if mode(s.was) != mode(saved) {
+	before, after := parsed(s.was), parsed(saved)
+	if after.WantsBot() && !before.WantsBot() { // install starts the bot, but never stops it
+		if before.Pipeline.Mode != after.Pipeline.Mode {
 			keys = append(keys, "pipeline.mode")
 		}
-		if telegram(s.was) != telegram(saved) {
+		if (before.Output("telegram") == nil) != (after.Output("telegram") == nil) {
 			keys = append(keys, "outputs")
 		}
 	}
 	return keys
 }
 
-// wantsBot reports whether d runs the Telegram bot: local mode with a Telegram output.
-func wantsBot(d *config.Doc) bool { return mode(d) == config.ModeLocal && telegram(d) }
-
-func mode(d *config.Doc) any {
-	if v, ok := d.Value("pipeline.mode"); ok {
-		return v
+// parsed is d's config, or the default one when d does not pass validation.
+func parsed(d *config.Doc) *config.Config {
+	if cfg, err := config.Parse("config", d.Bytes()); err == nil {
+		return cfg
 	}
-	return config.ModeLocal
-}
-
-func telegram(d *config.Doc) bool {
-	for i := range d.Entries("outputs") {
-		if v, _ := d.Value(fmt.Sprintf("outputs[%d].type", i)); v == "telegram" {
-			return true
-		}
-	}
-	return false
+	cfg := config.Default()
+	return &cfg
 }
 
 // onDialogKey handles a key in the open dialog. It returns whether to
