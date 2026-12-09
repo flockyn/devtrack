@@ -52,6 +52,7 @@ func assertSettingsScreen(t *testing.T, width int, name, want string, keys ...te
 	require.NoError(t, tm.Quit())
 	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(Model)
 	require.True(t, ok)
+	require.Len(t, strings.Split(final.View(), "\n"), 30, "a full screen")
 	fixtures.AssertTUI(t, name, []byte(final.View()))
 }
 

@@ -417,6 +417,13 @@ func (e environ) Getenv(key string) string {
 func TestViewIsColoredUnlessNOCOLORIsSet(t *testing.T) {
 	assert.Contains(t, colorModel(t).View(), "\x1b[")
 	assert.NotContains(t, colorModel(t, "NO_COLOR=1").View(), "\x1b[")
+	for _, k := range []string{"", "p", "?", "i", "a"} {
+		m := sizedTo(t, colorModel(t, "NO_COLOR=1"), 80, 24)
+		if k != "" {
+			m = press(t, m, key(k))
+		}
+		assert.NotContains(t, m.View(), "\x1b[", "a full screen is plain text too: %q", k)
+	}
 }
 
 // assertScreen is assertScreenAt on an 80-column terminal.
@@ -455,6 +462,7 @@ func assertScreenAt(t *testing.T, width int, name, want string, keys ...tea.KeyM
 	require.NoError(t, tm.Quit())
 	final, ok := tm.FinalModel(t, teatest.WithFinalTimeout(5*time.Second)).(Model)
 	require.True(t, ok)
+	require.Len(t, strings.Split(final.View(), "\n"), 24, "a full screen")
 	fixtures.AssertTUI(t, name, []byte(final.View()))
 }
 
