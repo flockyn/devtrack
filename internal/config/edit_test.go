@@ -98,6 +98,10 @@ func TestSetAddsAMissingKeyAtTheEndOfItsTable(t *testing.T) {
 func TestSetAddsARootKeyAfterTheLastRootKey(t *testing.T) {
 	got := set(t, openDoc(t, "version = 1\n\n[schedule]\ntime = \"17:00\"\n"), "timezone", "UTC")
 	assert.Equal(t, "version = 1\ntimezone = \"UTC\"\n\n[schedule]\ntime = \"17:00\"\n", string(got.Bytes()))
+
+	got = set(t, openDoc(t, "# DevTrack\n\n# When to run.\n# Weekdays.\n[schedule]\ntime = \"17:00\"\n"), "version", int64(1))
+	assert.Equal(t, "# DevTrack\n\nversion = 1\n# When to run.\n# Weekdays.\n[schedule]\ntime = \"17:00\"\n", string(got.Bytes()),
+		"with no root keys, before the comments that lead the first table")
 }
 
 func TestSetAddsAKeyBesideDottedKeysAndIntoInlineTables(t *testing.T) {

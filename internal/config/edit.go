@@ -132,6 +132,9 @@ func (d *Doc) insert(path, text string) (*Doc, error) {
 	}
 	if parent == "" {
 		at := d.idx.rootEnd(len(d.data))
+		if len(d.idx.tables) > 0 && at == d.idx.tables[0].header[0] {
+			at = commentsAbove(d.data, at) // they lead the first table
+		}
 		return d.splice(at, at, name+" = "+text+"\n")
 	}
 	if strings.HasSuffix(parent, "]") {
@@ -438,6 +441,19 @@ func lineEnd(data []byte, i int) int {
 		return i + j + 1
 	}
 	return len(data)
+}
+
+// commentsAbove is the start of the comment lines right above the line at i,
+// or i when there are none.
+func commentsAbove(data []byte, i int) int {
+	for i > 0 {
+		prev := lineStart(data, i-1)
+		if !bytes.HasPrefix(bytes.TrimLeft(data[prev:i], " \t"), []byte("#")) {
+			break
+		}
+		i = prev
+	}
+	return i
 }
 
 func skipSpace(data []byte, i int) int {
