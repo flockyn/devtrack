@@ -39,25 +39,27 @@ type Deps struct {
 
 // Model is the Today view.
 type Model struct {
-	ctx      context.Context
-	deps     Deps
-	style    styles
-	day      time.Time
-	events   []event.Event
-	sel      int    // the index of the selected entry
-	note     string // the last outcome or error, shown under the list
-	adding   bool   // the quick-add prompt is open
-	delete   bool   // the note asks to confirm deleting the selected entry
-	form     *form  // the open entry form, if any
-	formOnly bool   // the form alone, which quits once closed
-	panel    string // the title of the open text panel, if any
-	body     string // the open text panel's text
-	input    textinput.Model
-	cols     int       // the terminal's width, 0 until it is known
-	counts   [2]int    // the entries of the day before and the day after
-	reported time.Time // when the daily run reported the day; zero if not
-	projects []string  // the known projects, which quick add completes
-	now      func() time.Time
+	ctx         context.Context
+	deps        Deps
+	style       styles
+	day         time.Time
+	events      []event.Event
+	sel         int    // the index of the selected entry
+	note        string // the last outcome or error, shown under the list
+	adding      bool   // the quick-add prompt is open
+	delete      bool   // the note asks to confirm deleting the selected entry
+	form        *form  // the open entry form, if any
+	formOnly    bool   // the form alone, which quits once closed
+	panel       string // the title of the open text panel, if any
+	body        string // the open text panel's text
+	input       textinput.Model
+	cols        int       // the terminal's width, 0 until it is known
+	counts      [2]int    // the entries of the day before and the day after
+	countErr    [2]error  // why a count could not be read
+	reported    time.Time // when the daily run reported the day; zero if not
+	reportedErr error     // why the reported days could not be read
+	projects    []string  // the known projects, which quick add completes
+	now         func() time.Time
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -87,13 +89,16 @@ type addedMsg struct {
 	err  error
 }
 
-// dayMsg is a loaded day, with the entries of the day before and after.
+// dayMsg is a loaded day, with the entries of the day before and after,
+// when it was reported, and why any of them could not be read.
 type dayMsg struct {
-	day      time.Time
-	events   []event.Event
-	counts   [2]int
-	reported time.Time
-	err      error
+	day         time.Time
+	events      []event.Event
+	counts      [2]int
+	countErr    [2]error
+	reported    time.Time
+	reportedErr error
+	err         error
 }
 
 // Init loads the day, or for the form alone its project suggestions.
@@ -112,11 +117,12 @@ func (m Model) load() tea.Cmd {
 		msg := dayMsg{day: day, events: evs, err: err}
 		for i, offset := range []int{-1, 1} {
 			if count != nil {
-				msg.counts[i], _ = count(ctx, day.AddDate(0, 0, offset)) // an error leaves no count
+				msg.counts[i], msg.countErr[i] = count(ctx, day.AddDate(0, 0, offset))
 			}
 		}
 		if reported != nil {
-			days, _ := reported(ctx) // an error leaves the day not reported
+			var days map[string]time.Time
+			days, msg.reportedErr = reported(ctx)
 			msg.reported = days[day.Format(time.DateOnly)]
 		}
 		return msg
@@ -160,7 +166,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.load()
 	case dayMsg:
 		if msg.day.Equal(m.day) {
-			m.events, m.counts, m.reported = byTime(msg.events, m.day.Location()), msg.counts, msg.reported
+			m.events, m.counts, m.countErr = byTime(msg.events, m.day.Location()), msg.counts, msg.countErr
+			m.reported, m.reportedErr = msg.reported, msg.reportedErr
 			m.sel = max(0, min(m.sel, len(m.events)-1))
 			if msg.err != nil {
 				m.note = errNote(msg.err)

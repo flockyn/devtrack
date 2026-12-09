@@ -40,6 +40,9 @@ type fake struct {
 	runErr  error
 	// reported is when each day was reported; a run reports its day at 17:02
 	reported map[string]time.Time
+	// countErr and reportedErr fail Count for a day and Reported
+	countErr    map[string]error
+	reportedErr error
 }
 
 func (f *fake) deps() Deps {
@@ -64,9 +67,15 @@ func (f *fake) deps() Deps {
 			return "Events today:       3\n", nil
 		},
 		Projects: func(context.Context, time.Time) ([]string, error) { return []string{"app", "shop"}, nil },
-		Reported: func(context.Context) (map[string]time.Time, error) { return maps.Clone(f.reported), nil },
+		Reported: func(context.Context) (map[string]time.Time, error) {
+			if f.reportedErr != nil {
+				return nil, f.reportedErr
+			}
+			return maps.Clone(f.reported), nil
+		},
 		Count: func(_ context.Context, day time.Time) (int, error) {
-			return len(f.days[day.Format(time.DateOnly)]), nil
+			d := day.Format(time.DateOnly)
+			return len(f.days[d]), f.countErr[d]
 		},
 		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
 			f.edited = append(f.edited, fmt.Sprintf("%s %s|%s|%s-%s|%s", target.ID, e.Kind, e.Text, e.TimeFrom, e.TimeTo, e.Project))
@@ -458,4 +467,19 @@ func TestDRefusesAGitEvent(t *testing.T) {
 
 	assert.Empty(t, f.removed)
 	assert.Contains(t, m.View(), "Only manual entries can be deleted.")
+}
+
+func TestAFailedCountShowsAsAQuestionMark(t *testing.T) {
+	f := twoEntries()
+	f.countErr = map[string]error{"2026-11-30": errors.New("disk on fire")}
+	head := line(sized(t, newModel(t, f), 80).View(), 0)
+	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 ?  [Tue 01 2]  Wed 02 –  ›"), head)
+}
+
+func TestAFailedReportedRecordShowsAsUnknown(t *testing.T) {
+	f := twoEntries()
+	f.reportedErr = errors.New("bad record")
+	got := status(sized(t, newModel(t, f), 80).View())
+	assert.True(t, strings.HasSuffix(got, " reported ?"), got)
+	assert.NotContains(t, got, "not reported yet")
 }

@@ -122,11 +122,15 @@ func (m Model) spread(left, right string) string {
 // strip is the day before, the open day and the day after, each with its
 // number of entries.
 func (m Model) strip() string {
-	day := func(offset, n int) string {
-		return m.day.AddDate(0, 0, offset).Format("Mon 02") + " " + m.style.dim.Render(count(n))
+	day := func(offset, i int) string {
+		n := count(m.counts[i])
+		if m.countErr[i] != nil {
+			n = "?"
+		}
+		return m.day.AddDate(0, 0, offset).Format("Mon 02") + " " + m.style.dim.Render(n)
 	}
-	return m.style.rule.Render("‹ ") + day(-1, m.counts[0]) + "  " + m.openDay() + "  " +
-		day(1, m.counts[1]) + m.style.rule.Render("  ›")
+	return m.style.rule.Render("‹ ") + day(-1, 0) + "  " + m.openDay() + "  " +
+		day(1, 1) + m.style.rule.Render("  ›")
 }
 
 // openDay is the open day and its number of entries, highlighted.
@@ -332,8 +336,11 @@ func (m Model) statusLine(report bool) string {
 }
 
 // reportedText says when the open day was reported, with the day when that
-// was on another.
+// was on another, or "reported ?" when the record could not be read.
 func (m Model) reportedText() string {
+	if m.reportedErr != nil {
+		return "reported ?"
+	}
 	if m.reported.IsZero() {
 		return "not reported yet"
 	}
