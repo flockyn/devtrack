@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/flockyn/devtrack/internal/diffs"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/test/fixtures"
@@ -196,6 +197,27 @@ func TestLastWrite(t *testing.T) {
 	got, err = s.LastWrite(context.Background())
 	require.NoError(t, err)
 	assert.True(t, later.Equal(got), "got %s", got)
+}
+
+func TestDayChangedIsTheLatestWriteOfTheDaysEventsOrDiffs(t *testing.T) {
+	s := New(testPaths(t), jakarta)
+	got, err := s.DayChanged(context.Background(), at(1, 9, 0))
+	require.NoError(t, err)
+	assert.True(t, got.IsZero(), "no day files")
+
+	require.NoError(t, s.Append(context.Background(), newNote("a", at(1, 9, 0)), newNote("b", at(2, 9, 0))))
+	require.NoError(t, s.AppendDiffs(context.Background(), at(1, 9, 0), diffs.Record{V: 1, Repo: "app", SHA: "aaaaaaa"}))
+	events, later := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), time.Date(2030, 1, 2, 4, 0, 0, 0, time.UTC)
+	require.NoError(t, os.Chtimes(s.Path(at(1, 9, 0)), events, events))
+	require.NoError(t, os.Chtimes(s.DiffsPath(at(1, 9, 0)), later, later))
+	got, err = s.DayChanged(context.Background(), at(1, 9, 0))
+	require.NoError(t, err)
+	assert.True(t, later.Equal(got), "got %s", got)
+
+	require.NoError(t, os.Chtimes(s.Path(at(2, 9, 0)), later.Add(time.Hour), later.Add(time.Hour)))
+	got, err = s.DayChanged(context.Background(), at(1, 9, 0))
+	require.NoError(t, err)
+	assert.True(t, later.Equal(got), "another day's write does not count: got %s", got)
 }
 
 func TestDecodeSkipsBadLines(t *testing.T) {

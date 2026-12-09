@@ -115,6 +115,30 @@ func (s *Store) LastWrite(ctx context.Context) (time.Time, error) {
 	return last, nil
 }
 
+// DayChanged returns when the events or diffs file of the day that contains
+// t in the store's zone was last written, or the zero time without either.
+func (s *Store) DayChanged(ctx context.Context, t time.Time) (time.Time, error) {
+	unlock, err := s.lock(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer unlock()
+	var last time.Time
+	for _, path := range []string{s.Path(t), s.DiffsPath(t)} {
+		info, err := os.Stat(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return time.Time{}, fmt.Errorf("check day file: %w", err)
+		}
+		if info.ModTime().After(last) {
+			last = info.ModTime()
+		}
+	}
+	return last, nil
+}
+
 // Days returns the start of each day from the day of from through the day of
 // through, in the store's zone, that has a day file, oldest first.
 func (s *Store) Days(ctx context.Context, from, through time.Time) ([]time.Time, error) {
