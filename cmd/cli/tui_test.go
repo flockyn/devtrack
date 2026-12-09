@@ -328,6 +328,24 @@ func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
 	assert.Contains(t, out.String(), "Added "+evs[0].ID[:8]+"  15:00  meeting  Call [REDACTED]\n")
 }
 
+func TestAddFormTimesTheEntryWhenItIsSaved(t *testing.T) {
+	s := useNotes(t, "")
+	cmd := NewRootCmd("dev")
+	cmd.SetContext(context.Background())
+	cmd.SetIn(strings.NewReader("Review backlog\r"))
+	cmd.SetOut(io.Discard)
+	n, err := openNotes(cmd)
+	require.NoError(t, err)
+	launched := time.Date(2026, 12, 1, 9, 0, 0, 0, jakarta)
+	setClock(t, time.Date(2026, 12, 1, 16, 30, 0, 0, jakarta))
+
+	require.NoError(t, runAddForm(cmd, n, event.Event{Time: launched, Kind: "work"}))
+
+	evs := day(t, s, "2026-12-01")
+	require.Len(t, evs, 1)
+	assert.Equal(t, time.Date(2026, 12, 1, 16, 30, 0, 0, jakarta), evs[0].Time.In(jakarta))
+}
+
 // storeCallRunning reports whether a goroutine is inside a call into the store.
 func storeCallRunning() bool {
 	buf := make([]byte, 1<<20)
