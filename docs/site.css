@@ -53,7 +53,7 @@ code, pre, .mono { font-family: var(--mono); }
 .wrap { max-width: 1160px; margin: 0 auto; padding: 0 32px; }
 .accent, .t-amber { color: var(--amber); }
 .t-dim { color: var(--dim); }
-.t-faint, .c-src.git { color: var(--faint); }
+.t-faint { color: var(--faint); }
 .k-commit { color: var(--commit); }
 .k-meeting { color: var(--meeting); }
 .k-blocker { color: var(--blocker); }
@@ -86,7 +86,6 @@ h1 { margin: 0 0 32px; font-size: clamp(40px, 5.4vw, 76px); font-weight: 500; li
 .fine { margin: 22px 0 0; font-size: 14px; color: var(--dim); }
 .hint { position: absolute; right: 32px; bottom: 28px; margin: 0; font-size: 13px; color: var(--dim); }
 html:not(.js) .js-only { display: none; }
-.pill { display: inline-flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; padding: 14px 18px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--raised); font: 14px var(--mono); white-space: nowrap; overflow-x: auto; }
 
 .mosaic { position: absolute; top: -140px; right: -40px; height: 1200px; display: flex; gap: 18px; transform: perspective(1800px) rotateY(-12deg) rotateX(8deg) rotateZ(-4deg); -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%); mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%); }
 .mosaic .col { display: flex; flex-direction: column; gap: 18px; animation: up 90s linear infinite; will-change: transform; }
@@ -300,7 +299,6 @@ html:not(.js) .shot + .shot { margin-top: 24px; }
     .how-in { padding-top: 48px; padding-bottom: 72px; }
     .frame-in { min-height: 0; padding: 12px; }
     .shot-in { padding: 8px; }
-    .pill { font-size: 13px; }
 }
 @media (max-width: 860px) {
     .nav-in { grid-template-columns: minmax(0, 1fr) auto; }

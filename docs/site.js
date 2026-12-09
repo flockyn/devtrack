@@ -50,7 +50,7 @@
     // template; every other place that shows it gets a clone.
     var templ = byId('screens');
     var screen = function (name) {
-        var found = document.querySelector('.term[data-screen="' + name + '"]') ||
+        var found = document.querySelector('.term[data-screen="' + name + '"]:not([aria-hidden])') ||
             (templ && templ.content.querySelector('.term[data-screen="' + name + '"]'));
         return found ? found.cloneNode(true) : null;
     };
