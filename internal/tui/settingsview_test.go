@@ -178,8 +178,12 @@ func TestSettingsIsPlainTextUnderNOCOLOR(t *testing.T) {
 		var d Deps
 		newConfig().wire(&d)
 		m := New(context.Background(), d, tuesday).WithRenderer(r).OnlySettings()
-		return do(t, m, m.Init()).View()
+		m = do(t, m, m.Init())
+		next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+		return next.(Model).View()
 	}
 	assert.Contains(t, view(), "\x1b[")
-	assert.NotContains(t, view("NO_COLOR=1"), "\x1b[")
+	plain := view("NO_COLOR=1")
+	assert.NotContains(t, plain, "\x1b[")
+	assert.Len(t, strings.Split(plain, "\n"), 30, "a full screen:\n%s", plain)
 }
