@@ -81,12 +81,6 @@
               "type": "string"
             },
             {
-              "id": "6ec48bba-e438-43cc-a5d7-59e9f9306004",
-              "name": "config.devtrack",
-              "value": "={{ $env.DEVTRACK_BIN || 'devtrack' }}",
-              "type": "string"
-            },
-            {
               "id": "a9f285f4-93f3-4e03-bfcb-76d7e2fad4b8",
               "name": "config.lockEvery",
               "value": 10,
@@ -406,23 +400,24 @@
     },
     {
       "parameters": {
-        "command": "=mkdir -p /tmp/devtrack && \"{{ $('Config').first().json.config.devtrack }}\" convert docx \"{{ $('Config').first().json.config.logRepo }}/{{ $('Check answer').first().json.path }}\" -o \"/tmp/devtrack/{{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx\""
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Names the report file's Drive copy in the format report.toml sets and\n// reads the file, for the Markdown node or, in md, for the upload as it is.\nconst fs = require('fs');\nconst path = require('path');\nconst { logRepo } = $('Config').first().json.config;\nconst answer = $('Check answer').first().json;\n\n// ---- Drive copy formats, kept in step by the tests.\n\n// DRIVE_FORMATS maps drive_format to the copy's extension and the MIME type\n// Google exports the Google Doc to; gdoc keeps the Doc, md uploads the file.\nconst DRIVE_FORMATS = {\n  docx: { ext: '.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },\n  pdf: { ext: '.pdf', mime: 'application/pdf' },\n  odt: { ext: '.odt', mime: 'application/vnd.oasis.opendocument.text' },\n  rtf: { ext: '.rtf', mime: 'application/rtf' },\n  html: { ext: '.html', mime: 'text/html' },\n  txt: { ext: '.txt', mime: 'text/plain' },\n  gdoc: { ext: '', mime: 'application/vnd.google-apps.document' },\n  md: { ext: '.md', mime: 'text/markdown' },\n};\n\n// driveCopy returns the Drive copy of the report file rel in the format\n// report.toml's text sets (docx without one): its name, export MIME type\n// and the Drive query that finds it.\nfunction driveCopy(toml, rel) {\n  const m = /^\\s*drive_format\\s*=\\s*(?:'([^']*)'|(\"(?:[^\"\\\\]|\\\\.)*\"))\\s*$/m.exec(toml);\n  const format = m ? (m[1] !== undefined ? m[1] : JSON.parse(m[2])) : 'docx';\n  const known = DRIVE_FORMATS[format];\n  if (!known) {\n    throw new Error(`the Drive format ${JSON.stringify(format)} is not one this workflow knows; update the n8n workflows`);\n  }\n  const name = path.basename(rel).replace(/\\.md$/, '') + known.ext;\n  const quoted = name.replace(/\\\\/g, '\\\\\\\\').replace(/'/g, \"\\\\'\");\n  const query = `name = '${quoted}'` + (format === 'gdoc' ? ` and mimeType = '${known.mime}'` : '');\n  return { format, name, mime: known.mime, query };\n}\n\n// ---- end of Drive copy formats.\n\nconst tomlPath = path.join(logRepo, '.devtrack', 'report.toml');\nconst toml = fs.existsSync(tomlPath) ? fs.readFileSync(tomlPath, 'utf8') : '';\nconst copy = driveCopy(toml, answer.path);\nconst markdown = fs.readFileSync(path.join(logRepo, answer.path), 'utf8');\nreturn [{ json: { ...copy, markdown } }];\n"
       },
-      "id": "92e60942-e3b9-4d9b-abcc-04c0ac9eced2",
-      "name": "Convert to .docx",
-      "type": "n8n-nodes-base.executeCommand",
-      "typeVersion": 1,
+      "id": "7d81039f-8a90-48ae-b5fb-aebb10076f68",
+      "name": "Drive file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
         3360,
-        0
+        180
       ],
       "onError": "continueErrorOutput"
     },
     {
       "parameters": {
         "resource": "fileFolder",
-        "searchMethod": "name",
-        "queryString": "={{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx",
+        "searchMethod": "query",
+        "queryString": "={{ $('Drive file').first().json.query }}",
         "returnAll": false,
         "limit": 1,
         "filter": {
@@ -441,7 +436,7 @@
       "typeVersion": 3,
       "position": [
         3600,
-        0
+        180
       ],
       "credentials": {
         "googleDriveOAuth2Api": {
@@ -454,19 +449,212 @@
     },
     {
       "parameters": {
-        "fileSelector": "=/tmp/devtrack/{{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx",
-        "options": {
-          "dataPropertyName": "data"
-        }
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ceb35782-788a-442c-8b3e-49d210bd4f92",
+              "leftValue": "={{ $('Drive file').first().json.format === 'md' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       },
-      "id": "254cf0fe-3370-47ca-a461-8a24ead2972c",
-      "name": "Read .docx",
-      "type": "n8n-nodes-base.readWriteFile",
-      "typeVersion": 1,
+      "id": "57316086-a16e-47c6-b7d9-92adf26a6228",
+      "name": "Markdown as is?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
       "position": [
         3840,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Gives the report file as it is, for the md copy's upload.\nconst file = $('Drive file').first().json;\nreturn [{\n  json: {},\n  binary: {\n    data: { data: Buffer.from(file.markdown, 'utf8').toString('base64'), mimeType: file.mime, fileName: file.name },\n  },\n}];\n"
+      },
+      "id": "2b520e75-2943-480d-94ad-235673cc1b42",
+      "name": "Markdown file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4080,
         0
       ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "markdownToHtml",
+        "markdown": "={{ $('Drive file').first().json.markdown }}",
+        "destinationKey": "html",
+        "options": {
+          "completeHTMLDocument": true,
+          "simplifiedAutoLink": true,
+          "strikethrough": true,
+          "tables": true
+        }
+      },
+      "id": "a47245f7-02c5-4de9-a7df-0dc340e283bd",
+      "name": "To HTML",
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [
+        4080,
+        360
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Builds the Drive upload that converts the HTML into a Google Doc: in gdoc\n// into the week's Doc when it exists, else a new one in the folder, which\n// other formats export and then remove.\nconst file = $('Drive file').first().json;\nconst found = $('Find in Drive').first().json;\nconst { driveFolderId } = $('Config').first().json.config;\nconst html = String($input.first().json.html);\nconst GOOGLE_DOC = 'application/vnd.google-apps.document';\n\nconst update = file.format === 'gdoc' && found && found.id;\nconst meta = update ? {} : {\n  name: file.format === 'gdoc' ? file.name : `${file.name} (converting)`,\n  mimeType: GOOGLE_DOC,\n  parents: [driveFolderId],\n};\nconst boundary = `devtrack-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;\nconst body = [\n  `--${boundary}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify(meta),\n  `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', '', html,\n  `--${boundary}--`,\n].join('\\r\\n');\nconst url = 'https://www.googleapis.com/upload/drive/v3/files' + (update ? `/${encodeURIComponent(found.id)}` : '') +\n  '?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink';\nreturn [{ json: { method: update ? 'PATCH' : 'POST', url, contentType: `multipart/related; boundary=${boundary}`, body } }];\n"
+      },
+      "id": "16988a19-878f-4d2e-b967-e8645da96f55",
+      "name": "Google Doc request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4320,
+        360
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "={{ $json.contentType }}",
+        "body": "={{ $json.body }}",
+        "options": {}
+      },
+      "id": "d1bf9db5-e10a-4d23-98a7-28d1f2860eed",
+      "name": "Upload as Google Doc",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4560,
+        360
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive (DevTrack)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "770758c2-1fa2-4f67-883e-4437a5fcde7d",
+              "leftValue": "={{ $('Drive file').first().json.format === 'gdoc' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d517b0db-af91-44a9-ba17-932a6a76d840",
+      "name": "Keep Google Doc?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4800,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "data",
+          "fileName": "={{ $('Drive file').first().json.name }}",
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "={{ $('Drive file').first().json.mime }}"
+            }
+          }
+        }
+      },
+      "id": "3c8c9201-5b80-4f67-a108-718538f35292",
+      "name": "Export",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5040,
+        360
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive (DevTrack)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "deleteFile",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Upload as Google Doc').first().json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "deletePermanently": true
+        }
+      },
+      "id": "69ea16b5-36c8-4d7a-bef3-ce45a7cf3bb1",
+      "name": "Remove Google Doc",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5280,
+        540
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "",
+          "name": "Google Drive (DevTrack)"
+        }
+      },
       "onError": "continueRegularOutput"
     },
     {
@@ -499,8 +687,8 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        4080,
-        0
+        5280,
+        180
       ]
     },
     {
@@ -526,8 +714,8 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        4320,
-        0
+        5520,
+        180
       ],
       "credentials": {
         "googleDriveOAuth2Api": {
@@ -540,7 +728,7 @@
     {
       "parameters": {
         "operation": "upload",
-        "name": "={{ $('Check answer').first().json.path.split('/').pop().replace(/\\.md$/, '') }}.docx",
+        "name": "={{ $('Drive file').first().json.name }}",
         "driveId": {
           "__rl": true,
           "value": "My Drive",
@@ -562,8 +750,8 @@
       "type": "n8n-nodes-base.googleDrive",
       "typeVersion": 3,
       "position": [
-        4320,
-        180
+        5520,
+        360
       ],
       "credentials": {
         "googleDriveOAuth2Api": {
@@ -583,8 +771,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4560,
-        0
+        5760,
+        180
       ]
     },
     {
@@ -601,8 +789,8 @@
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        4800,
-        0
+        6000,
+        180
       ],
       "credentials": {
         "telegramApi": {
@@ -858,25 +1046,7 @@
       "main": [
         [
           {
-            "node": "Convert to .docx",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Report failure",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Convert to .docx": {
-      "main": [
-        [
-          {
-            "node": "Find in Drive",
+            "node": "Drive file",
             "type": "main",
             "index": 0
           }
@@ -894,18 +1064,7 @@
       "main": [
         [
           {
-            "node": "Read .docx",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Read .docx": {
-      "main": [
-        [
-          {
-            "node": "In Drive?",
+            "node": "Markdown as is?",
             "type": "main",
             "index": 0
           }
@@ -1008,6 +1167,120 @@
         [
           {
             "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive file": {
+      "main": [
+        [
+          {
+            "node": "Find in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown as is?": {
+      "main": [
+        [
+          {
+            "node": "Markdown file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "To HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown file": {
+      "main": [
+        [
+          {
+            "node": "In Drive?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "To HTML": {
+      "main": [
+        [
+          {
+            "node": "Google Doc request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Doc request": {
+      "main": [
+        [
+          {
+            "node": "Upload as Google Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload as Google Doc": {
+      "main": [
+        [
+          {
+            "node": "Keep Google Doc?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep Google Doc?": {
+      "main": [
+        [
+          {
+            "node": "Report card",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Export",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export": {
+      "main": [
+        [
+          {
+            "node": "In Drive?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Remove Google Doc",
             "type": "main",
             "index": 0
           }
