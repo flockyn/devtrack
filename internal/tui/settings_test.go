@@ -309,7 +309,7 @@ func TestSavingAFileChangedOnDiskAsksBeforeOverwriting(t *testing.T) {
 	assert.Contains(t, m.View(), "Not saved: the file on disk is unchanged.")
 	assert.Empty(t, c.saved)
 
-	m = press(t, m, key("ctrl+s"), key("y"))
+	press(t, m, key("ctrl+s"), key("y"))
 	require.Len(t, c.saved, 1)
 	assert.Equal(t, []bool{true}, c.forced)
 }

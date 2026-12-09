@@ -166,7 +166,7 @@ func (m Model) keyLines(width int) (lines []string, sel int) {
 		if i == s.row {
 			sel = len(lines)
 		}
-		lines = append(lines, m.keyRow(it, i == s.row, labelWidth, width)...)
+		lines = append(lines, m.keyRow(it, rowLook{selected: i == s.row, label: labelWidth, width: width})...)
 	}
 	return lines, sel
 }
@@ -179,10 +179,17 @@ func rowLabel(it item) string {
 	return it.label
 }
 
-// keyRow is a row's line, cut to width, then its editor's lines and its
-// problems.
-func (m Model) keyRow(it item, selected bool, labelWidth, width int) []string {
+// rowLook is how a row of the keys pane shows.
+type rowLook struct {
+	selected     bool
+	label, width int // the widths of the label column and of the row
+}
+
+// keyRow is a row's line, cut to its width, then its editor's lines and
+// its problems.
+func (m Model) keyRow(it item, look rowLook) []string {
 	s, st := m.settings, m.style
+	selected, labelWidth, width := look.selected, look.label, look.width
 	bar := "  "
 	if selected {
 		bar = st.accent.Render("▌") + " "
@@ -272,7 +279,7 @@ func (m Model) formatValue(f config.Field, v any, dim bool) string {
 		if s, ok := v.(string); ok {
 			picked = []string{s}
 		}
-		return choiceLine(st, f.Choices, picked, dim)
+		return st.choices(f.Choices, picked, dim)
 	}
 	text := plainValue(f, v, true)
 	if list, ok := v.([]any); ok {
@@ -290,9 +297,9 @@ func (m Model) formatValue(f config.Field, v any, dim bool) string {
 	return text
 }
 
-// choiceLine is every choice, the picked ones in brackets, and any picked
+// choices is every choice, the picked ones in brackets, and any picked
 // value that is no choice after them.
-func choiceLine(st styles, choices, picked []string, dim bool) string {
+func (st styles) choices(choices, picked []string, dim bool) string {
 	on := st.accent
 	if dim {
 		on = st.dim
@@ -338,7 +345,7 @@ func (m Model) editorLines(width int) (value string, below []string) {
 	value = st.dim.Render(plural(len(e.lines), "line", "lines"))
 	for i, l := range e.lines {
 		mark := "  "
-		if i == e.line && !(e.typing && e.adding) {
+		if i == e.line && (!e.typing || !e.adding) {
 			mark = st.accent.Render("› ")
 		}
 		if i == e.line && e.typing && !e.adding {
@@ -436,7 +443,7 @@ func (m Model) dialogText() string {
 	switch s.dialog {
 	case addDialog:
 		names := config.Names(s.list().Kind)
-		return fmt.Sprintf("Add a %s of kind:\n%s", s.list().Noun, choiceLine(st, names, names[s.pick:s.pick+1], false))
+		return fmt.Sprintf("Add a %s of kind:\n%s", s.list().Noun, st.choices(names, names[s.pick:s.pick+1], false))
 	case leaveDialog:
 		lines := []string{st.title.Render(plural(s.unsaved(), "unsaved change", "unsaved changes"))}
 		for _, c := range s.changes {
