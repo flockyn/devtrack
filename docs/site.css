@@ -18,9 +18,8 @@
     --meeting: #C7A6FF;
     --blocker: #FF9B73;
     --next: #7FD1AE;
-    --sans: Inter, system-ui, sans-serif;
-    --head: 'Space Grotesk', Inter, system-ui, sans-serif;
-    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --sans: Geist, system-ui, sans-serif;
+    --mono: 'Geist Mono', ui-monospace, monospace;
     --term: 'JetBrains Mono', ui-monospace, monospace;
     --nav-bar: 64px;
     --nav: var(--nav-bar);
@@ -37,7 +36,6 @@ a:hover { color: var(--amber); }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 4px; }
 code, pre, .mono { font-family: var(--mono); }
 ::selection { background: rgba(242, 184, 75, 0.3); }
-h1, h2 { font-family: var(--head); }
 
 /* Scrollbars: thin, a rounded thumb on a clear track. Chromium drops the WebKit
    rules of an element that sets the standard properties, so only browsers
@@ -263,7 +261,7 @@ html:not(.js) .shot + .shot { margin-top: 24px; }
 .guide-main { max-width: 800px; padding-top: 56px; padding-bottom: 96px; }
 
 .prose { font-size: 16px; line-height: 1.75; color: var(--soft); overflow-wrap: break-word; }
-.prose h1, .prose h2, .prose h3, .prose h4 { font-family: var(--head); color: var(--text); letter-spacing: -0.02em; line-height: 1.2; }
+.prose h1, .prose h2, .prose h3, .prose h4 { color: var(--text); letter-spacing: -0.02em; line-height: 1.2; }
 .prose h1 { margin: 0 0 24px; font-size: clamp(32px, 5vw, 44px); letter-spacing: -0.03em; }
 .prose h2 { margin: 56px 0 16px; font-size: 28px; }
 .prose h3 { margin: 40px 0 12px; font-size: 21px; }

@@ -327,3 +327,29 @@ func TestQuestionsEntryAnswersInDisclosures(t *testing.T) {
 	faq := element(t, readme(t), `<article id="r-faq" class="entry">`, "</article>")
 	assert.Equal(t, 4, strings.Count(faq, "<details><summary>"), "the Questions entry should answer four questions")
 }
+
+// fonts is the Google Fonts stylesheet the pages load: Geist and Geist Mono
+// for the site, JetBrains Mono for the TUI pictures.
+const fonts = `<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet">`
+
+func TestPagesUseGeistAndGeistMono(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{page, layout} {
+		fixtures.Has(t, path, fonts, "does not load Geist and Geist Mono")
+		for _, old := range []string{"family=Inter", "Space+Grotesk"} {
+			assert.NotContains(t, fixtures.Read(t, path), old, "%s still loads a font the redesign dropped", path)
+		}
+	}
+	fixtures.Has(t, stylesheet, "--sans: Geist, system-ui, sans-serif;", "does not set Geist for text")
+	fixtures.Has(t, stylesheet, "--mono: 'Geist Mono', ui-monospace, monospace;", "does not set Geist Mono for code")
+	assert.NotContains(t, fixtures.Read(t, stylesheet), "Space Grotesk", "%s still sets the old heading font", stylesheet)
+}
+
+func TestLandingPageHasNoStatsRowOrRepeatedCallToAction(t *testing.T) {
+	t.Parallel()
+	html := fixtures.Read(t, page)
+	assert.NotContains(t, html, `class="stats"`, "%s shows a stats row", page)
+	for _, cmd := range []string{usage(t, "docs/install.sh"), usage(t, "docs/install.ps1")} {
+		assert.Equal(t, 1, strings.Count(html, cmd), "%s should show %q once, in the hero", page, cmd)
+	}
+}
