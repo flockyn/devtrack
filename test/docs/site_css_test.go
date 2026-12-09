@@ -111,6 +111,7 @@ func TestStandardScrollbarPropertiesStayOutOfChromium(t *testing.T) {
 
 func TestGuideStripKeepsItsScrollbarHidden(t *testing.T) {
 	t.Parallel()
-	fixtures.Has(t, stylesheet, "scrollbar-width: none; }", "does not hide the guide strip's scrollbar")
+	hidden := regexp.MustCompile(`\.guide-strip \{[^}]*scrollbar-width: none;`)
+	assert.True(t, hidden.MatchString(fixtures.Read(t, stylesheet)), "%s does not hide the guide strip's scrollbar: no rule matches %s", stylesheet, hidden)
 	fixtures.Has(t, stylesheet, ".guide-strip::-webkit-scrollbar { display: none; }", "does not hide the guide strip's WebKit scrollbar")
 }
