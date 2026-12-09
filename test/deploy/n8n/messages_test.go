@@ -198,7 +198,34 @@ func TestReportCardTellsAPlainListAndAFailedUpload(t *testing.T) {
 		map[string]any{"error": map[string]any{"message": "quota"}})
 	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 2 done\n" +
 		"⚠️ Plain list: the LLM answer was not used (no &lt;b&gt;; a_b &amp; *c*)\n\n" + cardBullets +
-		"\n📄 2026_W50_Dec_07-Dec_11 · ⚠️ Drive upload failed"}, texts)
+		"\n📄 2026_W50_Dec_07-Dec_11 · ⚠️ Drive copy failed: quota"}, texts)
+}
+
+func TestReportCardTellsWhyTheDriveCopyFailed(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	_, nodes := driveDir(t, publishedToml(t, "word"))
+	thrown := tryCode(t, w, "Drive file", codeRun{Items: []map[string]any{{}}, Nodes: nodes}).Error
+	unknown, _, _ := strings.Cut(strings.TrimPrefix(thrown, "Error: "), "\n")
+	tests := map[string]struct {
+		drive map[string]any
+		want  string
+	}{
+		// A Code node's error output carries the message as a string.
+		"unknown format": {map[string]any{"error": unknown},
+			"⚠️ Drive copy failed: the Drive format &quot;word&quot; is not one this workflow knows; update the n8n workflows"},
+		"Drive error": {map[string]any{"error": map[string]any{"message": "File not found: <id>"}},
+			"⚠️ Drive copy failed: File not found: &lt;id&gt;"},
+		"no file, no error": {map[string]any{}, "⚠️ Drive upload failed"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			texts := reportCard(t, map[string]any{"section": cardSection, "fallback": false}, tt.drive)
+			require.Len(t, texts, 1)
+			assert.True(t, strings.HasSuffix(texts[0], "\n📄 2026_W50_Dec_07-Dec_11 · "+tt.want), texts[0])
+		})
+	}
 }
 
 func TestReportCardTellsATemporaryDocLeftBehind(t *testing.T) {

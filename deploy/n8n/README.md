@@ -118,8 +118,9 @@ format's extension, and is created in `DEVTRACK_DRIVE_FOLDER_ID` or updated ther
 | `md` | `<name>.md` | The report file is uploaded as it is. |
 
 Google Drive's own upload does not convert, so **Upload as Google Doc** is an HTTP Request node that calls the Drive
-API's multipart upload with the Drive credential. A Drive failure still sends the Telegram card, with "Drive upload
-failed" in place of the link; a format this workflow does not know, from a newer devtrack, is such a failure too.
+API's multipart upload with the Drive credential. A Drive failure still sends the Telegram card, with "Drive copy
+failed" and the error in place of the link. A format this workflow does not know, from a newer devtrack, is such a
+failure too, and its error says to update the n8n workflows.
 The temporary Google Doc is removed after the copy is uploaded; when it can be neither deleted nor trashed, the card
 says it was left in the folder, to delete by hand.
 
