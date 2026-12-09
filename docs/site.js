@@ -163,6 +163,51 @@
         });
     }
 
+    // The sections below fade up once as they scroll into view, or at once when jumped past.
+    var reveals = Array.prototype.slice.call(document.querySelectorAll('.rv'));
+    if (reveals.length && !still.matches) {
+        root.classList.add('reveal');
+        measures.push(function () {
+            reveals = reveals.filter(function (el) {
+                if (still.matches || el.getBoundingClientRect().top >= window.innerHeight * 0.88) return true;
+                el.classList.add('in');
+                return false;
+            });
+        });
+    }
+
+    // Install: one tab per system, each command with a copy button.
+    var tabs = document.querySelectorAll('[role="tab"]');
+    var pick = function (tab) {
+        tabs.forEach(function (t) {
+            var on = t === tab;
+            t.setAttribute('aria-selected', on);
+            t.tabIndex = on ? 0 : -1;
+            byId(t.getAttribute('aria-controls')).hidden = !on;
+        });
+    };
+    tabs.forEach(function (tab, k) {
+        tab.addEventListener('click', function () { pick(tab); });
+        tab.addEventListener('keydown', function (e) {
+            var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (!step) return;
+            var next = tabs[(k + step + tabs.length) % tabs.length];
+            pick(next);
+            next.focus();
+        });
+    });
+    if (tabs.length) pick(tabs[0]);
+    document.querySelectorAll('.copy').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var text = btn.parentNode.querySelector('.cmd-text').textContent;
+            navigator.clipboard.writeText(text).then(function () {
+                btn.textContent = 'Copied';
+                clearTimeout(btn.timer);
+                btn.timer = setTimeout(function () { btn.textContent = 'Copy'; }, 2000);
+            });
+        });
+    });
+
     root.classList.toggle('motion', !still.matches);
     if (still.addEventListener) still.addEventListener('change', function () { root.classList.toggle('motion', !still.matches); });
 
