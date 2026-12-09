@@ -39,25 +39,27 @@ type Deps struct {
 
 // Model is the Today view.
 type Model struct {
-	ctx      context.Context
-	deps     Deps
-	style    styles
-	day      time.Time
-	events   []event.Event
-	sel      int    // the index of the selected entry
-	note     string // the last outcome or error, shown under the list
-	adding   bool   // the quick-add prompt is open
-	delete   bool   // the note asks to confirm deleting the selected entry
-	form     *form  // the open entry form, if any
-	formOnly bool   // the form alone, which quits once closed
-	panel    string // the title of the open text panel, if any
-	body     string // the open text panel's text
-	input    textinput.Model
-	cols     int       // the terminal's width, 0 until it is known
-	counts   [2]int    // the entries of the day before and the day after
-	reported time.Time // when the daily run reported the day; zero if not
-	projects []string  // the known projects, which quick add completes
-	now      func() time.Time
+	ctx        context.Context
+	deps       Deps
+	style      styles
+	day        time.Time
+	events     []event.Event
+	sel        int    // the index of the selected entry
+	note       string // the last outcome or error, shown under the list
+	adding     bool   // the quick-add prompt is open
+	delete     bool   // the note asks to confirm deleting the selected entry
+	form       *form  // the open entry form, if any
+	formOnly   bool   // the form alone, which quits once closed
+	panel      string // the title of the open text panel, if any
+	body       string // the open text panel's text
+	input      textinput.Model
+	cols       int       // the terminal's width, 0 until it is known
+	counts     [2]int    // the entries of the day before and the day after
+	reported   time.Time // when the daily run reported the day; zero if not
+	projects   []string  // the known projects, which quick add completes
+	now        func() time.Time
+	previewing bool   // the report preview is open
+	report     string // the previewed report section
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -143,6 +145,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.panel != "" {
 			return m.onPanelKey(msg)
 		}
+		if m.previewing {
+			return m.onPreviewKey(msg)
+		}
 		return m.onKey(msg)
 	case panelMsg:
 		m.note = ""
@@ -152,6 +157,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			msg.body += "\n" + errNote(msg.err) + "\n"
+		}
+		if msg.title == previewTitle {
+			m.previewing, m.report = true, msg.body
+			return m, nil
 		}
 		m.panel, m.body = msg.title, msg.body
 		if msg.title == runTitle {
@@ -226,7 +235,7 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		m.delete, m.note = true, fmt.Sprintf("Delete %q? y/n", e.Text)
 	case "p":
-		return m.open("Preview", m.deps.Preview)
+		return m.open(previewTitle, m.deps.Preview)
 	case "r":
 		return m.open(runTitle, m.deps.Run)
 	case "s":

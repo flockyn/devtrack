@@ -375,6 +375,8 @@ func (m Model) View() string {
 	switch {
 	case m.formOnly && m.form == nil:
 		return ""
+	case m.previewing:
+		return m.previewView()
 	case m.panel != "":
 		return m.header(m.panel) + m.body + "\n" + m.hints(panelKeys)
 	case m.form != nil:

@@ -50,7 +50,7 @@ func (f *fake) deps() Deps {
 			return f.days[d], nil
 		},
 		Preview: func(_ context.Context, day time.Time) (string, error) {
-			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n", nil
+			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n- Fix login (app, main)\n- Planning 10:00-11:00\n", nil
 		},
 		Run: func(_ context.Context, day time.Time) (string, error) {
 			f.ran = append(f.ran, day.Format(time.DateOnly))
@@ -241,7 +241,8 @@ func TestPShowsTheDaysPreviewAndEscGoesBack(t *testing.T) {
 	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("left"), key("p"))
 
 	assert.Contains(t, m.View(), "Preview")
-	assert.Contains(t, m.View(), "## Monday - Nov_30\n\n- Review backlog\n")
+	assert.Contains(t, m.View(), "## Monday - Nov_30")
+	assert.Contains(t, m.View(), "- Review backlog")
 
 	m = press(t, m, key("esc"))
 	assert.NotContains(t, m.View(), "Review backlog")
@@ -330,10 +331,16 @@ func TestViewIsColoredUnlessNOCOLORIsSet(t *testing.T) {
 	assert.NotContains(t, colorModel(t, "NO_COLOR=1").View(), "\x1b[")
 }
 
-// assertScreen runs the view on a day with entries in a test program, waits
-// for the day, sends keys and waits for want on the screen, then compares the
-// final view with the golden name.
+// assertScreen is assertScreenAt on an 80-column terminal.
 func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
+	t.Helper()
+	assertScreenAt(t, 80, name, want, keys...)
+}
+
+// assertScreenAt runs the view on a day with entries in a test program width
+// columns wide, waits for the day, sends keys and waits for want on the
+// screen, then compares the final view with the golden name.
+func assertScreenAt(t *testing.T, width int, name, want string, keys ...tea.KeyMsg) {
 	t.Helper()
 	f := &fake{days: map[string][]event.Event{"2026-12-01": {
 		{Type: event.Note, Time: at(8, 0), Kind: "work", Text: "Review backlog", Project: "app"},
@@ -345,7 +352,7 @@ func assertScreen(t *testing.T, name, want string, keys ...tea.KeyMsg) {
 		{Type: event.Note, Time: at(16, 0).AddDate(0, 0, -1), Kind: "next", Text: "Tag the release"},
 	}}}
 	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
+	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(width, 24))
 	shows := func(s string) func([]byte) bool {
 		return func(b []byte) bool { return strings.Contains(string(b), s) }
 	}
@@ -389,7 +396,10 @@ func TestScreens(t *testing.T) {
 		assertScreen(t, "edit_form.golden.txt", "Edit", key("down"), key("down"), key("e"))
 	})
 	t.Run("delete", func(t *testing.T) { assertScreen(t, "delete.golden.txt", "y/n", key("d")) })
-	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "esc back", key("p")) })
+	t.Run("preview", func(t *testing.T) { assertScreen(t, "preview.golden.txt", "close", key("p")) })
+	t.Run("split preview", func(t *testing.T) {
+		assertScreenAt(t, 120, "split_preview.golden.txt", "close", key("p"), key("down"))
+	})
 	t.Run("help", func(t *testing.T) { assertScreen(t, "help.golden.txt", "esc back", key("?")) })
 	t.Run("selected commit", func(t *testing.T) {
 		assertScreen(t, "selected_commit.golden.txt", "read-only", key("down"))
