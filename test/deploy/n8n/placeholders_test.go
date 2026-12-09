@@ -19,6 +19,9 @@ var (
 	homePattern  = regexp.MustCompile(`/(home|Users)/[A-Za-z]`)
 )
 
+// apiHosts are the public APIs the workflows call themselves.
+var apiHosts = map[string]bool{"www.googleapis.com": true}
+
 // placeholder reports whether host is example.com or one of its subdomains.
 func placeholder(host string) bool {
 	return host == "example.com" || strings.HasSuffix(host, ".example.com")
@@ -45,7 +48,7 @@ func TestDeployFilesHoldOnlyPlaceholders(t *testing.T) {
 		for _, raw := range urlPattern.FindAllString(text, -1) {
 			u, err := url.Parse(strings.TrimRight(raw, ".,;:"))
 			if assert.NoError(t, err, "%s: %s", name, raw) {
-				assert.True(t, placeholder(u.Hostname()), "%s: %s is not an example.com placeholder", name, raw)
+				assert.True(t, placeholder(u.Hostname()) || apiHosts[u.Hostname()], "%s: %s is not an example.com placeholder", name, raw)
 			}
 		}
 		for _, email := range emailPattern.FindAllString(text, -1) {

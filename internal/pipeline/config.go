@@ -111,7 +111,7 @@ func NewReporter(cfg *config.Config) (Reporter, error) {
 	if err != nil {
 		return Reporter{}, err
 	}
-	return Reporter{Merger: m, Dir: dir, Filename: cfg.Report.Filename}, nil
+	return Reporter{Merger: m, Dir: dir, Filename: cfg.Report.Filename, DriveFormat: cfg.Pipeline.Remote.DriveFormat}, nil
 }
 
 // UseLogRepo makes the run sync repo and publish the report settings with

@@ -129,6 +129,22 @@ func TestNewReporterUsesTheLogRepoAndTheFilename(t *testing.T) {
 	assert.Equal(t, report.FormatWeeklyDays, r.Merger.Format.Name)
 }
 
+func TestNewReporterPublishesTheDriveFormat(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	cfg := config.Default()
+	cfg.LogRepo.Path = "~/worklog"
+	cfg.Pipeline.Remote.DriveFormat = "pdf"
+
+	r, err := pipeline.NewReporter(&cfg)
+	require.NoError(t, err)
+	settings, err := r.Settings()
+
+	require.NoError(t, err)
+	assert.Contains(t, string(settings["report.toml"]), "\ndrive = 'pdf'\n")
+}
+
 func TestUseOutputsAddsTheBuiltOutputsAndAsksThroughTelegram(t *testing.T) {
 	t.Setenv("DEVTRACK_HOME", t.TempDir())
 	cfg := config.Default()

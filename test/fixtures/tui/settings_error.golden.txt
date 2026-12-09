@@ -6,7 +6,7 @@ Sections           │ PIPELINE · where the daily summary runs
   Schedule         │                   ✗ missing; remote mode needs a webhook
   Log repo         │   remote.secret   not set
   Report           │   remote.trigger  [webhook] push  default
-▌ Pipeline ● ✗ 1   │ 
+▌ Pipeline ● ✗ 1   │   remote.drive    [docx] pdf odt rtf html txt gdoc md
   Code hosts 2     │ 
   LLM anthropic    │ 
   ╭──────────────────────────────────────────────────────────────────────────╮ 

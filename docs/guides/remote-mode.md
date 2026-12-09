@@ -18,14 +18,15 @@ the machine is off at report time.
 | VPN question | Telegram output | n8n, through Telegram |
 
 The report is the same in both modes. Each push publishes the report settings to `.devtrack/` in the log repo (the
-format's templates, the prompt, and `report.toml` with the format, file name and language), and n8n reads them from
-there. The few places where n8n's report can differ are listed in the n8n README.
+format's templates, the prompt, and `report.toml` with the format, file name, language and Drive format), and n8n
+reads them from there. The few places where n8n's report can differ are listed in the n8n README.
 
 ## Set up
 
 1. Import and configure the workflows as described in
    [`deploy/n8n/README.md`](https://github.com/flockyn/devtrack/blob/main/deploy/n8n/README.md): a self-hosted n8n
-   with `git` and the `devtrack` binary, a clone of your log repo with push access, the variables and the credentials.
+   with `git`, a clone of your log repo with push access, the variables and the credentials. n8n does not need the
+   `devtrack` binary, so the n8n setup stays as it is when you update devtrack.
 2. Pick a shared secret and give it to both sides: `DEVTRACK_WEBHOOK_SECRET` in n8n, and the same value in your
    config, here through an environment variable:
 
@@ -62,7 +63,7 @@ there. The few places where n8n's report can differ are listed in the n8n README
    The events themselves are not in the body; n8n reads them from the log repo. With `trigger = "push"` it skips
    this POST, and the log repo's push webhook starts step 3 instead.
 3. n8n pulls the log repo, merges the day into the report file, commits it as `docs: <day>`, and sends the section to
-   Telegram and a `.docx` copy to Google Drive.
+   Telegram and a copy to Google Drive.
 
 Work done after a day's run lands on that day's report at the next run: before its own day, the run pushes and POSTs
 each day of the last 7 whose events changed after its report, one push and one call per day, so n8n makes that day's
@@ -71,6 +72,19 @@ With `trigger = "push"` the run's push already starts those days, and nothing el
 
 If no webhook came for a day, n8n's fallback schedule runs the summary itself at 20:00 on weekdays from what is in the
 log repo.
+
+## The Drive copy
+
+n8n makes the Drive copy in the format `drive` in `[pipeline.remote]` sets (see
+[Configuration](configuration.md#pipelineremote)), `docx` by default: its Markdown node turns the report file into
+HTML, Google Drive converts that to a Google Doc, and the Doc is exported to the format and uploaded to the folder,
+then removed. `gdoc` keeps the Google Doc, and `md` uploads the report file as it is. The format is pushed with the
+report settings, so changing it needs no change in n8n. Since Google's converter makes the copy, its layout can differ
+from the `.docx` local mode uploads.
+
+Changing the format in the middle of a week leaves the week's copy in the old format in Drive, and `/week` links the
+copy in the new format only after the next daily run. The Drive folder must be in My Drive; shared drives are not
+supported.
 
 ## Hosts behind a VPN
 

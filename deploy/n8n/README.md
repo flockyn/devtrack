@@ -9,17 +9,17 @@ question.
 
 | File | Workflow | What it does |
 |---|---|---|
-| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`, also run by the GitHub push workflow as a sub-workflow. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events, its merge and pull requests and its commit changes, asks the LLM to merge the day into its section, with the commit changes as context, checks the answer (one retry, then the plain-list fallback; an answer quoting a changed line or a path of the commit changes is rejected too), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), converts the report file to `.docx` with `devtrack convert docx`, creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day and its number of Done items, each Done item with its project, status, links, time and sentence, the blockers and next steps, and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
+| `daily.json` | DevTrack daily summary | Webhook `POST /webhook/devtrack/daily`, also run by the GitHub push workflow as a sub-workflow. Checks the signature, pulls the log repo, reads `.devtrack/`, the day's events, its merge and pull requests and its commit changes, asks the LLM to merge the day into its section, with the commit changes as context, checks the answer (one retry, then the plain-list fallback; an answer quoting a changed line or a path of the commit changes is rejected too), writes and commits the report as `docs: <day>` with the lines it generated (`events/YYYY/MM/DD.generated.md`, which the day's next run replaces), makes the Drive copy of the report file in the format `drive` in `report.toml` sets (see [The Drive copy](#the-drive-copy)), creates or updates it in a Drive folder, and sends the section to Telegram as a card: the day and its number of Done items, each Done item with its project, status, links, time and sentence, the blockers and next steps, and the Drive link. A day without events, or with only the checkout events older versions recorded, sends "No activity"; a failure sends its error. |
 | `fallback.json` | DevTrack fallback schedule | At 20:00 on weekdays, posts a signed fallback run for today to the daily webhook. The daily workflow runs it only when no webhook came for that day. |
 | `github.json` | DevTrack GitHub push | Webhook `POST /webhook/devtrack/github`, the log repo's push webhook. Checks GitHub's `X-Hub-Signature-256` with `DEVTRACK_GITHUB_SECRET` (401 without a valid one), answers a `ping` with 200, and on a push to the default branch takes the days whose `events/YYYY/MM/DD.jsonl` the push's `chore: events through <day>` commits added or changed. It runs the daily summary for each, oldest first, as a sub-workflow (Execute Workflow) with a signed request, and waits for each day's run to end before it starts the next, so the days run one at a time and in order, and each sends its own Telegram card. A day whose run fails does not stop the next. The workflows' own commits (`docs: <day>`, remote notes) start nothing. A day run this way counts as the day's webhook for the fallback. |
 | `decision.json` | DevTrack VPN decision | Webhook `GET /webhook/devtrack/decision?date=YYYY-MM-DD`, which `devtrack daily` polls while a code host behind a VPN is unreachable. The first poll of a day sends the question to Telegram with **Keep waiting** and **Skip** buttons; every poll gets `{"decision": "skip"}`, `"keep"` or `""`. `POST` on the same path records a button press. |
-| `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file as a card: the week, its number of Done items, each day's items with their status, link and time, then its blockers, and the link of the week's `.docx` in the Drive folder; `/status` sends a dashboard card: today's events by kind, read as the report reads them (edited and removed notes applied, checkouts left out), the log repo's last commit, when today's report was committed (`docs: <today>`) and the fallback run's time; and a button press on the VPN question goes to the decision workflow. |
+| `telegram.json` | DevTrack Telegram | The bot's Telegram trigger. Answers only the configured chat: `/add <text>` writes a note to `events/YYYY/MM/DD.remote.jsonl`; a bare `/add`, as the command menu sends it, asks "What should I add to today's log?" with the reply box open, and the reply is written as the note; `/today` runs the daily summary again, `/week` sends this week's report file as a card: the week, its number of Done items, each day's items with their status, link and time, then its blockers, and the link of the week's Drive copy, in the format the daily workflow made it; `/status` sends a dashboard card: today's events by kind, read as the report reads them (edited and removed notes applied, checkouts left out), the log repo's last commit, when today's report was committed (`docs: <today>`) and the fallback run's time; and a button press on the VPN question goes to the decision workflow. |
 
 ## What n8n needs
 
-- A self-hosted n8n (the workflows use Execute Command and read and write files, which n8n Cloud does not allow).
-- `git` and the `devtrack` binary in the n8n container (or host), the binary on `PATH` or at `DEVTRACK_BIN`. n8n calls
-  `devtrack convert docx <report.md> -o <file.docx>` for the Drive copy; no other command.
+- A self-hosted n8n (the workflows use Execute Command and read and write the log repo, which n8n Cloud does not allow).
+- `git` in the n8n container (or host). The workflows need nothing else from devtrack: the Drive copy is made with
+  n8n's Markdown node and Google Drive.
 - A clone of the log repository at `DEVTRACK_LOG_REPO`, with a commit identity (`git config user.name`,
   `user.email`) and push access, such as a deploy key with write access. The workflows pull, commit and push there.
 - These n8n settings:
@@ -28,7 +28,6 @@ question.
   NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path   # Code nodes check signatures and read the log repo
   N8N_BLOCK_ENV_ACCESS_IN_NODE=false           # the Config nodes read the DEVTRACK_* variables
   NODES_EXCLUDE="[]"                           # n8n 2 disables Execute Command by default
-  N8N_RESTRICT_FILE_ACCESS_TO=/tmp/devtrack    # where the .docx is written and read back
   ```
 
   With task runners, set `NODE_FUNCTION_ALLOW_BUILTIN` for the runner too. Instead of allowing environment access you
@@ -48,8 +47,7 @@ Each workflow starts with a Config node that reads these environment variables:
 | `DEVTRACK_DAILY_URL` | fallback, telegram | The daily webhook's production URL, such as `https://n8n.example.com/webhook/devtrack/daily`. The decision URL is its sibling. |
 | `DEVTRACK_LLM_URL` | daily | An OpenAI-compatible chat completions endpoint, such as `https://llm.example.com/v1/chat/completions`. |
 | `DEVTRACK_LLM_MODEL` | daily | The model name to ask. |
-| `DEVTRACK_DRIVE_FOLDER_ID` | daily, telegram | The Drive folder that holds the `.docx` copies. |
-| `DEVTRACK_BIN` | daily | Path of the `devtrack` binary (default `devtrack`). |
+| `DEVTRACK_DRIVE_FOLDER_ID` | daily, telegram | The Drive folder that holds the report copies. |
 
 Set the n8n instance's time zone (`GENERIC_TIMEZONE`) to the workstation's too: the fallback schedule runs at 20:00 in
 it. Change its cron expression (`0 20 * * 1-5`) to match `schedule.days`.
@@ -62,7 +60,7 @@ Create these in n8n, then pick them in the nodes that use them after the import:
 |---|---|---|
 | `telegramApi` | daily, decision, telegram | The bot's token. Telegram gives updates to one reader only: do not run `devtrack bot` with the same token. |
 | `httpHeaderAuth` | daily (Ask LLM, Ask again) | Header `Authorization`, value `Bearer <api key>`; any value for a local model that needs none. |
-| `googleDriveOAuth2Api` | daily (Find in Drive, Update in Drive, Upload to Drive), telegram (Find week in Drive) | A Google OAuth client with Drive access; the same credential in both. |
+| `googleDriveOAuth2Api` | daily (Find in Drive, Upload as Google Doc, Export, Update in Drive, Upload to Drive, Remove Google Doc, Trash Google Doc), telegram (Find week in Drive) | A Google OAuth client with Drive access; the same credential in all. In **Upload as Google Doc**, an HTTP Request node, pick it under **Predefined Credential Type**. |
 
 ## Import
 
@@ -105,6 +103,30 @@ backlog of runs whose pushes failed, may leave out days changed only in the late
 makes today's report again; an earlier day's is made again by the next push that changes its events. devtrack commits
 only when the events changed, so this is rare. The workflow sends no Telegram note for it, since it holds no Telegram
 credential.
+
+## The Drive copy
+
+The daily workflow reads the format of the Drive copy from `drive` in `.devtrack/report.toml`, which devtrack pushes
+from `[pipeline.remote] drive` in the workstation's config; a `report.toml` without it, pushed by an older devtrack,
+means `docx`. Changing the format needs no change in n8n. The copy has the report file's name with the
+format's extension, and is created in `DEVTRACK_DRIVE_FOLDER_ID` or updated there when it exists.
+
+| `drive` | Copy | How it is made |
+|---|---|---|
+| `docx`, `pdf`, `odt`, `rtf`, `html`, `txt` | `<name>.<format>` | The Markdown node turns the report file into HTML, **Upload as Google Doc** uploads it converted to a Google Doc (`<name>.<format> (converting)`), **Export** downloads that Doc in the format, the file is uploaded, and the Doc is deleted, or moved to the trash when it cannot be deleted. |
+| `gdoc` | `<name>`, a Google Doc | The HTML is uploaded converted to a Google Doc, or into the week's Doc when it exists. |
+| `md` | `<name>.md` | The report file is uploaded as it is. |
+
+Google Drive's own upload does not convert, so **Upload as Google Doc** is an HTTP Request node that calls the Drive
+API's multipart upload with the Drive credential. A Drive failure still sends the Telegram card, with "Drive copy
+failed" and the error in place of the link. A format this workflow does not know, from a newer devtrack, is such a
+failure too, and its error says to update the n8n workflows.
+The temporary Google Doc is removed after the copy is uploaded; when it can be neither deleted nor trashed, the card
+says it was left in the folder, to delete by hand.
+
+Changing the format in the middle of a week leaves the week's copy in the old format in the folder, next to the new
+one, and `/week` links the copy in the new format only once the next daily run has made it. Only folders in My Drive
+are supported, not shared drives: **Upload to Drive** uploads to My Drive.
 
 ## The log repo lock
 
@@ -173,6 +195,8 @@ fixture days. Where n8n cannot do the same:
   entries. `/today` runs the summary again instead of replying with a preview, and
   `/status` sends a dashboard card where local mode sends plain text. The VPN question names the day, not the
   host, and is sent on the first poll.
+- **The Drive copy** is made by Google's converter, from HTML that n8n's Markdown node makes of the report file, so
+  its layout can differ from the `.docx` local mode's `gdrive` output uploads.
 - **One writer at a time.** The daily and Telegram workflows share one clone, so they take turns through a lock
   (see [The log repo lock](#the-log-repo-lock)). devtrack's local mode needs none: it runs once per day on the
   workstation.
@@ -182,6 +206,7 @@ fixture days. Where n8n cannot do the same:
 `go test ./test/deploy/n8n` parses the exports, checks the webhook paths against what `devtrack daily` calls, and runs
 each Code node's JavaScript with Node.js (skipped when `node` is not installed): the signature checks against
 `internal/webhook`, `/add` against `devtrack add`'s events, and the daily report against local mode's merge with the
-same fake LLM answers. It also runs the lock's commands with `sh` and Git: runs that wait their turn, time out,
-fail or find a stale lock, and the push workflow's loop over its days. n8n itself is not started: there is no end-to-end run of the workflows, so the node wiring,
-credentials and the Telegram, Drive and LLM calls are checked by structure only.
+same fake LLM answers. It also runs the lock's commands with `sh` and Git: runs that wait their turn, time out, fail or
+find a stale lock, and the push workflow's loop over its days. n8n itself is not started: there is no end-to-end run of
+the workflows, so the node wiring, credentials and the Telegram, Drive and LLM calls are checked by structure only. The
+Drive copy's Code nodes run for each format: the name, the Drive query, the export MIME type and the upload request.

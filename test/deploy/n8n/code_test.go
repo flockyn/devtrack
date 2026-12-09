@@ -10,6 +10,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	dtconfig "github.com/flockyn/devtrack/internal/config"
 )
 
 // builtins are the Node.js modules the Code nodes may require; the README
@@ -51,7 +53,7 @@ const self = { helpers: { getBinaryDataBuffer: async (i, prop) => Buffer.from(in
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 const fn = new AsyncFunction('$input', '$', '$runIndex', '$getWorkflowStaticData', 'require', input.code);
 fn.call(self, wrap(input.items, input.strict), $, input.runIndex || 0, () => staticData, req)
-  .then((out) => process.stdout.write(JSON.stringify({ out: (out || []).map((o) => o.json), staticData })))
+  .then((out) => process.stdout.write(JSON.stringify({ out: (out || []).map((o) => o.json), binary: (out || []).map((o) => o.binary || null), staticData })))
   .catch((e) => process.stdout.write(JSON.stringify({ error: String(e && e.stack || e) })));
 `
 
@@ -74,9 +76,10 @@ func withConfig(dir string) map[string][]map[string]any {
 
 // codeResult is what a Code node run returned.
 type codeResult struct {
-	Out        []map[string]any `json:"out"`
-	StaticData map[string]any   `json:"staticData"`
-	Error      string           `json:"error"`
+	Out        []map[string]any            `json:"out"`
+	Binary     []map[string]map[string]any `json:"binary"` // per item, by property
+	StaticData map[string]any              `json:"staticData"`
+	Error      string                      `json:"error"`
 }
 
 var nodePath = sync.OnceValues(func() (string, error) { return exec.LookPath("node") })
@@ -142,6 +145,8 @@ const (
 	cardEnd     = "// ---- end of card formatting."
 	eventsStart = "// ---- Events, as devtrack's store reads a day"
 	eventsEnd   = "// ---- end of event folding."
+	driveStart  = "// ---- Drive copy formats"
+	driveEnd    = "// ---- end of Drive copy formats."
 )
 
 // pasted returns the code between the markers start and end in src, or "".
@@ -175,6 +180,9 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			if c := pasted(t, src, eventsStart, eventsEnd, where); c != "" {
 				copies["event folding"] = append(copies["event folding"], c)
 			}
+			if c := pasted(t, src, driveStart, driveEnd, where); c != "" {
+				copies["Drive copy formats"] = append(copies["Drive copy formats"], c)
+			}
 			switch n.Name {
 			case "Check signature":
 				copies["signature check"] = append(copies["signature check"], src)
@@ -183,7 +191,7 @@ func TestCopiedCodeStaysTheSame(t *testing.T) {
 			}
 		}
 	}
-	for what, want := range map[string]int{"report helpers": 3, "card formatting": 2, "event folding": 2, "signature check": 2, "request signing": 4} {
+	for what, want := range map[string]int{"report helpers": 3, "card formatting": 2, "event folding": 2, "Drive copy formats": 2, "signature check": 2, "request signing": 4} {
 		require.Len(t, copies[what], want, what)
 		for _, c := range copies[what][1:] {
 			assert.Equal(t, copies[what][0], c, what)
@@ -210,12 +218,15 @@ func TestCodeNodesReadOnlyWhatTheirInputCarries(t *testing.T) {
 				if file == telegramFile && n.Name == "Add note" {
 					in = addRun(dir, []map[string]any{{"command": "add", "arg": "Standup", "date": 1796116542}})
 				}
+				if file == dailyFile && n.Name == "Drive file" {
+					_, in.Nodes = driveDir(t, publishedToml(t, dtconfig.DriveDocx))
+				}
 				res := tryCode(t, w, n.Name, in)
 				assert.Empty(t, res.Error, "%s: %s after %s", file, n.Name, from)
 			}
 		}
 	}
-	assert.Equal(t, 3, checked)
+	assert.Equal(t, 4, checked)
 }
 
 // exprRunner evaluates an n8n expression ("=" then text with {{ }} parts)

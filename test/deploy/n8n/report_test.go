@@ -139,7 +139,7 @@ func settings(t *testing.T, format string) map[string][]byte {
 	require.NoError(t, err)
 	prompt, err := report.LoadPrompt("")
 	require.NoError(t, err)
-	s, err := report.Merger{Format: f, Prompt: prompt}.Settings(f.Filename)
+	s, err := report.Merger{Format: f, Prompt: prompt}.Settings(f.Filename, dtconfig.DriveDocx)
 	require.NoError(t, err)
 	return s
 }
@@ -427,6 +427,28 @@ func TestLoadDayUsesThePublishedPrompt(t *testing.T) {
 	dir := logRepo(t, c, s, "")
 	res := runCode(t, w, "Load day", loadDay(dir, c.day))
 	assert.Equal(t, "A prompt of the user's own.\n", res.Out[0]["system"])
+}
+
+// TestLoadDayReadsAReportTomlWithTheDriveFormat reads the settings a newer
+// devtrack publishes, with the drive key, as one without it.
+func TestLoadDayReadsAReportTomlWithTheDriveFormat(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-01", local: []string{"day.input.jsonl"}}
+	without := settings(t, "weekly-days")
+	without["report.toml"] = fixtures.V1(t, "devtrack/report.toml")
+	want := runCode(t, w, "Load day", loadDay(logRepo(t, c, without, ""), c.day))
+	for _, format := range dtconfig.DriveFormats {
+		t.Run(format, func(t *testing.T) {
+			t.Parallel()
+			s := maps.Clone(without)
+			s["report.toml"] = append(bytes.Clone(s["report.toml"]), "drive = '"+format+"'\n"...)
+
+			res := runCode(t, w, "Load day", loadDay(logRepo(t, c, s, ""), c.day))
+
+			assert.Equal(t, want.Out, res.Out)
+		})
+	}
 }
 
 func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -69,6 +70,14 @@ func TestParseDefaultsTheRemoteTriggerToTheWebhook(t *testing.T) {
 	cfg, err := Parse("config", []byte("version = 1\n[pipeline]\nmode = \"remote\"\n[pipeline.remote]\nwebhook = \"https://n8n.example.com/hook\"\n"))
 	require.NoError(t, err)
 	assert.Equal(t, TriggerWebhook, cfg.Pipeline.Remote.Trigger)
+}
+
+func TestParseDefaultsTheDriveFormatToDocx(t *testing.T) {
+	cfg, err := Parse("config", []byte("version = 1\n[pipeline]\nmode = \"remote\"\n[pipeline.remote]\nwebhook = \"https://n8n.example.com/hook\"\n"))
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, cfg.Show(&out))
+	assert.Contains(t, out.String(), "\ndrive = 'docx'\n")
 }
 
 func TestParseDailyFormatDefaultsItsFilename(t *testing.T) {

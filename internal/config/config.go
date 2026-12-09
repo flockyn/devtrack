@@ -23,6 +23,13 @@ const (
 	TriggerPush    = "push"    // the log repo's host calls n8n on the push
 )
 
+// DriveDocx is the default format of the Drive copy n8n makes in remote mode.
+const DriveDocx = "docx"
+
+// DriveFormats are the formats of the Drive copy: files Google exports, the
+// Google Doc itself (gdoc) or the report file as it is (md).
+var DriveFormats = []string{DriveDocx, "pdf", "odt", "rtf", "html", "txt", "gdoc", "md"}
+
 // Config is the whole config file.
 type Config struct {
 	Version    int       `toml:"version"`
@@ -88,6 +95,8 @@ type Remote struct {
 	Webhook string `toml:"webhook"`
 	Secret  Secret `toml:"secret"`
 	Trigger string `toml:"trigger"` // webhook or push
+
+	DriveFormat string `toml:"drive"` // one of DriveFormats
 }
 
 // Archive controls the year-end archive.
@@ -133,7 +142,7 @@ func Default() Config {
 			WaitDeadline: "19:00",
 		},
 		Report:   Report{Format: report.FormatWeeklyDays, Prompt: "default"},
-		Pipeline: Pipeline{Mode: ModeLocal, Remote: Remote{Trigger: TriggerWebhook}},
+		Pipeline: Pipeline{Mode: ModeLocal, Remote: Remote{Trigger: TriggerWebhook, DriveFormat: DriveDocx}},
 		Archive: Archive{
 			Enabled:         true,
 			Grace:           "7d",
