@@ -44,6 +44,7 @@ type fake struct {
 	countErr    map[string]error
 	reportedErr error
 	projects    []string // the known projects; app and shop when nil
+	preview     string   // the report preview; a short fixed one when ""
 }
 
 func (f *fake) deps() Deps {
@@ -54,6 +55,9 @@ func (f *fake) deps() Deps {
 			return f.days[d], nil
 		},
 		Preview: func(_ context.Context, day time.Time) (string, error) {
+			if f.preview != "" {
+				return f.preview, nil
+			}
 			return "## " + day.Format("Monday - Jan_02") + "\n\n- Review backlog\n- Fix login (app, main)\n- Planning 10:00-11:00\n", nil
 		},
 		Run: func(_ context.Context, day time.Time) (string, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -438,28 +439,100 @@ func TestTheTodayViewLaysOutAgainOnAResize(t *testing.T) {
 	assert.Equal(t, "04", selectedRow(t, view))
 }
 
-func TestEveryViewLaysOutAgainOnAResize(t *testing.T) {
-	check := func(name string, m Model, width, height int) {
-		t.Helper()
-		next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
-		view := next.(Model).View()
-		lines := strings.Split(view, "\n")
-		if !assert.Len(t, lines, height, "%s at %dx%d:\n%s", name, width, height, view) {
+// longDay is a day of n manual entries ten minutes apart, with a preview
+// that has a line for each.
+func longDay(n int) *fake {
+	var evs []event.Event
+	preview := "## Tuesday - Dec_01\n\n"
+	for i := range n {
+		text := fmt.Sprintf("Entry %03d", i+1)
+		evs = append(evs, event.Event{ID: fmt.Sprint(i), Type: event.Note, Time: at(6, 0).Add(time.Duration(i) * 10 * time.Minute),
+			Kind: "work", Text: text})
+		preview += "- " + text + "\n"
+	}
+	return &fake{days: map[string][]event.Event{"2026-12-01": evs}, preview: preview}
+}
+
+// footFor is the footer of the screen name, open on m.
+func footFor(m Model, name string) string {
+	if m.settings != nil {
+		return "\n" + m.settingsStatus() + "\n" + m.hints(m.settings.hints())
+	}
+	switch name {
+	case "help", "status", "run":
+		return "\n" + m.hints(panelKeys)
+	case "split preview":
+		return "\n" + m.statusLine(true) + "\n" + m.hints(previewKeys)
+	case "add form", "edit form":
+		return formFoot(m)
+	case "delete confirm":
+		return "\n" + m.statusLine(true) + "\n" + m.hints(deleteKeys)
+	case "quick add", "quick add error":
+		return "\n" + m.statusLine(true) + "\n" + m.hints(addKeys)
+	}
+	return "\n" + m.statusLine(true) + "\n" + m.hints(listKeys)
+}
+
+// assertSelectionShows checks that view shows the selected entry's row and,
+// in the preview, its marked line; Settings and the other panels have none.
+func assertSelectionShows(t *testing.T, m Model, view, at string) {
+	t.Helper()
+	preview := m.panel == previewTitle && m.form == nil
+	if m.settings != nil || m.panel != "" && !preview && m.form == nil {
+		return
+	}
+	text, _ := entryText(m.events[m.sel])
+	if preview {
+		if m.mark() >= 0 {
+			assert.Contains(t, view, "▌ - "+text, "%s: the marked line shows:\n%s", at, view)
+		}
+		if m.width() < splitWidth {
 			return
 		}
-		assert.True(t, strings.HasPrefix(lines[0], "devtrack › "), "%s at %dx%d: the header is first:\n%s", name, width, height, view)
-		assert.NotEmpty(t, lines[height-1], "%s at %dx%d: the hints are last:\n%s", name, width, height, view)
-		for i, l := range lines {
-			assert.LessOrEqual(t, lipgloss.Width(l), width, "%s at %dx%d, line %d: %q", name, width, height, i, l)
+	}
+	for _, l := range strings.Split(view, "\n") {
+		if strings.HasPrefix(l, "▌ ") && strings.Contains(l, text[:9]) {
+			return
 		}
 	}
-	for _, width := range []int{60, 80, 120} {
-		for height := 12; height <= 50; height++ {
+	assert.Failf(t, "no selected row", "%s: %q\n%s", at, text, view)
+}
+
+func TestEveryViewLaysOutAgainOnAResize(t *testing.T) {
+	type start struct {
+		screen, name string
+		m            Model
+	}
+	days := map[string]func() *fake{"long names": longNames, "long day": func() *fake { return longDay(100) }}
+	var starts []start
+	for _, size := range [][2]int{{120, 50}, {61, 13}, {200, 80}} {
+		from := fmt.Sprintf("from %dx%d", size[0], size[1])
+		for day, f := range days {
 			for name, keys := range screens {
-				check(name, press(t, sizedTo(t, newModel(t, longNames()), 120, 50), keys...), width, height)
+				m := sizedTo(t, newModel(t, f()), size[0], size[1])
+				if day == "long day" {
+					m = press(t, m, slices.Repeat([]tea.KeyMsg{key("down")}, 79)...) // entry 80
+				}
+				starts = append(starts, start{name, fmt.Sprintf("%s, %s, %s", name, day, from), press(t, m, keys...)})
 			}
-			for name, keys := range settingsScreens {
-				check(name, press(t, sizedTo(t, settingsModel(t, newConfig()), 120, 50), keys...), width, height)
+		}
+		for name, keys := range settingsScreens {
+			m := sizedTo(t, settingsModel(t, newConfig()), size[0], size[1])
+			starts = append(starts, start{name, name + ", " + from, press(t, m, keys...)})
+		}
+	}
+	for _, s := range starts {
+		for _, width := range []int{60, 80, 120} {
+			for height := 12; height <= 50; height++ {
+				m := sizedTo(t, s.m, width, height)
+				view := m.View()
+				at := fmt.Sprintf("%s, to %dx%d", s.name, width, height)
+				if !assertFrame(t, view, width, height, footFor(m, s.screen)) {
+					t.Log(at)
+					continue
+				}
+				assert.True(t, strings.HasPrefix(line(view, 0), "devtrack › "), "%s: the header is first:\n%s", at, view)
+				assertSelectionShows(t, m, view, at)
 			}
 		}
 	}
