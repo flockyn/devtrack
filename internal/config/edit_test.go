@@ -201,6 +201,28 @@ func TestValueReadsTheDocument(t *testing.T) {
 	assert.Equal(t, 0, d.Entries("diffs.override"))
 }
 
+func TestEditsKeepTheLineEndingsOfACRLFFile(t *testing.T) {
+	in := strings.ReplaceAll(editInput(t), "\n", "\r\n")
+	d := set(t, openDoc(t, in), "schedule.wait_deadline", "19:00")
+	d = set(t, d, "diffs.max_lines", int64(200))
+	d = set(t, d, "version", int64(1))
+	d, path, err := d.AppendEntry("hosts")
+	require.NoError(t, err)
+	d = set(t, d, path+".type", "github")
+	d, err = d.Delete("outputs[0]")
+	require.NoError(t, err)
+	d, err = d.Delete("hosts[0]")
+	require.NoError(t, err)
+
+	out := string(d.Bytes())
+	assert.Equal(t, strings.Count(out, "\n"), strings.Count(out, "\r\n"), "no bare LF in\n%q", out)
+	assert.NotContains(t, out, "\r\n\r\n\r\n", "no doubled blank lines")
+	v, _ := d.Value("schedule.wait_deadline")
+	assert.Equal(t, "19:00", v)
+	assert.Equal(t, 2, d.Entries("hosts"))
+	assert.Equal(t, 0, d.Entries("outputs"))
+}
+
 func TestParseDocRefusesBrokenTOML(t *testing.T) {
 	_, err := ParseDoc([]byte("version = \n"))
 	assert.Error(t, err)

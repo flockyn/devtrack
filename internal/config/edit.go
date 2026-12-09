@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"maps"
@@ -21,6 +22,7 @@ type Doc struct {
 	data []byte
 	tree map[string]any
 	idx  docIndex
+	eol  string // the file's line ending, used for every line added
 }
 
 // ParseDoc reads data as a Doc, refusing what is not TOML.
@@ -29,7 +31,11 @@ func ParseDoc(data []byte) (*Doc, error) {
 	if err := toml.Unmarshal(data, &tree); err != nil {
 		return nil, fmt.Errorf("read config: %w", err)
 	}
-	return &Doc{data: data, tree: tree, idx: indexDoc(data)}, nil
+	eol := "\n"
+	if i := bytes.IndexByte(data, '\n'); i > 0 && data[i-1] == '\r' {
+		eol = "\r\n"
+	}
+	return &Doc{data: data, tree: tree, idx: indexDoc(data), eol: eol}, nil
 }
 
 // Bytes returns the document's text.
@@ -163,10 +169,10 @@ func (d *Doc) Delete(path string) (*Doc, error) {
 	if t, ok := d.idx.table(path); ok {
 		start, end := t.header[0], d.idx.regionEnd(path)
 		switch {
-		case end < len(d.data) && d.data[end] == '\n':
-			end++
-		case end == len(d.data) && strings.HasSuffix(string(d.data[:start]), "\n\n"):
-			start--
+		case bytes.HasPrefix(d.data[end:], []byte(d.eol)):
+			end += len(d.eol)
+		case end == len(d.data) && strings.HasSuffix(string(d.data[:start]), d.eol+d.eol):
+			start -= len(d.eol)
 		}
 		return d.splice(start, end, "")
 	}
@@ -211,12 +217,13 @@ func (d *Doc) AppendEntry(base string) (*Doc, string, error) {
 	return next, fmt.Sprintf("%s[%d]", base, n), err
 }
 
-// splice returns d with data[from:to] replaced by text, starting a new line
-// for text added after a last line without one.
+// splice returns d with data[from:to] replaced by text, its line breaks in
+// the file's ending, starting a new line for text after a last line without one.
 func (d *Doc) splice(from, to int, text string) (*Doc, error) {
 	if from == len(d.data) && from > 0 && d.data[from-1] != '\n' {
 		text = "\n" + text
 	}
+	text = strings.ReplaceAll(text, "\n", d.eol)
 	out := slices.Concat(d.data[:from], []byte(text), d.data[to:])
 	next, err := ParseDoc(out)
 	if err != nil {
