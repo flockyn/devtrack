@@ -70,6 +70,7 @@ type Model struct {
 	top          int       // the first of the list's rows that shows
 	counts       [2]int    // the entries of the day before and the day after
 	countErr     [2]error  // why a count could not be read
+	counted      [2]bool   // whether each count was read
 	reported     time.Time // when the daily run reported the day; zero if not
 	reportedErr  error     // why the reported days could not be read
 	projects     []string  // the known projects, which quick add completes
@@ -113,6 +114,7 @@ type dayMsg struct {
 	events      []event.Event
 	counts      [2]int
 	countErr    [2]error
+	counted     [2]bool
 	reported    time.Time
 	reportedErr error
 	err         error
@@ -141,6 +143,7 @@ func (m Model) load() tea.Cmd {
 		for i, offset := range []int{-1, 1} {
 			if count != nil && (offset < 0 || !today) {
 				msg.counts[i], msg.countErr[i] = count(ctx, day.AddDate(0, 0, offset))
+				msg.counted[i] = true
 			}
 		}
 		if reported != nil {
@@ -212,6 +215,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dayMsg:
 		if msg.day.Equal(m.day) {
 			m.events, m.counts, m.countErr = byTime(msg.events, m.day.Location()), msg.counts, msg.countErr
+			m.counted = msg.counted
 			m.reported, m.reportedErr = msg.reported, msg.reportedErr
 			m.sel = max(0, min(m.sel, len(m.events)-1))
 			if msg.err != nil {

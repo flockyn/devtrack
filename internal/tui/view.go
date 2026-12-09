@@ -131,8 +131,8 @@ func (m Model) spread(left, right string) string {
 	return left + strings.Repeat(" ", gap) + right
 }
 
-// strip is the day before, the open day and, before today, the day after,
-// each with its number of entries.
+// strip is the day before, the open day and, before today and once
+// counted, the day after, each with its number of entries.
 func (m Model) strip() string {
 	day := func(offset, i int) string {
 		n := count(m.counts[i])
@@ -142,7 +142,7 @@ func (m Model) strip() string {
 		return m.day.AddDate(0, 0, offset).Format("Mon 02") + " " + m.style.dim.Render(n)
 	}
 	strip := m.style.rule.Render("‹ ") + day(-1, 0) + "  " + m.openDay()
-	if m.daysAgo() > 0 {
+	if m.daysAgo() > 0 && m.counted[1] {
 		strip += "  " + day(1, 1) + m.style.rule.Render("  ›")
 	}
 	return strip

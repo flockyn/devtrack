@@ -267,6 +267,22 @@ func TestTheStoreIsNeverAskedForAFutureDay(t *testing.T) {
 	assert.Contains(t, m.View(), "[Tue 01")
 }
 
+func TestAfterMidnightTheOpenDayIsYesterdayAndTheUncountedDayAfterStaysHidden(t *testing.T) {
+	f := twoEntries()
+	m := sized(t, newModel(t, f), 80)
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, 1) }
+
+	head := line(m.View(), 0)
+	assert.True(t, strings.HasPrefix(head, "devtrack › Yesterday "), head)
+	assert.True(t, strings.HasSuffix(head, " ‹ Mon 30 –  [Tue 01 2]"), head)
+	assert.NotContains(t, head, "Wed 02", head)
+
+	head = line(press(t, m, key("right")).View(), 0)
+	assert.True(t, strings.HasPrefix(head, "devtrack › Today "), head)
+	assert.True(t, strings.HasSuffix(head, " ‹ Tue 01 2  [Wed 02 –]"), head)
+	assert.Equal(t, "2026-12-02", f.asked[len(f.asked)-1])
+}
+
 // typeText sends s to m as one key per rune.
 func typeText(t *testing.T, m Model, s string) Model {
 	t.Helper()
