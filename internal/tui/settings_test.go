@@ -142,6 +142,8 @@ func TestOnlySettingsQuitsOnEsc(t *testing.T) {
 
 func TestSettingsListsTheSectionsAndTheSelectedSectionsKeys(t *testing.T) {
 	m := settingsModel(t, newConfig())
+	next, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
+	m = next.(Model)
 	view := m.View()
 	for _, name := range []string{"General", "Collect", "Schedule", "Log repo", "Report", "Pipeline", "Code hosts 2",
 		"LLM anthropic", "Outputs", "Archive", "Diffs"} {
@@ -376,9 +378,38 @@ func TestSavingAScheduleChangeOffersToRunInstall(t *testing.T) {
 
 func TestSavingAChangeThatNeedsNoInstallOffersNothing(t *testing.T) {
 	c := newConfig()
-	m := press(t, settingsModel(t, c), key("enter"), key("ctrl+u"))
-	m = press(t, m, keys(runes("UTC"), []tea.KeyMsg{key("enter"), key("ctrl+s")})...)
+	m := press(t, section(t, c, 3), key("enter"), key("ctrl+u"))
+	m = press(t, m, keys(runes("~/log"), []tea.KeyMsg{key("enter"), key("ctrl+s")})...)
 	require.Len(t, c.saved, 1)
 	assert.NotContains(t, m.View(), "run devtrack install")
 	assert.Contains(t, status(m.View()), "✓ Saved 1 change")
+}
+
+// telegramOutput is an output section with a Telegram output.
+const telegramOutput = "\n[[outputs]]\ntype = \"telegram\"\ntoken = \"env:TG\"\nchat_id = 1\n"
+
+func TestSavingTheTimeZoneOrWhatStartsTheBotOffersToRunInstall(t *testing.T) {
+	m := press(t, settingsModel(t, newConfig()), key("enter"), key("ctrl+u"))
+	m = press(t, m, keys(runes("UTC"), []tea.KeyMsg{key("enter"), key("ctrl+s")})...)
+	assert.Contains(t, m.View(), "timezone changed: it takes effect after devtrack install runs again.")
+
+	c := newConfig()
+	c.data += "\n[pipeline]\nmode = \"remote\"\nremote.webhook = \"https://n8n.example.com/x\"\n" + telegramOutput
+	m = press(t, section(t, c, 5), key("space"), key("ctrl+s"))
+	require.Len(t, c.saved, 1)
+	assert.Contains(t, m.View(), "pipeline.mode changed: it takes effect after devtrack install runs again.", "local mode starts the bot")
+
+	c = newConfig()
+	m = press(t, section(t, c, 8), key("a"))
+	m = press(t, m, keys([]tea.KeyMsg{key("right"), key("right"), key("enter")},
+		runes("env:TG"), []tea.KeyMsg{key("enter")}, runes("1"), []tea.KeyMsg{key("enter"), key("esc"), key("ctrl+s")})...)
+	require.Len(t, c.saved, 1)
+	require.Contains(t, c.saved[0], `type = "telegram"`)
+	assert.Contains(t, m.View(), "outputs changed: it takes effect after devtrack install runs again.", "a Telegram output starts the bot")
+
+	c = newConfig()
+	c.data += telegramOutput
+	m = press(t, section(t, c, 8), key("D"), key("ctrl+s"))
+	require.Len(t, c.saved, 1)
+	assert.NotContains(t, m.View(), "run devtrack install", "install does not stop the bot")
 }

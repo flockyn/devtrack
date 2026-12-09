@@ -43,7 +43,7 @@ var diffModeChoices = []string{DiffsOff, DiffsStats, DiffsLines}
 func Groups() []Group {
 	groups := []Group{
 		{Name: "General", About: "the time zone and whose work it is", Fields: []Field{
-			{Path: "timezone", About: "IANA time zone for day and week boundaries, such as Europe/Berlin.", DefaultText: "the system's"},
+			{Path: "timezone", About: "IANA time zone for day and week boundaries, such as Europe/Berlin.", DefaultText: "the system's", Install: true},
 			{Path: "identities", Type: TypeStrings, About: "Email addresses whose Git activity is recorded."},
 		}},
 		{Name: "Collect", About: "which repositories are tracked", Fields: []Field{
