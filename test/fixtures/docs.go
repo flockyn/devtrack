@@ -39,6 +39,17 @@ func Read(t *testing.T, path string) string {
 	return string(b)
 }
 
+// Guides returns the Markdown guides under docs/guides, relative to the repository.
+func Guides(t *testing.T) []string {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(RepoRoot(t), "docs", "guides", "*.md"))
+	require.NoError(t, err)
+	for i, f := range files {
+		files[i] = "docs/guides/" + filepath.Base(f)
+	}
+	return files
+}
+
 // Has reports whether the file at path, relative to the repository, holds want,
 // naming the file rather than printing it when it does not.
 func Has(t *testing.T, path, want, what string) bool {

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
@@ -25,17 +24,6 @@ const (
 	rawClose = "<!-- {% endraw %} -->"
 )
 
-// guides returns the Markdown guides under docs/guides, relative to the repository.
-func guides(t *testing.T) []string {
-	t.Helper()
-	files, err := filepath.Glob(filepath.Join(root, "docs", "guides", "*.md"))
-	require.NoError(t, err)
-	for i, f := range files {
-		files[i] = "docs/guides/" + filepath.Base(f)
-	}
-	return files
-}
-
 // target returns the path that target, linked from the document at from, names.
 func target(from, link string) string {
 	return filepath.Join(root, filepath.Dir(from), filepath.FromSlash(link))
@@ -44,7 +32,7 @@ func target(from, link string) string {
 // linkedDocs returns the documents whose relative links are checked.
 func linkedDocs(t *testing.T) []string {
 	t.Helper()
-	return append([]string{"README.md", "docs/README.md", "docs/index.html", "deploy/n8n/README.md"}, guides(t)...)
+	return append([]string{"README.md", "docs/README.md", "docs/index.html", "deploy/n8n/README.md"}, fixtures.Guides(t)...)
 }
 
 var (
@@ -104,7 +92,7 @@ func TestRelativeLinksResolve(t *testing.T) {
 func TestGuideLinksStayOnGitHubPages(t *testing.T) {
 	t.Parallel()
 	docs := filepath.Join(root, "docs") + string(filepath.Separator)
-	for _, guide := range guides(t) {
+	for _, guide := range fixtures.Guides(t) {
 		for _, link := range relativeLinks(t, guide) {
 			assert.True(t, strings.HasPrefix(target(guide, link), docs),
 				"%s links to %s, outside docs/, which GitHub Pages does not serve; use a github.com URL", guide, link)
@@ -114,7 +102,7 @@ func TestGuideLinksStayOnGitHubPages(t *testing.T) {
 
 func TestGuidesWithTemplatesAreRawForLiquid(t *testing.T) {
 	t.Parallel()
-	for _, guide := range guides(t) {
+	for _, guide := range fixtures.Guides(t) {
 		outside, rest := "", fixtures.Read(t, guide)
 		for {
 			before, inside, found := strings.Cut(rest, rawOpen)
@@ -139,7 +127,7 @@ func TestEveryGuideIsLinkedFromReadmeAndLandingPage(t *testing.T) {
 		"configuration", "formats", "install", "manual-entries", "plugins", "privacy", "remote-mode",
 	}
 	var got []string
-	for _, guide := range guides(t) {
+	for _, guide := range fixtures.Guides(t) {
 		got = append(got, strings.TrimSuffix(filepath.Base(guide), ".md"))
 	}
 	assert.ElementsMatch(t, want, got)
