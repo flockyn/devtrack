@@ -27,6 +27,12 @@ func init() {
 	})
 }
 
+// The model and API URL when the [llm] section gives none.
+const (
+	DefaultModel   = "claude-sonnet-5-5"
+	DefaultBaseURL = "https://api.anthropic.com"
+)
+
 // LLM completes prompts with a Claude model through the Messages API.
 type LLM struct {
 	api    string // base URL of the API
@@ -43,8 +49,8 @@ func New(s config.Section) (*LLM, error) {
 		return nil, fmt.Errorf("anthropic api_key: %w", err)
 	}
 	return &LLM{
-		api:    strings.TrimSuffix(cmp.Or(s.String("base_url"), "https://api.anthropic.com"), "/"),
-		model:  cmp.Or(s.String("model"), "claude-sonnet-5-5"),
+		api:    strings.TrimSuffix(cmp.Or(s.String("base_url"), DefaultBaseURL), "/"),
+		model:  cmp.Or(s.String("model"), DefaultModel),
 		key:    key,
 		client: &http.Client{Timeout: llm.Timeout},
 	}, nil

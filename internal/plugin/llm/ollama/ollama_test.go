@@ -78,3 +78,10 @@ func TestCompleteFailsWithTheMessageOfAnErrorReply(t *testing.T) {
 	_, err = o.Complete(context.Background(), "system", "prompt")
 	assert.EqualError(t, err, `ollama: 404 Not Found: model "llama-missing" not found, try pulling it first`)
 }
+
+func TestDefaultsAreTheOnesConfigShows(t *testing.T) {
+	spec, ok := config.Lookup(config.KindLLM, "ollama")
+	require.True(t, ok)
+	assert.Equal(t, DefaultModel, spec.Defaults["model"])
+	assert.Equal(t, DefaultBaseURL, spec.Defaults["base_url"])
+}

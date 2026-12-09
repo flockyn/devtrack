@@ -27,6 +27,8 @@ func registerHosts() {
 	Register(KindHost, "github", host("Base URL of GitHub Enterprise Server; leave it out for github.com.", "token"))
 }
 
+// registerLLMs registers the LLM plugins' specs. Their defaults copy each
+// plugin's DefaultModel and DefaultBaseURL, which its tests hold to these.
 func registerLLMs() {
 	llm := func(model, baseURL string, required ...string) Spec {
 		return Spec{

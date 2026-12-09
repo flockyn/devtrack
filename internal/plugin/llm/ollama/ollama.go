@@ -27,6 +27,12 @@ func init() {
 	})
 }
 
+// The model and server URL when the [llm] section gives none.
+const (
+	DefaultModel   = "llama3.2"
+	DefaultBaseURL = "http://localhost:11434"
+)
+
 // LLM completes prompts with a model served by Ollama.
 type LLM struct {
 	api    string // base URL of the Ollama server
@@ -38,8 +44,8 @@ type LLM struct {
 // server URL when it gives none.
 func New(s config.Section) (*LLM, error) {
 	return &LLM{
-		api:    strings.TrimSuffix(cmp.Or(s.String("base_url"), "http://localhost:11434"), "/"),
-		model:  cmp.Or(s.String("model"), "llama3.2"),
+		api:    strings.TrimSuffix(cmp.Or(s.String("base_url"), DefaultBaseURL), "/"),
+		model:  cmp.Or(s.String("model"), DefaultModel),
 		client: &http.Client{Timeout: llm.Timeout},
 	}, nil
 }

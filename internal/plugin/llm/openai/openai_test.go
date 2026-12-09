@@ -108,3 +108,10 @@ func TestCompleteFailsOnAReplyWithoutChoices(t *testing.T) {
 	_, err = o.Complete(context.Background(), "system", "prompt")
 	assert.EqualError(t, err, "openai: the reply has no choices")
 }
+
+func TestDefaultsAreTheOnesConfigShows(t *testing.T) {
+	spec, ok := config.Lookup(config.KindLLM, "openai")
+	require.True(t, ok)
+	assert.Equal(t, DefaultModel, spec.Defaults["model"])
+	assert.Equal(t, DefaultBaseURL, spec.Defaults["base_url"])
+}
