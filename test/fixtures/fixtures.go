@@ -61,6 +61,9 @@
 // Terminal UI screen goldens live under tui/; rewrite them with
 // "go test ./internal/tui -update".
 //
+// [Read] returns a file of the repository, and [CarriesBrand] and
+// [UsesSiteAssets] check the pages served from docs/.
+//
 // Samples of every frozen format at version 1 live under v1/. They pin what
 // 1.x must keep reading: never edit one, only add.
 //

@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 // root is the repository, relative to this package.
@@ -24,25 +24,6 @@ const (
 	rawClose = "<!-- {% endraw %} -->"
 )
 
-// guides returns the Markdown guides under docs/guides, relative to the repository.
-func guides(t *testing.T) []string {
-	t.Helper()
-	files, err := filepath.Glob(filepath.Join(root, "docs", "guides", "*.md"))
-	require.NoError(t, err)
-	for i, f := range files {
-		files[i] = "docs/guides/" + filepath.Base(f)
-	}
-	return files
-}
-
-// read returns the file at path, relative to the repository.
-func read(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, path))
-	require.NoError(t, err)
-	return string(b)
-}
-
 // target returns the path that target, linked from the document at from, names.
 func target(from, link string) string {
 	return filepath.Join(root, filepath.Dir(from), filepath.FromSlash(link))
@@ -51,7 +32,7 @@ func target(from, link string) string {
 // linkedDocs returns the documents whose relative links are checked.
 func linkedDocs(t *testing.T) []string {
 	t.Helper()
-	return append([]string{"README.md", "docs/README.md", "docs/index.html", "deploy/n8n/README.md"}, guides(t)...)
+	return append([]string{"README.md", "docs/README.md", "docs/index.html", "deploy/n8n/README.md"}, fixtures.Guides(t)...)
 }
 
 var (
@@ -69,7 +50,7 @@ var (
 // leaving out code, absolute URLs and links within the page.
 func relativeLinks(t *testing.T, path string) []string {
 	t.Helper()
-	text := codeSpan.ReplaceAllString(fence.ReplaceAllString(read(t, path), ""), "")
+	text := codeSpan.ReplaceAllString(fence.ReplaceAllString(fixtures.Read(t, path), ""), "")
 	var links []string
 	for _, re := range []*regexp.Regexp{mdLink, hrefLink} {
 		for _, m := range re.FindAllStringSubmatch(text, -1) {
@@ -111,7 +92,7 @@ func TestRelativeLinksResolve(t *testing.T) {
 func TestGuideLinksStayOnGitHubPages(t *testing.T) {
 	t.Parallel()
 	docs := filepath.Join(root, "docs") + string(filepath.Separator)
-	for _, guide := range guides(t) {
+	for _, guide := range fixtures.Guides(t) {
 		for _, link := range relativeLinks(t, guide) {
 			assert.True(t, strings.HasPrefix(target(guide, link), docs),
 				"%s links to %s, outside docs/, which GitHub Pages does not serve; use a github.com URL", guide, link)
@@ -121,8 +102,8 @@ func TestGuideLinksStayOnGitHubPages(t *testing.T) {
 
 func TestGuidesWithTemplatesAreRawForLiquid(t *testing.T) {
 	t.Parallel()
-	for _, guide := range guides(t) {
-		outside, rest := "", read(t, guide)
+	for _, guide := range fixtures.Guides(t) {
+		outside, rest := "", fixtures.Read(t, guide)
 		for {
 			before, inside, found := strings.Cut(rest, rawOpen)
 			outside += before
@@ -146,7 +127,7 @@ func TestEveryGuideIsLinkedFromReadmeAndLandingPage(t *testing.T) {
 		"configuration", "formats", "install", "manual-entries", "plugins", "privacy", "remote-mode",
 	}
 	var got []string
-	for _, guide := range guides(t) {
+	for _, guide := range fixtures.Guides(t) {
 		got = append(got, strings.TrimSuffix(filepath.Base(guide), ".md"))
 	}
 	assert.ElementsMatch(t, want, got)
@@ -165,7 +146,7 @@ func guideKeys(t *testing.T) (core []string, plugins map[config.Kind]map[string]
 	t.Helper()
 	plugins = map[config.Kind]map[string][]string{}
 	section, plugin := "", ""
-	for line := range strings.Lines(read(t, "docs/guides/configuration.md")) {
+	for line := range strings.Lines(fixtures.Read(t, "docs/guides/configuration.md")) {
 		switch {
 		case strings.HasPrefix(line, "### "):
 			section, plugin = "", ""
@@ -259,7 +240,7 @@ func sectionOf(text, heading string) string {
 func TestFormatsGuideDocumentsEveryEventField(t *testing.T) {
 	t.Parallel()
 	var documented []string
-	for line := range strings.Lines(sectionOf(read(t, "docs/guides/formats.md"), "## Events")) {
+	for line := range strings.Lines(sectionOf(fixtures.Read(t, "docs/guides/formats.md"), "## Events")) {
 		first, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), "|")
 		if !strings.HasPrefix(line, "|") {
 			continue

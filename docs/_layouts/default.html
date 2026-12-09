@@ -1,72 +1,51 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" class="guide-page">
 <head>
-    <meta charset="UTF-8">
+    <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ page.title | default: site.title }} · DevTrack</title>
     <meta name="description" content="{{ site.description }}">
     <link rel="icon" type="image/svg+xml" href="../logo.svg">
-    <script src="https://cdn.tailwindcss.com?plugins=typography"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                },
-            },
-        }
-    </script>
-    <style>
-        body { background-color: #000; }
-        .prose pre { background-color: #0a0a0a; border: 1px solid rgba(255,255,255,0.08); }
-        .prose :not(pre) > code { color: #a5b4fc; }
-        .prose :not(pre) > code::before, .prose :not(pre) > code::after { content: none; }
-        .prose table { display: block; overflow-x: auto; }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../site.css">
+    <script src="../site.js" defer></script>
 </head>
-<body class="text-gray-100 selection:bg-indigo-500/30 font-sans antialiased">
+<body>
 
-    <nav class="sticky top-0 z-50 backdrop-blur-md bg-black/50 border-b border-white/5">
-        <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
-            <a href="../" class="flex items-center gap-2.5 flex-shrink-0">
-                <img src="../logo.svg" alt="DevTrack" class="w-7 h-7">
-                <span class="font-bold tracking-tight">DevTrack</span>
+    <nav class="nav" id="nav">
+        <div class="wrap nav-in">
+            <a href="../" class="brand" aria-label="DevTrack home">
+                <svg class="mark" width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg>
+                <span class="wordmark">devtrack</span>
             </a>
-            <div class="flex items-center gap-4 text-sm text-gray-400 overflow-x-auto">
-                <a href="install.html" class="hover:text-white transition-colors">Install</a>
-                <a href="configuration.html" class="hover:text-white transition-colors">Configuration</a>
-                <a href="plugins.html" class="hover:text-white transition-colors">Plugins</a>
-                <a href="manual-entries.html" class="hover:text-white transition-colors whitespace-nowrap">Manual entries</a>
-                <a href="remote-mode.html" class="hover:text-white transition-colors whitespace-nowrap">Remote mode</a>
-                <a href="privacy.html" class="hover:text-white transition-colors">Privacy</a>
+            <div class="nav-links">
+                <a href="../#how" class="navlink wide">How it works</a>
+                <a href="../#privacy" class="navlink wide">Privacy</a>
+                <a href="../#guides" class="navlink wide on">Guides</a>
+                <a href="https://github.com/flockyn/devtrack" class="navlink">GitHub</a>
+                <a href="../#install" class="btn">Install</a>
             </div>
+        </div>
+        <div class="wrap guide-strip" role="navigation" aria-label="Guides">
+            {% assign guides = "install:Install,configuration:Configuration,plugins:Plugins,manual-entries:Manual entries,remote-mode:Remote mode,privacy:Privacy,formats:Formats" | split: "," %}
+            {% for guide in guides %}{% assign g = guide | split: ":" %}{% capture url %}/guides/{{ g[0] }}.html{% endcapture %}
+            <a href="{{ g[0] }}.html"{% if page.url == url %} class="on" aria-current="page"{% endif %}>{{ g[1] }}</a>
+            {% endfor %}
         </div>
     </nav>
 
-    <main class="max-w-3xl mx-auto px-6 py-16">
-        <article class="prose prose-invert prose-indigo max-w-none prose-headings:tracking-tight prose-a:text-indigo-300">
+    <main class="wrap guide-main">
+        <article class="prose">
 {{ content }}
         </article>
     </main>
 
-    <footer class="border-t border-white/5">
-        <div class="max-w-5xl mx-auto px-6 py-12 flex flex-col md:flex-row justify-between items-center gap-6">
-            <div class="flex items-center gap-2.5">
-                <img src="../logo.svg" alt="DevTrack" class="w-6 h-6 opacity-80">
-                <span class="text-sm text-gray-500">DevTrack · MIT License</span>
-            </div>
-            <div class="flex items-center gap-6 text-sm text-gray-500">
-                <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">GitHub</a>
-                <span class="text-gray-800">·</span>
-                <a href="https://github.com/flockyn/devtrack/releases" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">Releases</a>
-            </div>
+    <footer class="footer">
+        <div class="wrap footer-in">
+            <span class="footer-brand"><svg width="18" height="18" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="currentColor"/></svg><span class="mono">devtrack</span> · MIT License</span>
+            <span class="footer-links"><a href="https://github.com/flockyn/devtrack">GitHub</a><a href="https://github.com/flockyn/devtrack/releases">Releases</a><a href="../#guides">Guides</a></span>
         </div>
     </footer>
 </body>
