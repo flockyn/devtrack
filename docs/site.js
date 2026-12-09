@@ -151,7 +151,8 @@
         });
     }
 
-    // How it works: on wide screens it pins under the nav and steps through the stages.
+    // How it works: on wide screens tall enough to show all of it under the nav,
+    // it pins there and steps through the stages.
     var how = byId('how');
     if (how) {
         var inner = byId('how-in');
@@ -161,13 +162,19 @@
         var pin = false;
         var top = 0;
         var gap = 0;
-        settles.push(function () {
-            pin = wide.matches && !still.matches;
-            how.classList.toggle('pinned', pin);
+        var fit = function () {
             top = parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 64;
+            pin = false;
+            if (wide.matches && !still.matches) {
+                how.classList.add('pinned');
+                pin = inner.offsetHeight <= window.innerHeight - top;
+            }
+            how.classList.toggle('pinned', pin);
             gap = parseFloat(getComputedStyle(how).paddingBottom) || 0;
-        });
+        };
+        settles.push(fit);
         if (wide.addEventListener) wide.addEventListener('change', settle);
+        window.addEventListener('resize', fit);
         measures.push(function () {
             var progress = 1;
             if (pin) {
