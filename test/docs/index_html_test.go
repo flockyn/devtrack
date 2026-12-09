@@ -103,13 +103,16 @@ func TestDemoFitsWithoutScrollingFromLaptopsDownTo640(t *testing.T) {
 	require.NotNil(t, m, "%s does not set the smallest scale of the demo", script)
 	smallest, err := strconv.ParseFloat(m[1], 64)
 	require.NoError(t, err)
-	assert.GreaterOrEqual(t, smallest, 0.5, "the demo should not shrink much below 0.6 before it scrolls")
-	for _, width := range []float64{1440, 1280, 1100, 1024, 900, 760, 640} {
+	assert.InDelta(t, 0.575, smallest, 0.03, "the demo should shrink to about 0.575 before it scrolls")
+	scale := func(width float64) float64 {
 		p := pad
 		if width < 760 {
 			p = phonePad
 		}
-		scale := math.Min(1, (width-2*p)/demo)
-		assert.GreaterOrEqual(t, scale, smallest, "at %vpx the demo would scroll instead of fitting (scale %.3f)", width, scale)
+		return math.Min(1, (width-2*p)/demo)
 	}
+	for _, width := range []float64{1440, 1280, 1100, 1024, 900, 760, 640} {
+		assert.GreaterOrEqual(t, scale(width), smallest, "at %vpx the demo would scroll instead of fitting (scale %.3f)", width, scale(width))
+	}
+	assert.Less(t, scale(390), smallest, "at 390px the demo should scroll rather than shrink to %.3f", scale(390))
 }
