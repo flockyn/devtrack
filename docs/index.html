@@ -94,38 +94,92 @@
             </div>
         </dialog>
 
-        <div class="wrap">
+        <section id="see" class="how">
+            <div class="wrap how-in" id="how-in">
+                <h2 class="big">One day,<br> <span class="quiet">start to finish.</span></h2>
+                <div class="day">
+                    <div class="day-steps">
+                        <div class="bar" aria-hidden="true"><div class="bar-fill" id="how-bar"></div></div>
+                        <ol class="steps">
+                            <li><button type="button" class="step" data-step="0"><span class="t">09:30</span><span class="h">You commit as usual</span><span class="b">A Git hook records it, only in your folders and only for your email. Nothing leaves your machine yet.</span></button></li>
+                            <li><button type="button" class="step" data-step="1"><span class="t">10:00</span><span class="h">Add what Git can’t see</span><span class="b">One line from the terminal, the Today view or Telegram: <code>@ Planning 10:00-11:00</code>.</span></button></li>
+                            <li><button type="button" class="step" data-step="2"><span class="t">17:00</span><span class="h">The daily run writes it up</span><span class="b">Branches are matched to their merge requests, and an AI merges the day into your log, keeping every line you wrote.</span></button></li>
+                            <li><button type="button" class="step" data-step="3"><span class="t">17:01</span><span class="h">It lands where you read</span><span class="b">Telegram, Google Drive, a webhook or a folder, and always in a Git repository you own.</span></button></li>
+                        </ol>
+                    </div>
+                    <div class="stage" id="day-stage">
+                        <figure class="frame" data-frame="0">
+                            <div class="frame-in"><div class="fit">
+                                <div class="term" data-screen="today_commit" role="img" aria-label="The Today view with the commit selected: commits come from Git and are read-only"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today                                                                      <span class="r">‹ </span>Tue 08  <span class="w a">[Wed 09 3]</span>
 
-        <section id="how" class="how">
-            <div class="how-in" id="how-in">
-                <p class="kicker">How it works</p>
-                <h2>From commits to a written log</h2>
-                <p class="intro">Hooks record what you do in the folders you choose. Once a day an AI merges it into a log in a Git repository <span class="hi">you own</span>, keeping every line you wrote by hand. Metadata only, never source code.</p>
-                <div class="bar" aria-hidden="true"><div class="bar-fill" id="how-bar"></div></div>
-                <ol class="steps">
-                    <li class="step">
-                        <p class="step-label">01 · Record</p>
-                        <p>Commits, merges, rewrites and pushes, for your email addresses only. The hooks never touch the network.</p>
-                        <code class="k-commit">git commit → event</code>
-                    </li>
-                    <li class="step">
-                        <p class="step-label">02 · Look up</p>
-                        <p>Once a day, the day's branches are matched to merge and pull requests, waiting for a VPN if needed.</p>
-                        <code class="k-meeting">branch → MR / PR</code>
-                    </li>
-                    <li class="step">
-                        <p class="step-label">03 · Write</p>
-                        <p>An AI merges the day into its section of your log, in your template. Hand-written lines must survive.</p>
-                        <code>## Tuesday - Dec_01</code>
-                    </li>
-                    <li class="step">
-                        <p class="step-label">04 · Deliver</p>
-                        <p>Committed to your log repo, then sent where you want it. Locally, or from your own n8n with <a href="guides/remote-mode.html">remote mode</a>.</p>
-                        <code class="accent">Telegram · Drive · webhook</code>
-                    </li>
-                </ol>
+3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+  <span class="d">08:00      </span>  ● work      Review backlog                                               <span class="d">manual</span>  <span class="a">#app</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">09:30      </span><span class="s">  </span><span class="c s">● commit  </span><span class="s">  Fix login </span><span class="d s">app · main</span><span class="s">                                         </span><span class="d s">git   </span><span class="s">  </span><span class="a s">#app</span>
+  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VPN access                                       <span class="d">manual</span>  <span class="a">    </span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="r">│</span> Fix login<span class="d"> · </span><span class="c">commit</span><span class="d"> · </span>09:30<span class="d"> · </span><span class="a">#app</span>                                                                <span class="r">│</span>
+<span class="r">│</span> <span class="d">Commits come from Git and are read-only.</span>                                                         <span class="r">│</span>
+<span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                    <span class="d">not reported yet</span>
+←→ <span class="r">day</span>  ↑↓ <span class="r">select │ </span>i <span class="r">quick add</span>  a <span class="r">form</span>  e <span class="r">edit</span>  d <span class="r">delete │ </span>p <span class="r">preview</span>  r <span class="r">run</span>  s <span class="r">status</span>  c <span class="r">settings</span>
+? <span class="r">help</span>  q <span class="r">quit</span></pre></div>
+                            </div></div>
+                            <figcaption>09:30 · The Today view: the commit is there, recorded locally.</figcaption>
+                        </figure>
+                        <figure class="frame" data-frame="1">
+                            <div class="frame-in"><div class="fit" data-screen-slot="quick_add"></div></div>
+                            <figcaption>10:00 · Quick add reads the line before you press enter.</figcaption>
+                        </figure>
+                        <figure class="frame" data-frame="2">
+                            <div class="frame-in"><div class="cards">
+                                <pre class="card run"><span class="t-faint">17:00 · from the schedule</span>
+<span class="t-faint">~</span> devtrack daily
+<span class="k-next">✓</span> 4 events for Wed 2026-12-09
+<span class="k-next">✓</span> app main <span class="t-faint">→</span> <span class="k-commit">!42 Fix login</span> (merged)
+<span class="k-next">✓</span> day merged into the week's log, your lines kept
+<span class="k-next">✓</span> pushed to your log repo</pre>
+                                <div class="card log">
+                                    <p class="file">logs/2026/2026_W50_Dec_07-Dec_11.md</p>
+                                    <p class="log-h">## Wednesday - Dec_09</p>
+                                    <ul><li>Fixed login on app (<span class="k-commit">!42</span>, merged)</li><li>Planning meeting, 10:00-11:00</li><li>Blocked: waiting for VPN access</li></ul>
+                                </div>
+                            </div></div>
+                            <figcaption>17:00 · The daily run, then the week’s log file in your repo.</figcaption>
+                        </figure>
+                        <figure class="frame" data-frame="3">
+                            <div class="frame-in"><div class="cards narrow">
+                                <div class="card chat">
+                                    <div class="chat-head"><span>Telegram · your DevTrack bot</span><span>17:01</span></div>
+                                    <div class="chat-body"><div class="bubble"><p class="log-h">Wednesday - Dec_09</p><p>• Fixed login on app (!42, merged)<br>• Planning meeting, 10:00-11:00<br>• Blocked: waiting for VPN access</p></div></div>
+                                </div>
+                                <div class="pills"><span class="tag">✓ committed to your log repo</span><span class="tag">✓ Google Drive · W50.docx</span><span class="tag">✓ webhook</span></div>
+                            </div></div>
+                            <figcaption>17:01 · The same day, delivered.</figcaption>
+                        </figure>
+                    </div>
+                </div>
             </div>
         </section>
+
+        <div class="wrap">
+
 
         <section id="why" class="block">
             <p class="kicker">Why DevTrack</p>
@@ -214,36 +268,6 @@ devtrack doctor    <span class="t-dim"># check the whole setup</span></pre>
 <span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
 <span class="r">│</span> Review backlog<span class="d"> · </span>work<span class="d"> · </span>08:00<span class="d"> · </span><span class="a">#app</span>                                                             <span class="r">│</span>
 <span class="r">│</span> e<span class="d"> edit · </span>d<span class="d"> delete</span>                                                                                <span class="r">│</span>
-<span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
-
-                                                                                    <span class="d">not reported yet</span>
-←→ <span class="r">day</span>  ↑↓ <span class="r">select │ </span>i <span class="r">quick add</span>  a <span class="r">form</span>  e <span class="r">edit</span>  d <span class="r">delete │ </span>p <span class="r">preview</span>  r <span class="r">run</span>  s <span class="r">status</span>  c <span class="r">settings</span>
-? <span class="r">help</span>  q <span class="r">quit</span></pre></div>
-        <div class="term" data-screen="today_commit" role="img" aria-label="The Today view with the commit selected: commits come from Git and are read-only"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today                                                                      <span class="r">‹ </span>Tue 08  <span class="w a">[Wed 09 3]</span>
-
-3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
-<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
-  <span class="d">08:00      </span>  ● work      Review backlog                                               <span class="d">manual</span>  <span class="a">#app</span>
-<span class="a s">▌</span><span class="s"> </span><span class="d s">09:30      </span><span class="s">  </span><span class="c s">● commit  </span><span class="s">  Fix login </span><span class="d s">app · main</span><span class="s">                                         </span><span class="d s">git   </span><span class="s">  </span><span class="a s">#app</span>
-  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VPN access                                       <span class="d">manual</span>  <span class="a">    </span>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-<span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
-<span class="r">│</span> Fix login<span class="d"> · </span><span class="c">commit</span><span class="d"> · </span>09:30<span class="d"> · </span><span class="a">#app</span>                                                                <span class="r">│</span>
-<span class="r">│</span> <span class="d">Commits come from Git and are read-only.</span>                                                         <span class="r">│</span>
 <span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
 
                                                                                     <span class="d">not reported yet</span>

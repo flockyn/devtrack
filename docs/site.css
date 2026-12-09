@@ -138,22 +138,58 @@ h2 { margin: 0 0 48px; font-size: 40px; font-weight: 700; letter-spacing: -0.02e
 .note a, .step a { text-decoration: underline; text-underline-offset: 2px; }
 .note code { color: var(--soft); }
 
-.how { padding: 0 0 112px; }
-.how h2 { margin-bottom: 20px; }
-.intro { margin: 0 0 40px; font-size: 18px; line-height: 1.6; color: var(--muted); max-width: 720px; }
-.hi { color: var(--text); }
-.bar { height: 2px; background: var(--line); }
-.bar-fill { height: 2px; width: 100%; background: var(--amber); }
-.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-.step { padding: 28px 24px 8px 0; transition: opacity .35s; }
-.step p { margin: 0 0 18px; font-size: 15px; line-height: 1.6; color: var(--muted); }
-.step .step-label { margin-bottom: 14px; font: 13px var(--mono); color: var(--amber); transition: color .35s; }
-.how.pinned { height: 1700px; }
-.how.pinned .how-in { position: sticky; top: var(--nav); padding-top: 40px; }
-.how.pinned .step-label { color: var(--dim); }
-.how.pinned .step.done .step-label { color: var(--amber); }
-.how.pinned .step.off { opacity: .6; }
-.step code { display: block; padding: 10px 12px; border-radius: 8px; background: var(--raised); font-size: 12px; }
+/* A picture scaled to the width of its box by the script, or scrolled without it. */
+.fit { max-width: 100%; overflow-x: auto; border-radius: 10px; }
+.fit.scaled { overflow: hidden; border-radius: 0; }
+.fit.scaled .term { transform-origin: 0 0; }
+
+/* One day: four steps beside the picture of the one in view. */
+.how { position: relative; }
+.how-in { padding-top: 72px; padding-bottom: 96px; }
+.big { margin: 0 0 48px; font-size: clamp(36px, 5.4vw, 68px); font-weight: 500; line-height: 1.02; letter-spacing: -0.04em; }
+.day { display: flex; flex-wrap: wrap; gap: 40px 56px; align-items: flex-start; }
+.day-steps { flex: 1 1 320px; max-width: 400px; position: relative; padding-left: 20px; }
+.bar { position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; background: var(--line); }
+.bar-fill { width: 2px; height: 100%; background: var(--amber); transition: height .3s; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.step { display: grid; gap: 4px; width: 100%; padding: 14px 0 14px 16px; border: 0; background: none; text-align: left; color: inherit; font: inherit; cursor: pointer; transition: opacity .3s; }
+.how .step.off, .how.pinned .step.off { opacity: .6; }
+.step:hover { opacity: .85; }
+.step .t { font: 12px var(--mono); color: var(--faint); }
+.step.on .t { color: var(--amber); }
+.step .h { font-size: 18px; font-weight: 500; color: var(--text); }
+.step .b { font-size: 15px; line-height: 1.6; color: var(--muted); }
+.step code { color: var(--text); font-size: 14px; white-space: nowrap; }
+.stage { flex: 999 1 560px; min-width: 0; display: grid; }
+.frame { margin: 0; min-width: 0; }
+.day-js .frame { grid-area: 1 / 1; visibility: hidden; opacity: 0; transition: opacity .35s, visibility .35s; }
+.day-js .frame.on { visibility: visible; opacity: 1; }
+html:not(.day-js) .frame + .frame { margin-top: 32px; }
+.frame-in { min-height: 460px; display: flex; align-items: center; justify-content: center; padding: 20px; border-radius: 16px; border: 1px solid var(--line); background: #08090A; }
+.frame-in .fit { width: 100%; }
+.frame figcaption { margin: 14px 0 0; font-size: 14px; color: var(--dim); }
+.how.pinned { height: 2400px; }
+.how.pinned .how-in { position: sticky; top: var(--nav); padding-top: 32px; padding-bottom: 24px; }
+.how.pinned .big { margin-bottom: 32px; font-size: clamp(36px, 4.2vw, 60px); }
+.how.pinned .step { padding-top: 8px; padding-bottom: 8px; }
+.how.pinned .step .b { font-size: 14px; line-height: 1.5; }
+.how.pinned .frame-in { min-height: 420px; }
+.cards { width: 100%; max-width: 640px; display: flex; flex-direction: column; gap: 14px; }
+.cards.narrow { max-width: 520px; }
+.card { margin: 0; padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.run { font-size: 13px; line-height: 1.8; color: var(--soft); overflow-x: auto; }
+.log { font-size: 14px; line-height: 1.75; }
+.log ul { margin: 0; padding-left: 18px; color: var(--soft); }
+.file { margin: 0 0 6px; font: 12px var(--mono); color: var(--faint); overflow-wrap: anywhere; }
+.log-h { margin: 0 0 6px; font-weight: 600; }
+.chat { padding: 0; overflow: hidden; }
+.chat-head { display: flex; justify-content: space-between; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.chat-body { display: flex; padding: 16px; }
+.bubble { padding: 12px 14px; border-radius: 12px 12px 12px 4px; background: var(--sel); font-size: 14px; line-height: 1.7; }
+.bubble p { margin: 0; color: var(--soft); }
+.bubble .log-h { color: var(--text); }
+.pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--soft); font-size: 13px; }
 
 .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; }
 .feature { border-top: 1px solid var(--line-strong); padding-top: 20px; }
@@ -257,7 +293,9 @@ html:not(.js) .os-tabs, html:not(.js) .copy, .js .panel-label { display: none; }
     .hero-in { padding-top: 56px; padding-bottom: 8px; }
     .lede { font-size: 17px; }
     h2 { font-size: 30px; margin-bottom: 32px; }
-    .block, .how { padding-bottom: 80px; }
+    .block { padding-bottom: 80px; }
+    .how-in { padding-top: 48px; padding-bottom: 72px; }
+    .frame-in { min-height: 0; padding: 12px; }
     .privacy { grid-template-columns: 1fr; }
     .privacy-col { padding: 24px 20px; }
     .privacy-col.no { border-left: 0; border-top: 1px solid var(--line); }

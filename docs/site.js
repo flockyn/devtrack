@@ -60,6 +60,30 @@
         return term;
     };
 
+    // A picture fills the width of its box, scaled down from the terminal's
+    // size; a box named for a screen gets a copy of it. Without the script
+    // the box scrolls.
+    document.querySelectorAll('[data-screen-slot]').forEach(function (box) {
+        var term = screen(box.dataset.screenSlot);
+        if (term) box.appendChild(term);
+    });
+    var fitBox = function (box) {
+        var term = box.querySelector('.term');
+        if (!term) return;
+        var scale = Math.min(1, box.clientWidth / term.offsetWidth);
+        term.style.transform = 'scale(' + scale.toFixed(4) + ')';
+        box.style.height = (term.offsetHeight * scale).toFixed(1) + 'px';
+    };
+    var boxes = document.querySelectorAll('.fit');
+    if (window.ResizeObserver) {
+        // A picture's new size can change what fits under the nav: settle again.
+        var watch = new ResizeObserver(function (entries) {
+            entries.forEach(function (e) { fitBox(e.target); });
+            settle();
+        });
+        boxes.forEach(function (box) { box.classList.add('scaled'); watch.observe(box); });
+    }
+
     // Zoom: a tile opens its picture in a dialog that closes on Close, esc
     // or a click outside the picture.
     var zoom = byId('zoom');
@@ -109,17 +133,21 @@
         });
     }
 
-    // How it works: on wide screens tall enough to show all of it under the nav,
-    // it pins there and steps through the stages.
-    var how = byId('how');
+    // One day: on wide screens tall enough to show it under the nav, it pins
+    // there and steps through the day as the page scrolls; a step's button
+    // scrolls to it. Elsewhere a step's button shows its picture.
+    var how = byId('see');
     if (how) {
         var inner = byId('how-in');
         var bar = byId('how-bar');
-        var steps = how.querySelectorAll('.step');
-        var wide = window.matchMedia('(min-width: 760px)');
+        var steps = Array.prototype.slice.call(how.querySelectorAll('.step'));
+        var frames = Array.prototype.slice.call(how.querySelectorAll('.frame'));
+        var wide = window.matchMedia('(min-width: 900px)');
         var pin = false;
         var top = 0;
-        var gap = 0;
+        var picked = 0;
+        root.classList.add('day-js');
+        var span = function () { return Math.max(1, how.offsetHeight - inner.offsetHeight); };
         var fit = function () {
             top = parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 64;
             pin = false;
@@ -128,24 +156,36 @@
                 pin = inner.offsetHeight <= window.innerHeight - top;
             }
             how.classList.toggle('pinned', pin);
-            gap = parseFloat(getComputedStyle(how).paddingBottom) || 0;
         };
         settles.push(fit);
         if (wide.addEventListener) wide.addEventListener('change', settle);
         window.addEventListener('resize', fit);
+        steps.forEach(function (step, k) {
+            step.addEventListener('click', function () {
+                if (pin) {
+                    var start = how.getBoundingClientRect().top + window.scrollY - top;
+                    window.scrollTo({ top: start + span() * (k + 0.5) / steps.length, behavior: still.matches ? 'auto' : 'smooth' });
+                } else {
+                    picked = k;
+                    queue();
+                }
+            });
+        });
         measures.push(function () {
-            var progress = 1;
+            var at = picked;
             if (pin) {
-                var box = how.getBoundingClientRect();
-                progress = clamp((top - box.top) / Math.max(1, box.height - inner.offsetHeight - gap));
+                var progress = clamp((top - how.getBoundingClientRect().top) / span());
+                at = Math.min(steps.length - 1, Math.floor(progress * steps.length));
             }
-            var at = pin ? Math.min(steps.length - 1, Math.floor(progress * steps.length)) : -1;
             return function () {
-                bar.style.width = (progress * 100).toFixed(1) + '%';
+                bar.style.height = ((at + 1) * 100 / steps.length) + '%';
                 steps.forEach(function (s, k) {
-                    s.classList.toggle('done', at >= 0 && k <= at);
-                    s.classList.toggle('off', at >= 0 && k !== at);
+                    s.classList.toggle('on', k === at);
+                    s.classList.toggle('off', k !== at);
+                    if (k === at) s.setAttribute('aria-current', 'step');
+                    else s.removeAttribute('aria-current');
                 });
+                frames.forEach(function (f, k) { f.classList.toggle('on', k === at); });
             };
         });
     }
@@ -220,6 +260,7 @@
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
     if (still.addEventListener) still.addEventListener('change', settle);
+    if (document.fonts) document.fonts.ready.then(settle);
     settles.forEach(function (fn) { fn(); });
     measure();
 })();

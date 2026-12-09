@@ -3,6 +3,7 @@ package docs_test
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -218,4 +219,45 @@ func TestTUIPicturesAreTheRealTUI(t *testing.T) {
 			assert.True(t, strings.HasPrefix(head, " › Today"), "the %s picture's crumb does not name today: %q", name, head)
 		}
 	}
+}
+
+// oneDay returns the pinned "One day" section.
+func oneDay(t *testing.T) string {
+	t.Helper()
+	return element(t, fixtures.Read(t, page), `<section id="see" class="how">`, "\n        </section>")
+}
+
+func TestOneDayStepsFromACommitToTheTelegramMessage(t *testing.T) {
+	t.Parallel()
+	day := oneDay(t)
+	assert.Contains(t, day, `<h2 class="big">One day,<br> <span class="quiet">start to finish.</span></h2>`, "the section has no heading")
+	steps := regexp.MustCompile(`<button type="button" class="step" data-step="(\d)"><span class="t">([0-9:]+)</span><span class="h">([^<]+)</span>`).FindAllStringSubmatch(day, -1)
+	var got []string
+	for i, s := range steps {
+		assert.Equal(t, strconv.Itoa(i), s[1], "the steps are out of order")
+		got = append(got, s[2]+" "+s[3])
+	}
+	assert.Equal(t, []string{
+		"09:30 You commit as usual",
+		"10:00 Add what Git can’t see",
+		"17:00 The daily run writes it up",
+		"17:01 It lands where you read",
+	}, got, "the section does not walk through the day in four steps")
+}
+
+func TestOneDayPictureFollowsTheStep(t *testing.T) {
+	t.Parallel()
+	day := oneDay(t)
+	for k, want := range []string{
+		`<div class="term" data-screen="today_commit"`,
+		`<div class="fit" data-screen-slot="quick_add"></div>`,
+		"logs/2026/2026_W50_Dec_07-Dec_11.md",
+		"Telegram",
+	} {
+		frame := element(t, day, `<figure class="frame" data-frame="`+strconv.Itoa(k)+`">`, "</figure>")
+		assert.Contains(t, frame, want, "step %d's picture does not show what happens then", k)
+		assert.Contains(t, frame, "<figcaption>", "step %d's picture has no caption", k)
+	}
+	fixtures.Has(t, script, "frames.forEach(function (f, k) { f.classList.toggle('on', k === at); });", "does not show the picture of the step in view")
+	fixtures.Has(t, stylesheet, ".how.pinned .how-in { position: sticky; top: var(--nav);", "does not pin the section under the nav")
 }
