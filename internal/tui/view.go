@@ -186,9 +186,9 @@ func (m Model) list(source bool, width int) (rows []string, sel int) {
 }
 
 // window is the rows from start to end that show of n in room lines, sel
-// among them, starting from top when it can; a line above or below says how
-// many rows are hidden there. A room of 0 shows all.
-func window(n, sel, top, room int) (start, end int) {
+// among them, starting from m.top when it can; a line above or below says
+// how many rows are hidden there. A room of 0 shows all.
+func (m Model) window(n, sel, room int) (start, end int) {
 	if room <= 0 || n <= room {
 		return 0, n
 	}
@@ -203,7 +203,7 @@ func window(n, sel, top, room int) (start, end int) {
 		}
 		return start + lines - 1
 	}
-	start = max(0, min(top, sel, n-1))
+	start = max(0, min(m.top, sel, n-1))
 	for sel >= endFrom(start) {
 		start++
 	}
@@ -495,6 +495,6 @@ func (m Model) shownRows() (rows []string, start, end int) {
 		above, below := m.listFrame()
 		room = m.height - 1 - strings.Count(above, "\n") - strings.Count(below, "\n")
 	}
-	start, end = window(len(rows), sel, m.top, room)
+	start, end = m.window(len(rows), sel, room)
 	return rows, start, end
 }
