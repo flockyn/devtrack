@@ -131,6 +131,18 @@ func TestHeroColumnsMixTheScreens(t *testing.T) {
 	assert.Contains(t, cols[2], `data-zoom="today"`, "the third column has no Today view")
 }
 
+// The script measures the pictures instead of repeating their size from the
+// stylesheet.
+func TestScriptReadsThePictureSize(t *testing.T) {
+	t.Parallel()
+	m := regexp.MustCompile(`\.term \{ width: (\d+)px; height: (\d+)px;`).FindStringSubmatch(fixtures.Read(t, stylesheet))
+	require.NotNil(t, m, "%s does not size the TUI pictures", stylesheet)
+	for _, size := range m[1:] {
+		repeats := regexp.MustCompile(`\b` + size + `\b`).MatchString(fixtures.Read(t, script))
+		assert.False(t, repeats, "%s repeats the pictures' size %spx", script, size)
+	}
+}
+
 // The keyboard reaches the headline and the install box before the tiles.
 func TestHeroCopyComesBeforeTheTiles(t *testing.T) {
 	t.Parallel()

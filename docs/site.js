@@ -88,18 +88,20 @@
     var fitZoom = function () {
         var term = zoomFit.firstChild;
         if (!term) return;
-        var scale = Math.min(1, (window.innerWidth - 48) / 1124, (window.innerHeight - 120) / 660);
+        var width = term.offsetWidth;
+        var height = term.offsetHeight;
+        var scale = Math.min(1, (window.innerWidth - 48) / width, (window.innerHeight - 120) / height);
         term.style.transform = 'scale(' + scale.toFixed(4) + ')';
-        zoomFit.style.width = (1124 * scale).toFixed(1) + 'px';
-        zoomFit.style.height = (660 * scale).toFixed(1) + 'px';
+        zoomFit.style.width = (width * scale).toFixed(1) + 'px';
+        zoomFit.style.height = (height * scale).toFixed(1) + 'px';
     };
     var openZoom = function (tile) {
         var term = screen(tile.dataset.zoom);
         if (!term || !zoom.showModal) return;
         zoomFit.replaceChildren(term);
         byId('zoom-label').textContent = tile.getAttribute('aria-label').replace(/^Zoom: /, '');
-        fitZoom();
         zoom.showModal();
+        fitZoom();
     };
     if (zoom) {
         zoom.addEventListener('click', function (e) {
