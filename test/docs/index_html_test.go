@@ -141,3 +141,31 @@ func TestDemoHintsMatchTheTUI(t *testing.T) {
 		assert.Equal(t, want, got, "%s's %s hints differ from the TUI's %s screen", script, c.demo, c.golden)
 	}
 }
+
+// element returns the text of html from the first start through the first end
+// after it, failing the test when either is missing.
+func element(t *testing.T, html, start, end string) string {
+	t.Helper()
+	at := strings.Index(html, start)
+	require.GreaterOrEqual(t, at, 0, "no %s", start)
+	n := strings.Index(html[at:], end)
+	require.GreaterOrEqual(t, n, 0, "%s never ends with %s", start, end)
+	return html[at : at+n+len(end)]
+}
+
+func TestNavCarriesTheLogoTheSectionsAndAGitHubIcon(t *testing.T) {
+	t.Parallel()
+	nav := element(t, fixtures.Read(t, page), `<nav class="nav" id="nav">`, "</nav>")
+	assert.Contains(t, nav, fixtures.Bowl, "the nav does not show the logo")
+	for _, link := range []string{
+		`<a href="#see" class="navlink" data-section="see">One day</a>`,
+		`<a href="#readme" class="navlink" data-section="readme">How it works</a>`,
+		`<a href="#privacy" class="navlink" data-section="privacy">Privacy</a>`,
+		`<a href="#install" class="navlink" data-section="install">Install</a>`,
+	} {
+		assert.Contains(t, nav, link, "the nav does not link a section")
+	}
+	github := regexp.MustCompile(`<a href="https://github.com/flockyn/devtrack" class="icon-btn" aria-label="DevTrack on GitHub"[^>]*>\s*<svg[^>]*aria-hidden="true"`)
+	assert.True(t, github.MatchString(nav), "the nav has no labelled GitHub icon link")
+	fixtures.Has(t, stylesheet, ".nav { position: sticky; top: 0;", "does not keep the nav at the top")
+}
