@@ -126,21 +126,34 @@
             render(frames[i]);
             timer = setTimeout(function () { i = (i + 1) % frames.length; tick(); }, frames[i].dur);
         };
-        var play = function (on) {
+        // The loop runs unless motion is reduced, the user paused it, or it is
+        // off-screen or in a hidden tab; it resumes on the frame it stopped at.
+        var inView = true;
+        var run = function () {
+            var on = !still.matches && !paused && inView && !document.hidden;
+            if (on === playing) return;
             clearTimeout(timer);
             playing = on;
-            toggle.textContent = on ? '❚❚' : '▶';
-            toggle.setAttribute('aria-label', on ? 'Pause the demo' : 'Play the demo');
             if (on) tick();
         };
-        toggle.addEventListener('click', function () { paused = playing; play(!playing); });
+        toggle.addEventListener('click', function () {
+            paused = !paused;
+            toggle.textContent = paused ? '▶' : '❚❚';
+            toggle.setAttribute('aria-label', paused ? 'Play the demo' : 'Pause the demo');
+            run();
+        });
+        document.addEventListener('visibilitychange', run);
+        if (window.IntersectionObserver) {
+            new IntersectionObserver(function (entries) {
+                inView = entries[entries.length - 1].isIntersecting;
+                run();
+            }).observe(tui);
+        }
         settles.push(function () {
+            run();
             if (still.matches) {
-                play(false);
                 i = stillFrame;
                 render(frames[i]);
-            } else if (!playing && !paused) {
-                play(true);
             }
         });
 
