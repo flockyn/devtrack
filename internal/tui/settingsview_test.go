@@ -134,6 +134,30 @@ func TestADialogIsCentredInTheBody(t *testing.T) {
 	}
 }
 
+func TestNothingOfThePanesShowsBesideANarrowDialog(t *testing.T) {
+	for _, name := range []string{"add host", "validation error", "unsaved changes", "saved"} {
+		for _, width := range []int{60, 80} {
+			m := settingsModel(t, newConfig())
+			next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+			view := press(t, next.(Model), settingsScreens[name]...).View()
+			in := false
+			for _, l := range strings.Split(view, "\n") {
+				r := []rune(l)
+				in = in || strings.HasPrefix(string(r[min(2, len(r)):]), "╭")
+				if !in {
+					continue
+				}
+				left, right := string(r[:2]), string(r[min(len(r), width-2):])
+				assert.Equal(t, "", strings.TrimSpace(left+right), "%s at %d: blank beside the box: %q\n%s", name, width, l, view)
+				if strings.HasPrefix(string(r[2:]), "╰") {
+					break
+				}
+			}
+			assert.True(t, in, "%s at %d: a box:\n%s", name, width, view)
+		}
+	}
+}
+
 func TestSettingsFitsAShortTerminalByScrollingTheKeys(t *testing.T) {
 	c := newConfig()
 	c.data += "\n[[outputs]]\ntype = \"file\"\npath = \"~/a\"\n\n[[outputs]]\ntype = \"file\"\npath = \"~/b\"\n" +

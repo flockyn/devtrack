@@ -52,9 +52,12 @@ func (m Model) withDialog(body string, room int) string {
 	for i, b := range box {
 		if at+i < len(lines) {
 			l := lines[at+i]
-			before := ansi.Truncate(l, left-margin, "")
+			before, after := ansi.Truncate(l, left-margin, ""), ansi.TruncateLeft(l, left+width+margin, "")
+			if left <= 2 { // a column or two of the panes would only be a stray mark
+				before, after = "", ""
+			}
 			before += strings.Repeat(" ", left-lipgloss.Width(before))
-			lines[at+i] = before + b + strings.Repeat(" ", margin) + ansi.TruncateLeft(l, left+width+margin, "")
+			lines[at+i] = before + b + strings.Repeat(" ", margin) + after
 		}
 	}
 	return strings.Join(lines, "\n") + "\n"
