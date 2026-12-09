@@ -12,11 +12,18 @@ Sections           │ GITLAB · hosts[0]
   Outputs          │ 
   Archive          │ 
   Diffs            │ 
-
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ hosts[0].url                                                                 │
-│ Base URL, such as https://gitlab.example.com.                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ ╭─────────────────────────────────────────────────────────╮
+                   │ │ hosts[0].url                                            │
+                   │ │ Base URL, such as https://gitlab.example.com.           │
+                   │ ╰─────────────────────────────────────────────────────────╯
 
                                                                          ✓ valid
 ↑↓ key  tab section │ enter edit  space toggle  x reset to default

@@ -263,7 +263,7 @@ func TestAURLsPasswordIsMaskedWhileTyping(t *testing.T) {
 }
 
 func TestSecretsAreNeverShown(t *testing.T) {
-	m := section(t, newConfig(), 6)
+	m := sizedTo(t, section(t, newConfig(), 6), 120, 50)
 	m = press(t, m, key("enter"), key("down"))
 	assert.Equal(t, "▌ token *       ********", rowOf(t, m.View(), "token *"))
 	assert.NotContains(t, m.View(), secret)
@@ -356,7 +356,7 @@ func TestCtrlSInATextInputSetsItThenSaves(t *testing.T) {
 
 func TestSaveIsRefusedWhileTheConfigHasProblems(t *testing.T) {
 	c := newConfig()
-	m := press(t, section(t, c, 5), key("space"), key("ctrl+s"))
+	m := press(t, sizedTo(t, section(t, c, 5), 120, 50), key("space"), key("ctrl+s"))
 	assert.Empty(t, c.saved)
 	view := m.View()
 	assert.Contains(t, view, "Not saved: 1 problem")
@@ -471,7 +471,7 @@ func TestARefusedSaveAndLeaveDoesNotLeaveOnALaterSave(t *testing.T) {
 
 func TestSavingAScheduleChangeOffersToRunInstall(t *testing.T) {
 	c := newConfig()
-	m := press(t, setTime(t, c, "17:30"), key("ctrl+s"))
+	m := press(t, sizedTo(t, setTime(t, c, "17:30"), 120, 50), key("ctrl+s"))
 	assert.Contains(t, m.View(), "schedule.time changed: it takes effect after devtrack install runs again.")
 	assert.Contains(t, m.View(), "y run devtrack install  n later")
 
@@ -498,13 +498,13 @@ func TestSavingAChangeThatNeedsNoInstallOffersNothing(t *testing.T) {
 const telegramOutput = "\n[[outputs]]\ntype = \"telegram\"\ntoken = \"env:TG\"\nchat_id = 1\n"
 
 func TestSavingTheTimeZoneOrWhatStartsTheBotOffersToRunInstall(t *testing.T) {
-	m := press(t, settingsModel(t, newConfig()), key("enter"), key("ctrl+u"))
+	m := press(t, sizedTo(t, settingsModel(t, newConfig()), 120, 50), key("enter"), key("ctrl+u"))
 	m = press(t, m, keys(runes("UTC"), []tea.KeyMsg{key("enter"), key("ctrl+s")})...)
 	assert.Contains(t, m.View(), "timezone changed: it takes effect after devtrack install runs again.")
 
 	c := newConfig()
 	c.data += "\n[pipeline]\nmode = \"remote\"\nremote.webhook = \"https://n8n.example.com/x\"\n" + telegramOutput
-	m = press(t, section(t, c, 5), key("space"), key("ctrl+s"))
+	m = press(t, sizedTo(t, section(t, c, 5), 120, 50), key("space"), key("ctrl+s"))
 	require.Len(t, c.saved, 1)
 	assert.Contains(t, m.View(), "pipeline.mode changed: it takes effect after devtrack install runs again.", "local mode starts the bot")
 

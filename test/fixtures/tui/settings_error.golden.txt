@@ -9,15 +9,20 @@ Sections           │ PIPELINE · where the daily summary runs
 ▌ Pipeline ● ✗ 1   │ 
   Code hosts 2     │ 
   LLM anthropic    │ 
-  Outputs          │ 
-  Archive          │ 
-  Diffs            │ 
-
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ Not saved: 1 problem                                                         │
-│ pipeline.remote.webhook: missing; remote mode needs a webhook                │
-│ The file on disk is unchanged. Fix it here; n goes to each problem.          │
-╰──────────────────────────────────────────────────────────────────────────────╯
+  ╭──────────────────────────────────────────────────────────────────────────╮ 
+  │ Not saved: 1 problem                                                     │ 
+  │ pipeline.remote.webhook: missing; remote mode needs a webhook            │ 
+  │ The file on disk is unchanged. Fix it here; n goes to each problem.      │ 
+  ╰──────────────────────────────────────────────────────────────────────────╯ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
+                   │ 
 
 ● 1 unsaved change                                                   ✗ 1 problem
 ↑↓ key  tab section
