@@ -206,6 +206,7 @@ fixture days. Where n8n cannot do the same:
 `go test ./test/deploy/n8n` parses the exports, checks the webhook paths against what `devtrack daily` calls, and runs
 each Code node's JavaScript with Node.js (skipped when `node` is not installed): the signature checks against
 `internal/webhook`, `/add` against `devtrack add`'s events, and the daily report against local mode's merge with the
-same fake LLM answers. It also runs the lock's commands with `sh` and Git: runs that wait their turn, time out,
-fail or find a stale lock, and the push workflow's loop over its days. n8n itself is not started: there is no end-to-end run of the workflows, so the node wiring,
-credentials and the Telegram, Drive and LLM calls are checked by structure only. The Drive copy's Code nodes run for each format: the name, the Drive query, the export MIME type and the upload request.
+same fake LLM answers. It also runs the lock's commands with `sh` and Git: runs that wait their turn, time out, fail or
+find a stale lock, and the push workflow's loop over its days. n8n itself is not started: there is no end-to-end run of
+the workflows, so the node wiring, credentials and the Telegram, Drive and LLM calls are checked by structure only. The
+Drive copy's Code nodes run for each format: the name, the Drive query, the export MIME type and the upload request.
