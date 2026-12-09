@@ -326,7 +326,7 @@ func (m *Model) moveSel(key string) {
 const runTitle = "Daily run"
 
 // help is the Help panel's text.
-const help = `←/→  previous and next day
+const help = `←/→  previous and next day; → stops at today
 ↑/↓  select an entry
 a    add an entry in a form: tab completes the kind
      and project

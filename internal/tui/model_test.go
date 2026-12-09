@@ -344,6 +344,7 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("?"))
 
 	assert.Contains(t, m.View(), "Help")
+	assert.Contains(t, m.View(), "←/→  previous and next day; → stops at today")
 	assert.Regexp(t, `a +add an entry`, m.View())
 	assert.Regexp(t, `i +quick add`, m.View())
 	assert.Regexp(t, `e +edit the selected entry`, m.View())
@@ -352,7 +353,7 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 }
 
 func TestAPanelFillsTheBodyAndScrollsWhenLonger(t *testing.T) {
-	first, last := "←/→  previous and next day", "q    quit; esc closes a panel, the form or the prompt"
+	first, last := "←/→  previous and next day; → stops at today", "q    quit; esc closes a panel, the form or the prompt"
 	for _, size := range sizes {
 		width, height := size[0], size[1]
 		m := press(t, sizedTo(t, newModel(t, twoEntries()), width, height), key("?"))
