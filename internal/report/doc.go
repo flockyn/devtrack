@@ -94,8 +94,9 @@
 //
 // [Merger.Settings] lists what another machine needs to make the same
 // report, by path: the format's two templates under its name, the prompt as
-// prompt.md, and report.toml with the format name, the filename pattern and
-// the language, when one is set. The daily run publishes them to the log
-// repo's .devtrack/ directory. Local runs read their own config, not
+// prompt.md, and report.toml with the format name, the filename pattern,
+// the language when one is set, and drive, the format of n8n's Drive copy,
+// when one is set. The daily run publishes them to the log repo's
+// .devtrack/ directory. Local runs read their own config, not
 // .devtrack/.
 package report
