@@ -63,7 +63,7 @@ func TestSaveRefusesAFileChangedOnDiskUnlessOverwriting(t *testing.T) {
 	assert.Equal(t, "version = 1\ntimezone = \"UTC\"\n", readFile(t, path))
 }
 
-func TestSaveKeepsThePermissionsAndMakesAFileWithSecretsPrivate(t *testing.T) {
+func TestSaveKeepsTheOwnersPermissionsAndAlwaysMakesTheFilePrivate(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("file modes are Unix permissions")
 	}
@@ -73,19 +73,15 @@ func TestSaveKeepsThePermissionsAndMakesAFileWithSecretsPrivate(t *testing.T) {
 		return info.Mode().Perm()
 	}
 	was := "version = 1\n"
-	for _, perm := range []os.FileMode{0o600, 0o400, 0o640} {
+	for perm, want := range map[os.FileMode]os.FileMode{0o600: 0o600, 0o400: 0o400, 0o640: 0o600, 0o644: 0o600} {
 		path := savedFile(t, was, perm)
 		require.NoError(t, Save(path, []byte(was), []byte("version = 1\ntimezone = \"UTC\"\n")))
-		assert.Equal(t, perm, mode(path))
+		assert.Equal(t, want, mode(path), "from %o", perm)
 	}
 
 	path := savedFile(t, was, 0o640)
 	require.NoError(t, Save(path, []byte(was), []byte("version = 1\n[[hosts]]\ntype = \"github\"\ntoken = \"ghp_literal\"\n")))
 	assert.Equal(t, os.FileMode(0o600), mode(path), "a literal secret makes the file private")
-
-	path = savedFile(t, was, 0o640)
-	require.NoError(t, Save(path, []byte(was), []byte("version = 1\n[[hosts]]\ntype = \"github\"\ntoken = \"env:GH\"\n")))
-	assert.Equal(t, os.FileMode(0o640), mode(path), "a reference is no secret")
 }
 
 func TestSaveThroughASymlinkKeepsTheLinkAndChangesTheTarget(t *testing.T) {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
 
 	"github.com/flockyn/devtrack/internal/platform"
@@ -19,8 +18,7 @@ var ErrChanged = errors.New("the config file changed on disk since it was opened
 // Save writes data to path, which was read as was, once data passes the
 // check "config validate" makes; ErrChanged when the file changed since.
 func Save(path string, was, data []byte) error {
-	cfg, err := Parse(path, data)
-	if err != nil {
+	if _, err := Parse(path, data); err != nil {
 		return err
 	}
 	disk, err := os.ReadFile(path)
@@ -30,21 +28,21 @@ func Save(path string, was, data []byte) error {
 	if !bytes.Equal(disk, was) {
 		return ErrChanged
 	}
-	return write(path, data, cfg)
+	return write(path, data)
 }
 
 // Overwrite is Save whatever the file holds now.
 func Overwrite(path string, data []byte) error {
-	cfg, err := Parse(path, data)
-	if err != nil {
+	if _, err := Parse(path, data); err != nil {
 		return err
 	}
-	return write(path, data, cfg)
+	return write(path, data)
 }
 
 // write replaces path with data through a renamed temporary file, keeping
-// path's permissions, without group and other access when cfg holds a secret.
-func write(path string, data []byte, cfg *Config) error {
+// the owner's permissions; group and other access always goes, since Load
+// refuses a file others can read.
+func write(path string, data []byte) error {
 	path, err := filepath.EvalSymlinks(path) // replace a link's target, not the link
 	if err != nil {
 		return fmt.Errorf("save config: %w", err)
@@ -53,10 +51,7 @@ func write(path string, data []byte, cfg *Config) error {
 	if err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
-	perm := info.Mode().Perm()
-	if !reflect.DeepEqual(cfg, cfg.Masked()) {
-		perm &^= 0o077
-	}
+	perm := info.Mode().Perm() &^ 0o077
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return fmt.Errorf("save config: %w", err)
