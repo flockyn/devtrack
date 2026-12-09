@@ -146,6 +146,24 @@ func TestTheSelectedEntryShowsInABoxUnderTheList(t *testing.T) {
 	assert.NotContains(t, newModel(t, &fake{days: map[string][]event.Event{}}).View(), "╭", "no box on an empty day")
 }
 
+func TestTheBoxCutsALongProjectInsteadOfWrappingIt(t *testing.T) {
+	f := longNames()
+	f.days["2026-12-01"][0].Text = "Review the backlog"
+	view := sized(t, newModel(t, f), 60).View()
+
+	var box []string
+	for _, l := range strings.Split(view, "\n") {
+		if strings.HasPrefix(l, "│ ") {
+			box = append(box, l)
+		}
+	}
+	require.NotEmpty(t, box, view)
+	assert.Contains(t, box[0], "Review the backlog · work · 08:00 · #customer-porta…")
+	for _, l := range box {
+		assert.NotContains(t, l, "redesign", "no part of the project wraps")
+	}
+}
+
 // status returns the view's status line, the first after its last blank line.
 func status(view string) string {
 	lines := strings.Split(strings.TrimRight(view, "\n"), "\n")

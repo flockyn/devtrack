@@ -324,10 +324,18 @@ func (m Model) selectedBox(width int) string {
 		return ""
 	}
 	s, e := m.style, m.events[m.sel]
+	inner, sep := width-4, s.dim.Render(" · ")
 	text, _ := entryText(e)
-	parts := []string{text, s.kind(e.Label()).Render(e.Label()), e.When(m.day.Location())}
+	about := ansi.Wordwrap(strings.Join([]string{text, s.kind(e.Label()).Render(e.Label()), e.When(m.day.Location())}, sep), inner, "")
+	// The project, cut, ends the last line, or takes a line of its own.
 	if p := project(e); p != "" {
-		parts = append(parts, s.accent.Render(p))
+		p = s.accent.Render(cut(p, min(projectMax, inner)))
+		last := about[strings.LastIndex(about, "\n")+1:]
+		if lipgloss.Width(last+sep+p) <= inner {
+			about += sep + p
+		} else {
+			about += "\n" + p
+		}
 	}
 	hint := s.dim.Render("Commits come from Git and are read-only.")
 	if e.Type == event.Note {
@@ -335,7 +343,7 @@ func (m Model) selectedBox(width int) string {
 	}
 	box := s.r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colorRule).
 		Padding(0, 1).Width(width - 2)
-	return box.Render(strings.Join(parts, s.dim.Render(" · "))+"\n"+hint) + "\n"
+	return box.Render(about+"\n"+hint) + "\n"
 }
 
 // statusLine is the last outcome on the left, errors in the blocker colour,
