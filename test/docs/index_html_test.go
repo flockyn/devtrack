@@ -48,3 +48,24 @@ func TestHeroShowsTheWholeInstallCommandAlone(t *testing.T) {
 	assert.NotContains(t, h, "Read the guides", "the hero should show the install command without a guides link beside it")
 	assert.Contains(t, h, "curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash", "the hero should show the install command in full")
 }
+
+// script is the landing page's script, which drives the demo.
+const script = "docs/site.js"
+
+func TestDemoShowsTheSelectedEntryBox(t *testing.T) {
+	t.Parallel()
+	fixtures.Has(t, page, `<div class="tui-box" id="t-box">`, "has no selected-entry box in the demo")
+	fixtures.Has(t, script, "Commits come from Git and are read-only.", "does not say that a selected commit is read-only")
+}
+
+func TestDemoShowsTheQuickAddParsePanel(t *testing.T) {
+	t.Parallel()
+	fixtures.Has(t, page, `<div class="tui-parse" id="t-parse">`, "has no quick add parse panel in the demo")
+	fixtures.Has(t, script, "Type an entry: its parse shows here.", "does not prompt for an entry in the parse panel")
+}
+
+func TestDemoDimsTheEntryBeingTyped(t *testing.T) {
+	t.Parallel()
+	fixtures.Has(t, page, `<div class="row sel" id="t-new">`, "has no row for the entry quick add types")
+	fixtures.Has(t, "docs/site.css", ".row.ghost > span { color: var(--dim); }", "does not dim the entry being typed")
+}

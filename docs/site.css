@@ -80,14 +80,16 @@ h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line
 .tui-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 24px 14px; background: var(--ink); }
 .tui-head { display: flex; justify-content: space-between; align-items: center; }
 .days { display: flex; gap: 6px; color: var(--dim); }
-.day { padding: 0 8px; }
-.day.on { background: var(--amber); color: var(--ink); font-weight: 700; }
+.day { padding: 0 8px; color: var(--text); }
+.day.on { color: var(--amber); font-weight: 700; }
 .tui-sum { margin: 14px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .tui-main { flex: 1; min-height: 0; display: flex; }
-.tui-rows { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tui-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tui-rows { display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; height: 32px; flex: none; transition: background .25s; box-shadow: inset 3px 0 0 transparent; }
 .row.sel { background: var(--sel); box-shadow: inset 3px 0 0 var(--amber); }
 .row.flash { background: var(--hl); }
+.row.ghost > span { color: var(--dim); }
 .c-time { width: 128px; flex: none; padding-left: 14px; color: var(--dim); }
 .row.sel .c-time { color: var(--muted); }
 .c-kind { width: 100px; flex: none; }
@@ -98,13 +100,22 @@ h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line
 .tui-pane { flex: none; width: 0; overflow: hidden; transition: width .35s ease; }
 .tui.preview .tui-pane { width: 440px; }
 .pane-in { width: 440px; height: 100%; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
-.pane-title { padding: 0 16px 8px; font-size: 12px; color: var(--dim); }
-.rl { display: block; padding: 2px 16px; white-space: nowrap; color: var(--soft); }
-.rl.rh { color: var(--amber); font-weight: 700; margin-bottom: 8px; }
-.rl.hl { background: var(--hl); color: var(--text); }
-.tui-prompt { margin-bottom: 10px; padding: 11px 14px; border: 1px solid var(--amber); background: var(--surface); display: flex; gap: 10px; }
+.rl { display: block; padding: 0 16px 0 0; white-space: pre; color: var(--soft); }
+.rl::before { content: "  "; }
+.rl.rh { color: var(--amber); font-weight: 700; }
+.rl.hl { background: var(--sel); color: var(--text); }
+.rl.hl::before { content: "▌ "; color: var(--amber); }
+.tui-box { margin-top: 22px; padding: 4px 1ch; border: 1px solid var(--line-strong); border-radius: 8px; }
+.box-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tui-add { margin-top: 22px; }
+.tui-prompt { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .typed { white-space: pre; }
+.typed .b { font-weight: 700; }
 .cursor { background: var(--text); }
+.tui-parse { padding-top: 6px; white-space: pre; }
+.parse-cols { display: flex; }
+.parse-left { flex: 1; min-width: 0; overflow: hidden; }
+.parse-right { flex: none; width: 38ch; padding-left: 1ch; border-left: 1px solid var(--line-strong); }
 .tui-status { display: flex; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: pre; }
 .tui-hints { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--dim); }
 .key { color: var(--text); }

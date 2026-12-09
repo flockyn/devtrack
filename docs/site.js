@@ -50,46 +50,148 @@
 
     function demo(tui) {
         var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
-        var typed = '! Waiting for VPN access 11:00';
-        var steps = [
-            { rows: 3, sel: 0, prompt: null, preview: false, note: '', dur: 1500 },
-            { key: '↑↓', sel: 1, dur: 700 },
-            { key: '↑↓', sel: 2, dur: 900 },
-            { key: 'i', prompt: '', dur: 500 }
+        var span = function (c, s) { return '<span class="' + c + '">' + esc(s) + '</span>'; };
+        var dim = function (s) { return span('t-dim', s); };
+
+        // The day before quick add, and the line it types; a line without a
+        // time range is stored at now.
+        var base = [
+            { id: 'backlog', when: '08:00', kind: 'work', text: 'Review backlog', project: 'app' },
+            { id: 'commit', when: '09:30', kind: 'commit', text: 'Fix login', project: 'app', git: true },
+            { id: 'meeting', when: '10:00-11:00', kind: 'meeting', text: 'Planning', project: '' }
         ];
-        for (var n = 1; n <= typed.length; n++) steps.push({ prompt: typed.slice(0, n), dur: 55 });
-        steps.push({ dur: 700 });
-        steps.push({ key: 'enter', prompt: null, rows: 4, sel: 3, flash: true, note: 'Added "Waiting for VPN access"', dur: 1700 });
+        var now = '11:40';
+        var projects = ['app', 'shop'];
+        var placeholder = '@ meeting, ! blocker, > next; HH:MM-HH:MM #project';
+        var typed = '! Waiting for VPN access 09:00-09:30 #app';
+
+        // The entry parser: an optional kind prefix, the text, then a time
+        // range and a #project in any order.
+        var prefixes = { '!': 'blocker', '@': 'meeting', '>': 'next' };
+        var clockRE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+        var rangeRE = /^[0-9]+:[0-9]+-[0-9]+:[0-9]+$/;
+        var parse = function (line) {
+            var s = line.trim();
+            var e = { kind: 'work', text: '', from: '', to: '', project: '' };
+            if (s && prefixes[s[0]]) { e.kind = prefixes[s[0]]; s = s.slice(1); }
+            var fields = s.split(/\s+/).filter(Boolean);
+            for (; fields.length; fields.pop()) {
+                var last = fields[fields.length - 1];
+                if (!e.project && last.length > 1 && last[0] === '#' && !/^#[0-9]+$/.test(last)) {
+                    e.project = last.slice(1);
+                } else if (!e.from && rangeRE.test(last)) {
+                    var t = last.split('-');
+                    var bad = !clockRE.test(t[0]) || !clockRE.test(t[1]) ? 'use HH:MM-HH:MM, such as 09:00-10:30' :
+                        t[0] >= t[1] ? 'the end must be after the start' : '';
+                    if (bad) return { error: 'invalid time range "' + last + '": ' + bad };
+                    e.from = t[0];
+                    e.to = t[1];
+                } else {
+                    e.text = fields.join(' ');
+                    return e;
+                }
+            }
+            return { error: 'entry has no text' };
+        };
+        var entry = function (e) {
+            return { id: 'new', when: e.from ? e.from + '-' + e.to : now, kind: e.kind, text: e.text, project: e.project };
+        };
+        var added = entry(parse(typed));
+        var minutes = function (when) {
+            var t = when.split('-').map(function (c) { return +c.slice(0, 2) * 60 + +c.slice(3); });
+            return t.length > 1 ? t[1] - t[0] : 0;
+        };
+        var hours = function (m) {
+            var h = Math.floor(m / 60);
+            return !h ? (m % 60) + 'm' : m % 60 ? h + 'h' + (m % 60) + 'm' : h + 'h';
+        };
+
+        // The quick-add line in segments coloured by what the parser takes them for.
+        var segments = function (line) {
+            var e = parse(line);
+            if (e.error) return [[line, '']];
+            var roles = line.split('').map(function () { return ''; });
+            if (e.kind !== 'work') roles[line.search(/\S/)] = 'k-' + e.kind + ' b';
+            var spans = [];
+            line.replace(/\S+/g, function (w, at) { spans.push([at, at + w.length]); });
+            spans.slice(spans.length - (e.project ? 1 : 0) - (e.from ? 1 : 0)).forEach(function (sp) {
+                for (var k = sp[0]; k < sp[1]; k++) roles[k] = line[sp[0]] === '#' ? 't-amber' : 'k-commit';
+            });
+            var out = [];
+            roles.forEach(function (r, k) {
+                if (k && r === roles[k - 1]) out[out.length - 1][0] += line[k];
+                else out.push([line[k], r]);
+            });
+            return out;
+        };
+        // What the add will store, beside the prefixes and the matching projects.
+        var panel = function (line) {
+            var e = parse(line);
+            var label = function (name) { return (name + '         ').slice(0, 9); };
+            var last = line.slice(line.search(/\S*$/));
+            var typedProject = last[0] === '#' ? last.slice(1) : null;
+            var matches = projects.filter(function (p) { return p.indexOf(typedProject || '') === 0; });
+            var completion = typedProject === null ? '' : matches.filter(function (p) { return p !== typedProject; })[0] || '';
+            var left = [];
+            var head = '';
+            if (e.error && !line.trim()) left = [dim('Type an entry: its parse shows here.')];
+            else if (e.error) head = '<div>' + label('error') + span('k-blocker', e.error) + '</div>';
+            else {
+                left = [
+                    label('kind') + span('k-' + e.kind, e.kind) + (e.kind !== 'work' ? dim(' from ' + line.trim()[0]) : ''),
+                    label('text') + esc(e.text),
+                    label('time') + (e.from ? span('k-commit', e.from + '-' + e.to) + dim(' ' + hours(minutes(e.from + '-' + e.to))) : dim('–')),
+                    label('project') + (e.project ? span('t-amber', e.project) + (completion ? dim('  tab: ' + completion) : '') : dim('–'))
+                ];
+            }
+            var right = [dim('prefixes'), span('k-meeting', '@') + ' meeting  ' + span('k-blocker', '!') + ' blocker  ' +
+                span('k-next', '>') + ' next step', dim('projects'), esc(matches.join('  '))];
+            return head + '<div class="parse-cols"><div class="parse-left">' + left.map(function (l) { return '<div>' + l + '</div>'; }).join('') +
+                '</div><div class="parse-right">' + right.map(function (l) { return '<div>' + l + '</div>'; }).join('') + '</div></div>';
+        };
+
+        // Each step changes the frame before it: the selection, the quick-add
+        // line (null while closed), whether the entry was added, the preview.
+        var steps = [
+            { sel: 0, line: null, added: false, preview: false, note: '', dur: 1600 },
+            { key: '↑↓', sel: 1, dur: 1600 },
+            { key: '↑↓', sel: 2, dur: 1000 },
+            { key: 'i', line: '', dur: 900 }
+        ];
+        for (var n = 1; n <= typed.length; n++) steps.push({ line: typed.slice(0, n), dur: 60 });
+        steps.push({ dur: 1600 });
+        steps.push({ key: 'enter', line: null, added: true, flash: true, note: 'Added "Waiting for VPN access"', dur: 1300 });
+        steps.push({ key: '↑↓', sel: 1, still: true, dur: 1800 });
         steps.push({ key: 'p', preview: true, dur: 1400 });
-        steps.push({ key: '↑↓', sel: 1, dur: 1100 });
-        steps.push({ key: '↑↓', sel: 2, dur: 1800 });
+        steps.push({ key: '↑↓', sel: 2, dur: 1100 });
+        steps.push({ key: '↑↓', sel: 3, dur: 1500 });
         steps.push({ key: 'esc', preview: false, note: '', dur: 1200 });
 
         // A key that opens or closes a panel first lights up in the hints it was pressed in.
         var frames = [];
         var prev = {};
         steps.forEach(function (s) {
-            var next = Object.assign({}, prev, { key: null, flash: false }, s);
-            if (s.key && s.key !== '↑↓') frames.push(Object.assign({}, prev, { key: s.key, flash: false, dur: 350 }));
+            var next = Object.assign({}, prev, { key: null, flash: false, still: false }, s);
+            if (s.key && s.key !== '↑↓') frames.push(Object.assign({}, prev, { key: s.key, flash: false, still: false, dur: 350 }));
             frames.push(next);
             prev = next;
         });
-        var stillFrame = frames.findIndex(function (f) { return f.preview; });
+        var stillFrame = frames.findIndex(function (f) { return f.still; });
 
         var groups = {
             today: [[['←→', 'day'], ['↑↓', 'select']], [['i', 'quick add'], ['a', 'form'], ['e', 'edit'], ['d', 'delete']],
                 [['p', 'preview'], ['r', 'run'], ['s', 'status']], [['?', 'help'], ['q', 'quit']]],
             add: [[['enter', 'add'], ['tab', 'complete'], ['ctrl+f', 'form'], ['esc', 'cancel']]],
-            preview: [[['↑↓', 'select']], [['r', 'run daily'], ['esc', 'close']]]
+            preview: [[['↑↓', 'select'], ['r', 'run daily'], ['p esc', 'close'], ['q', 'quit']]]
         };
-        // The kind each quick add prefix sets, and so its colour.
-        var prefixes = { '!': 'blocker', '@': 'meeting', '>': 'next' };
-        var dot = function (kind) { return '<span class="k-' + kind + '">●</span> '; };
         var rows = byId('t-rows').children;
         var report = byId('t-report').children;
-        var prompt = byId('t-prompt');
+        var fresh = byId('t-new');
         var toggle = byId('demo-toggle');
-        var el = { crumb: byId('t-crumb'), count: byId('t-count'), sum: byId('t-sum'), typed: byId('t-typed'), note: byId('t-note'), hints: byId('t-hints') };
+        var el = {
+            crumb: byId('t-crumb'), count: byId('t-count'), sum: byId('t-sum'), box: byId('t-box'), add: byId('t-add'),
+            typed: byId('t-typed'), parse: byId('t-parse'), note: byId('t-note'), hints: byId('t-hints')
+        };
         var html = function (node, markup) { if (node.innerHTML !== markup) node.innerHTML = markup; };
         var i = 0;
         var timer = 0;
@@ -97,28 +199,64 @@
         var paused = false;
 
         var render = function (f) {
-            var adding = f.prompt !== null;
-            tui.classList.toggle('preview', f.preview);
-            el.crumb.textContent = adding ? ' › Quick add' : f.preview ? ' › Preview' : '';
-            el.count.textContent = f.rows;
-            html(el.sum, f.rows + ' entries · ' + dot('commit') + '1 commit · ' + dot('meeting') + '1h meeting' +
-                (f.rows > 3 ? ' · ' + dot('blocker') + '1 blocker' : ''));
-            for (var r = 0; r < rows.length; r++) {
-                rows[r].hidden = r >= f.rows;
-                rows[r].classList.toggle('sel', r === f.sel && !adding);
-                rows[r].classList.toggle('flash', f.flash && r === 3);
+            var adding = f.line !== null;
+            var events = f.added ? base.concat([added]).sort(function (a, b) { return a.when < b.when ? -1 : a.when > b.when ? 1 : 0; }) : base;
+            // The entry being typed shows dimmed at its place by time.
+            var list = events.slice();
+            var sel = f.sel;
+            var pending = null;
+            if (adding && !parse(f.line).error) {
+                pending = entry(parse(f.line));
+                var at = list.findIndex(function (e) { return e.when > pending.when; });
+                if (at < 0) at = list.length;
+                list.splice(at, 0, pending);
+                if (at <= sel) sel++;
             }
-            for (var l = 2; l < report.length; l++) report[l].classList.toggle('hl', l - 2 === f.sel);
-            prompt.hidden = !adding;
-            el.typed.innerHTML = (f.prompt || '').split(/(\s+)/).filter(Boolean).map(function (t, k) {
-                var c = k === 0 && prefixes[t] ? 'k-' + prefixes[t] : /^\d{1,2}:\d{2}/.test(t) ? 'k-commit' : t[0] === '#' ? 't-amber' : '';
-                return '<span class="' + c + '">' + esc(t) + '</span>';
-            }).join('');
+            var shown = pending || (f.added ? added : null);
+            tui.classList.toggle('preview', f.preview);
+            el.crumb.innerHTML = adding ? dim(' › ') + 'Quick add' : f.preview ? dim(' › ') + 'Preview' : '';
+            el.count.textContent = events.length;
+            var meeting = events.filter(function (e) { return e.kind === 'meeting'; }).reduce(function (m, e) { return m + minutes(e.when); }, 0);
+            var blockers = events.filter(function (e) { return e.kind === 'blocker'; }).length;
+            html(el.sum, events.length + ' entries' + dim(' · ') + span('k-commit', '●') + ' 1 commit' + dim(' · ') +
+                span('k-meeting', '●') + ' ' + hours(meeting) + ' meeting' + (blockers ? dim(' · ') + span('k-blocker', '●') + ' 1 blocker' : ''));
+            if (shown) {
+                var cells = fresh.children;
+                cells[0].textContent = shown.when;
+                cells[1].className = 'c-kind k-' + shown.kind;
+                cells[1].textContent = '● ' + shown.kind;
+                cells[2].textContent = shown.text;
+                cells[3].textContent = shown === pending ? 'new' : 'manual';
+                cells[4].textContent = shown.project ? '#' + shown.project : '';
+            }
+            for (var r = 0; r < rows.length; r++) {
+                var id = rows[r] === fresh ? 'new' : rows[r].dataset.id;
+                var k = list.findIndex(function (e) { return e.id === id; });
+                rows[r].hidden = k < 0;
+                rows[r].style.order = k;
+                rows[r].classList.toggle('sel', k === sel);
+                rows[r].classList.toggle('ghost', id === 'new' && !!pending);
+                rows[r].classList.toggle('flash', id === 'new' && f.flash);
+            }
+            var picked = events[f.sel];
+            for (var l = 0; l < report.length; l++) report[l].classList.toggle('hl', report[l].dataset.id === picked.id);
+            // The selected entry, hidden while quick add or the preview is open.
+            el.box.hidden = adding || f.preview;
+            html(el.box, '<span class="box-line">' + esc(picked.text) + dim(' · ') + span('k-' + picked.kind, picked.kind) + dim(' · ') +
+                esc(picked.when) + (picked.project ? dim(' · ') + span('t-amber', '#' + picked.project) : '') + '</span><span class="box-line">' +
+                (picked.git ? dim('Commits come from Git and are read-only.') : 'e' + dim(' edit · ') + 'd' + dim(' delete')) + '</span>');
+            el.add.hidden = !adding;
+            if (adding) {
+                html(el.typed, (f.line ? segments(f.line) : []).map(function (s) { return span(s[1], s[0]); }).join('') +
+                    '<span class="cursor"> </span>' + (f.line ? '' : dim(placeholder)));
+                html(el.parse, panel(f.line));
+            }
             html(el.note, f.note ? '<span class="k-next">✓</span> ' + esc(f.note) : ' ');
             var set = adding ? groups.add : f.preview ? groups.preview : groups.today;
             html(el.hints, set.map(function (g) {
                 return g.map(function (h) {
-                    return '<span><span class="key' + (h[0] === f.key ? ' hit' : '') + '">' + esc(h[0]) + '</span> ' + h[1] + '</span>';
+                    var hit = h[0].split(' ').indexOf(f.key) >= 0;
+                    return '<span><span class="key' + (hit ? ' hit' : '') + '">' + esc(h[0]) + '</span> ' + h[1] + '</span>';
                 }).join('');
             }).join('<span class="sep">│</span>'));
         };
