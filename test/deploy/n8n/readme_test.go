@@ -38,7 +38,18 @@ func TestReadmeCoversTheSetup(t *testing.T) {
 	assert.Contains(t, readme, webhook.SignatureHeader)
 	assert.Contains(t, readme, "https://n8n.example.com/webhook/devtrack/daily")
 	assert.Contains(t, readme, "https://n8n.example.com/webhook/devtrack/decision")
-	assert.Contains(t, readme, "devtrack convert docx")
+}
+
+func TestReadmeAsksForNoDevtrackBinary(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(deployDir(t), "README.md"))
+	require.NoError(t, err)
+	readme := string(b)
+	assert.NotContains(t, readme, "devtrack convert docx")
+	assert.NotContains(t, readme, "the `devtrack` binary")
+	assert.NotContains(t, readme, "N8N_RESTRICT_FILE_ACCESS_TO", "no node reads or writes files through n8n")
+	assert.Contains(t, readme, "Google's converter", "the Drive copy's layout can differ from local mode's")
+	assert.Contains(t, readme, "`drive_format`")
 }
 
 func TestReadmeStatesTheDaysAPushMayMiss(t *testing.T) {
