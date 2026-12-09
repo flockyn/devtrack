@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/flockyn/devtrack/internal/platform"
 )
 
 // savedFile writes content to a new file with mode perm and returns its path.
@@ -82,6 +84,17 @@ func TestSaveKeepsTheOwnersPermissionsAndAlwaysMakesTheFilePrivate(t *testing.T)
 	path := savedFile(t, was, 0o640)
 	require.NoError(t, Save(path, []byte(was), []byte("version = 1\n[[hosts]]\ntype = \"github\"\ntoken = \"ghp_literal\"\n")))
 	assert.Equal(t, os.FileMode(0o600), mode(path), "a literal secret makes the file private")
+}
+
+func TestSaveLeavesAFileThatPassesThePrivateFileCheckOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("checks Windows ACLs")
+	}
+	was := "version = 1\n"
+	path := savedFile(t, was, 0o600)
+	require.NoError(t, platform.FixPrivateFile(path))
+	require.NoError(t, Save(path, []byte(was), []byte("version = 1\ntimezone = \"UTC\"\n")))
+	assert.NoError(t, platform.CheckPrivateFile(path))
 }
 
 func TestSaveThroughASymlinkKeepsTheLinkAndChangesTheTarget(t *testing.T) {

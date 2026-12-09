@@ -227,3 +227,133 @@ func TestParseDocRefusesBrokenTOML(t *testing.T) {
 	_, err := ParseDoc([]byte("version = \n"))
 	assert.Error(t, err)
 }
+
+// roundTripOp is one change to a document: a value set, a key added, an
+// entry of the array table path added with type v, or the table path removed.
+type roundTripOp struct {
+	path          string
+	v             any
+	entry, remove bool
+	old, new      string // the change to the text: old replaced once by new
+}
+
+func (op roundTripOp) apply(t *testing.T, d *Doc) *Doc {
+	t.Helper()
+	switch {
+	case op.remove:
+		next, err := d.Delete(op.path)
+		require.NoError(t, err)
+		_, ok := next.Value(op.path)
+		assert.False(t, ok, "%s is removed", op.path)
+		return next
+	case op.entry:
+		next, path, err := d.AppendEntry(op.path)
+		require.NoError(t, err)
+		next = set(t, next, path+".type", op.v)
+		v, _ := next.Value(path + ".type")
+		assert.Equal(t, op.v, v)
+		return next
+	}
+	next := set(t, d, op.path, op.v)
+	v, _ := next.Value(op.path)
+	assert.Equal(t, normalize(op.v), v)
+	return next
+}
+
+func TestEditsRoundTripEveryOtherByte(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		crlf bool
+		ops  []roundTripOp
+	}{
+		{name: "CRLF", crlf: true,
+			in: "version = 1\n\n[schedule]\ntime = \"17:00\"\n\n[[hosts]]\ntype = \"github\"\ntoken = \"env:GH\"\n",
+			ops: []roundTripOp{
+				{path: "schedule.time", v: "18:00", old: `time = "17:00"`, new: `time = "18:00"`},
+				{path: "schedule.wait_deadline", v: "19:00", old: "time = \"17:00\"\n", new: "time = \"17:00\"\nwait_deadline = \"19:00\"\n"},
+				{path: "hosts", v: "gitlab", entry: true, old: "token = \"env:GH\"\n", new: "token = \"env:GH\"\n\n[[hosts]]\ntype = \"gitlab\"\n"},
+				{path: "hosts[0]", remove: true, old: "\n[[hosts]]\ntype = \"github\"\ntoken = \"env:GH\"\n", new: ""},
+			}},
+		{name: "no trailing newline",
+			in: "version = 1\n[schedule]\ntime = \"17:00\"\n[[hosts]]\ntype = \"github\"",
+			ops: []roundTripOp{
+				{path: "schedule.time", v: "18:00", old: `"17:00"`, new: `"18:00"`},
+				{path: "schedule.wait_deadline", v: "19:00", old: "time = \"17:00\"\n", new: "time = \"17:00\"\nwait_deadline = \"19:00\"\n"},
+				{path: "hosts[0].token", v: "env:GH", old: `type = "github"`, new: "type = \"github\"\ntoken = \"env:GH\"\n"},
+				{path: "hosts", v: "gitlab", entry: true, old: `type = "github"`, new: "type = \"github\"\n\n[[hosts]]\ntype = \"gitlab\"\n"},
+				{path: "hosts[0]", remove: true, old: "[[hosts]]\ntype = \"github\"", new: ""},
+			}},
+		{name: "multi-line and literal strings",
+			in: "version = 1\n\n[report]\nformat = 'md'\nprompt = \"\"\"\nSummarise\nthe day.\"\"\"\n\n[[outputs]]\ntype = \"webhook\"\nurl = '''https://example.com/hook'''\n",
+			ops: []roundTripOp{
+				{path: "report.prompt", v: "short", old: "\"\"\"\nSummarise\nthe day.\"\"\"", new: `"short"`},
+				{path: "report.format", v: "html", old: `'md'`, new: `'html'`},
+				{path: "outputs[0].url", v: "https://example.com/new", old: `'''https://example.com/hook'''`, new: `"https://example.com/new"`},
+				{path: "report.extra", v: "x", old: "the day.\"\"\"\n", new: "the day.\"\"\"\nextra = \"x\"\n"},
+				{path: "outputs", v: "file", entry: true, old: "hook'''\n", new: "hook'''\n\n[[outputs]]\ntype = \"file\"\n"},
+				{path: "outputs[0]", remove: true, old: "\n[[outputs]]\ntype = \"webhook\"\nurl = '''https://example.com/hook'''\n", new: ""},
+			}},
+		{name: "array spanning lines",
+			in: "version = 1\n\n[collect]\nexclude = []\nroots = [\n  \"~/code\",\n  \"~/work\",\n]\n\n[[hosts]]\ntype = \"github\"\n",
+			ops: []roundTripOp{
+				{path: "collect.roots", v: []string{"~/a"}, old: "[\n  \"~/code\",\n  \"~/work\",\n]", new: `["~/a"]`},
+				{path: "collect.depth", v: int64(3), old: "  \"~/work\",\n]\n", new: "  \"~/work\",\n]\ndepth = 3\n"},
+				{path: "hosts", v: "gitlab", entry: true, old: "type = \"github\"\n", new: "type = \"github\"\n\n[[hosts]]\ntype = \"gitlab\"\n"},
+				{path: "hosts[0]", remove: true, old: "\n[[hosts]]\ntype = \"github\"\n", new: ""},
+			}},
+		{name: "quoted keys",
+			in: "version = 1\n\n[collect.aliases]\n\"~/code/a=b\" = \"ab\"\n'~/code/lit' = \"lit\"\n\n[[hosts]]\n\"type\" = \"github\"\n",
+			ops: []roundTripOp{
+				{path: `collect.aliases."~/code/a=b"`, v: "x", old: `= "ab"`, new: `= "x"`},
+				{path: `collect.aliases."~/code/lit"`, v: "y", old: `= "lit"`, new: `= "y"`},
+				{path: "hosts[0].type", v: "gitlab", old: `"type" = "github"`, new: `"type" = "gitlab"`},
+				{path: `collect.aliases."~/new key"`, v: "n", old: "= \"lit\"\n", new: "= \"lit\"\n\"~/new key\" = \"n\"\n"},
+				{path: "hosts", v: "gitlab", entry: true, old: "\"type\" = \"github\"\n", new: "\"type\" = \"github\"\n\n[[hosts]]\ntype = \"gitlab\"\n"},
+				{path: "hosts[0]", remove: true, old: "\n[[hosts]]\n\"type\" = \"github\"\n", new: ""},
+			}},
+		{name: "Unicode keys and values",
+			in: "version = 1\n\n[collect.aliases]\n\"~/código/ünï\" = \"日本\"\n\n[[hosts]]\ntype = \"github\"\n",
+			ops: []roundTripOp{
+				{path: `collect.aliases."~/código/ünï"`, v: "café", old: `"日本"`, new: `"café"`},
+				{path: `collect.aliases."~/naïve"`, v: "ñ", old: "\"日本\"\n", new: "\"日本\"\n\"~/naïve\" = \"ñ\"\n"},
+				{path: "hosts", v: "gitlab", entry: true, old: "type = \"github\"\n", new: "type = \"github\"\n\n[[hosts]]\ntype = \"gitlab\"\n"},
+				{path: "hosts[0]", remove: true, old: "\n[[hosts]]\ntype = \"github\"\n", new: ""},
+			}},
+		{name: "inline comments after values",
+			in: "version = 1 # format\n\n[schedule]\ntime = \"17:00\" # local\ndays = [\"mon\"] # only\n\n[[hosts]] # first\ntype = \"github\" # kind\n",
+			ops: []roundTripOp{
+				{path: "schedule.time", v: "18:00", old: `"17:00" # local`, new: `"18:00" # local`},
+				{path: "schedule.days", v: []string{"tue"}, old: `["mon"] # only`, new: `["tue"] # only`},
+				{path: "schedule.wait_deadline", v: "19:00", old: "# only\n", new: "# only\nwait_deadline = \"19:00\"\n"},
+				{path: "hosts", v: "gitlab", entry: true, old: "# kind\n", new: "# kind\n\n[[hosts]]\ntype = \"gitlab\"\n"},
+				{path: "hosts[0]", remove: true, old: "\n[[hosts]] # first\ntype = \"github\" # kind\n", new: ""},
+			}},
+		{name: "dotted keys",
+			in: "version = 1\nschedule.time = \"17:00\"\n\n[pipeline]\nremote.webhook = \"https://n8n.example.com/x\"\n\n[[hosts]]\ntype = \"github\"\napi.timeout = 5\n",
+			ops: []roundTripOp{
+				{path: "pipeline.remote.webhook", v: "https://n8n.example.com/y", old: "/x\"", new: "/y\""},
+				{path: "schedule.time", v: "18:00", old: `"17:00"`, new: `"18:00"`},
+				{path: "schedule.wait_deadline", v: "19:00", old: "schedule.time = \"17:00\"\n", new: "schedule.time = \"17:00\"\nschedule.wait_deadline = \"19:00\"\n"},
+				{path: "pipeline.remote.trigger", v: "push", old: "/x\"\n", new: "/x\"\nremote.trigger = \"push\"\n"},
+				{path: "hosts[0].api.retries", v: int64(2), old: "api.timeout = 5\n", new: "api.timeout = 5\napi.retries = 2\n"},
+				{path: "hosts", v: "gitlab", entry: true, old: "api.timeout = 5\n", new: "api.timeout = 5\n\n[[hosts]]\ntype = \"gitlab\"\n"},
+				{path: "hosts[0]", remove: true, old: "\n[[hosts]]\ntype = \"github\"\napi.timeout = 5\n", new: ""},
+			}},
+	}
+	for _, tt := range tests {
+		eol := func(s string) string {
+			if tt.crlf {
+				return strings.ReplaceAll(s, "\n", "\r\n")
+			}
+			return s
+		}
+		for _, op := range tt.ops {
+			t.Run(tt.name+"/"+op.path, func(t *testing.T) {
+				in := eol(tt.in)
+				got := op.apply(t, openDoc(t, in))
+				assert.Equal(t, replaced(t, in, eol(op.old), eol(op.new)), string(got.Bytes()))
+			})
+		}
+	}
+}
