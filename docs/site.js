@@ -162,36 +162,50 @@
         });
     }
 
-    // Install: one tab per system, each command with a copy button.
-    var tabs = document.querySelectorAll('[role="tab"]');
-    var pick = function (tab) {
-        tabs.forEach(function (t) {
-            var on = t === tab;
-            t.setAttribute('aria-selected', on);
-            t.tabIndex = on ? 0 : -1;
-            byId(t.getAttribute('aria-controls')).hidden = !on;
+    // Tabs: each tab list shows the panel of its selected tab; the arrow keys,
+    // Home and End move between its tabs.
+    document.querySelectorAll('[role="tablist"]').forEach(function (list) {
+        var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+        var pick = function (tab) {
+            tabs.forEach(function (t) {
+                var on = t === tab;
+                t.setAttribute('aria-selected', on);
+                t.tabIndex = on ? 0 : -1;
+                byId(t.getAttribute('aria-controls')).hidden = !on;
+            });
+        };
+        tabs.forEach(function (tab, k) {
+            tab.addEventListener('click', function () { pick(tab); });
+            tab.addEventListener('keydown', function (e) {
+                var to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
+                if (to === undefined) return;
+                e.preventDefault();
+                var next = tabs[(to + tabs.length) % tabs.length];
+                pick(next);
+                next.focus();
+            });
         });
-    };
-    tabs.forEach(function (tab, k) {
-        tab.addEventListener('click', function () { pick(tab); });
-        tab.addEventListener('keydown', function (e) {
-            var to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
-            if (to === undefined) return;
-            e.preventDefault();
-            var next = tabs[(to + tabs.length) % tabs.length];
-            pick(next);
-            next.focus();
-        });
+        var first = tabs.filter(function (t) { return t.getAttribute('aria-selected') === 'true'; })[0] || tabs[0];
+        if (first) pick(first);
     });
-    if (tabs.length) pick(tabs[0]);
-    // The label says whether the copy worked, then goes back to Copy.
+
+    // Copy: the button shows a check and says Copied for a moment, or says
+    // that the copy failed.
     document.querySelectorAll('.copy').forEach(function (btn) {
         var label = btn.querySelector('.copy-label');
+        var name = btn.getAttribute('aria-label');
         var say = function (text) {
             label.textContent = text;
+            btn.classList.toggle('done', text === 'Copied');
+            btn.title = text;
             clearTimeout(btn.timer);
-            btn.timer = setTimeout(function () { label.textContent = 'Copy'; }, 2000);
+            btn.timer = setTimeout(function () {
+                label.textContent = '';
+                btn.classList.remove('done');
+                btn.title = name;
+            }, 2000);
         };
+        btn.title = name;
         btn.addEventListener('click', function () {
             var text = btn.parentNode.querySelector('.cmd-text').textContent;
             var copy = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));

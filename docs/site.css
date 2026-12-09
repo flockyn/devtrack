@@ -171,18 +171,25 @@ h2 { margin: 0 0 48px; font-size: 40px; font-weight: 700; letter-spacing: -0.02e
 .privacy-col ul { margin: 0; padding-left: 18px; font-size: 15px; line-height: 2; color: var(--soft); }
 
 .install { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
-.tabs { display: flex; border-bottom: 1px solid var(--line); }
-.tab { min-height: 48px; padding: 0 22px; border: 0; background: transparent; cursor: pointer; font: 500 14px var(--sans); color: var(--dim); box-shadow: inset 0 -2px 0 transparent; }
-.tab:focus-visible { outline-offset: -4px; }
-.tab[aria-selected="true"] { color: var(--text); box-shadow: inset 0 -2px 0 var(--amber); }
-.panel { padding: 24px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
-html:not(.js) .tabs, html:not(.js) .copy, .js .panel-label { display: none; }
-.panel + .panel { border-top: 1px solid var(--line); }
-.panel-label { flex: 1 0 100%; margin: 0; font-size: 14px; font-weight: 500; color: var(--muted); }
-.cmd { flex: 1 1 400px; min-width: 0; font-size: 15px; overflow-x: auto; white-space: nowrap; }
-.copy { min-height: 44px; padding: 0 18px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--sel); color: var(--text); font: 500 14px var(--sans); cursor: pointer; }
-.copy:hover { border-color: var(--amber); }
-.then { margin: 0; padding: 22px 24px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.9; overflow-x: auto; }
+.then { margin: 0; padding: 22px 24px; font-size: 14px; line-height: 1.9; overflow-x: auto; }
+
+/* Install box: a tab per system, the command and a copy button. */
+.get { display: inline-flex; flex-direction: column; gap: 10px; max-width: 100%; }
+.os-tabs { display: flex; gap: 4px; }
+.os-tab { min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid transparent; background: transparent; color: var(--faint); font: 500 13px var(--sans); cursor: pointer; }
+.os-tab:hover { color: var(--text); }
+.os-tab[aria-selected="true"] { border-color: var(--line-strong); background: var(--sel); color: var(--text); }
+.cmd-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; max-width: 100%; padding: 4px 4px 4px 18px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface); }
+.cmd-box + .cmd-box { margin-top: 0; }
+html:not(.js) .os-tabs, html:not(.js) .copy, .js .panel-label { display: none; }
+.panel-label { flex: 1 0 100%; margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.cmd { flex: 1 1 0; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 8px; font-size: 14px; overflow-x: auto; white-space: nowrap; }
+.copy { flex: none; position: relative; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--dim); cursor: pointer; }
+.copy:hover, .copy:focus-visible { background: var(--sel); color: var(--text); }
+.copy .done-icon, .copy.done .copy-icon { display: none; }
+.copy.done .done-icon { display: block; color: var(--next); }
+.copy-label { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); margin-right: 4px; padding: 2px 8px; border-radius: 6px; background: var(--sel); font: 12px var(--sans); color: var(--next); white-space: nowrap; pointer-events: none; }
+.copy-label:empty { display: none; }
 
 .guides { border-top: 1px solid var(--line); }
 .guide { display: flex; flex-wrap: wrap; gap: 8px 32px; align-items: baseline; padding: 18px 0; border-bottom: 1px solid var(--line); }

@@ -30,9 +30,42 @@ func TestLandingPageUsesSiteAssets(t *testing.T) {
 
 func TestCopyButtonsAnnounceTheirResult(t *testing.T) {
 	t.Parallel()
-	const button = `<button type="button" class="copy"><span class="copy-label" aria-live="polite">Copy</span></button>`
-	assert.Equal(t, 2, strings.Count(fixtures.Read(t, page), button),
-		"%s should give each install command a copy button with a live label: %s", page, button)
+	const button = `<button type="button" class="copy" aria-label="Copy the install command">`
+	const label = `<span class="copy-label" aria-live="polite"></span></button>`
+	html := fixtures.Read(t, page)
+	assert.Equal(t, 2, strings.Count(html, button),
+		"%s should give each install command a labelled copy button: %s", page, button)
+	assert.Equal(t, 2, strings.Count(html, label),
+		"%s should give each copy button a live label: %s", page, label)
+	fixtures.Has(t, script, "say('Copied');", "does not say that the command was copied")
+}
+
+// usage returns the install command that the script at path documents in its header.
+func usage(t *testing.T, path string) string {
+	t.Helper()
+	m := regexp.MustCompile(`(?m)^#\s+((?:curl|iwr) \S.*)$`).FindStringSubmatch(fixtures.Read(t, path))
+	require.NotNil(t, m, "%s documents no install command", path)
+	return m[1]
+}
+
+// The hero's install box has a tab per system, each showing the command its
+// script documents, with a copy button.
+func TestInstallBoxShowsEachScriptsCommandInATab(t *testing.T) {
+	t.Parallel()
+	h := hero(t)
+	box := element(t, h, `<div class="get" id="get">`, "\n                    </div>\n")
+	assert.Contains(t, box, `<div class="os-tabs" role="tablist" aria-label="Operating system">`, "the install box has no labelled tab list")
+	for _, c := range []struct{ id, label, prompt, script string }{
+		{"unix", "macOS / Linux", "$", "docs/install.sh"},
+		{"win", "Windows", "PS&gt;", "docs/install.ps1"},
+	} {
+		tab := regexp.MustCompile(`<button type="button" class="os-tab" role="tab" id="tab-` + c.id + `" aria-controls="panel-` + c.id + `" aria-selected="(true|false)"[^>]*>` + regexp.QuoteMeta(c.label) + `</button>`)
+		assert.True(t, tab.MatchString(box), "the install box has no %s tab", c.label)
+		panel := element(t, box, `<div class="cmd-box" role="tabpanel" id="panel-`+c.id+`" aria-labelledby="tab-`+c.id+`">`, "</button>")
+		assert.Contains(t, panel, `<code class="cmd"><span class="accent">`+c.prompt+`</span> <span class="cmd-text">`+usage(t, c.script)+`</span></code>`,
+			"the %s tab does not show the command %s documents", c.label, c.script)
+		assert.Contains(t, panel, `<button type="button" class="copy" aria-label="Copy the install command">`, "the %s tab has no copy button", c.label)
+	}
 }
 
 // hero returns the landing page's hero section.
