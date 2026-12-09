@@ -34,9 +34,16 @@ func TestLandingPageCarriesInstallCommandsAndLogo(t *testing.T) {
 	const page = "docs/index.html"
 	has(t, page, "curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash", "lacks the macOS and Linux install command")
 	has(t, page, "iwr https://flockyn.github.io/devtrack/install.ps1 | iex", "lacks the Windows install command")
-	has(t, page, `<link rel="icon" type="image/svg+xml" href="logo.svg">`, "has no favicon")
-	has(t, page, bowl, "does not show the logo")
-	has(t, page, wordmark, "does not show the wordmark")
+	carriesBrand(t, page, "")
+}
+
+// carriesBrand checks that the page at path has the favicon, under prefix,
+// and shows the logo with its wordmark.
+func carriesBrand(t *testing.T, path, prefix string) {
+	t.Helper()
+	has(t, path, `<link rel="icon" type="image/svg+xml" href="`+prefix+`logo.svg">`, "has no favicon")
+	has(t, path, bowl, "does not show the logo")
+	has(t, path, wordmark, "does not show the wordmark")
 }
 
 // tailwindCDN is the Tailwind play CDN the pages loaded before the redesign.
@@ -67,7 +74,5 @@ func TestGuideLayoutMatchesTheLandingPage(t *testing.T) {
 	t.Parallel()
 	const layout = "docs/_layouts/default.html"
 	usesSiteAssets(t, layout, "../")
-	has(t, layout, `<link rel="icon" type="image/svg+xml" href="../logo.svg">`, "has no favicon")
-	has(t, layout, bowl, "does not show the logo")
-	has(t, layout, wordmark, "does not show the wordmark")
+	carriesBrand(t, layout, "../")
 }

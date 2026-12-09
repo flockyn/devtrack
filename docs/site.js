@@ -9,12 +9,19 @@
     var clamp = function (x) { return Math.max(0, Math.min(1, x)); };
     var still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-    // Scroll effects, measured once per frame.
+    // Scroll effects, once per frame: every measure reads the layout and returns
+    // its writes, which run after all the reads.
     var measures = [];
     var queued = false;
     var measure = function () {
         queued = false;
-        measures.forEach(function (fn) { fn(); });
+        measures.map(function (read) { return read(); }).forEach(function (write) { if (write) write(); });
+    };
+    // Changes of reduced motion or of the width, handled before the next measure.
+    var settles = [];
+    var settle = function () {
+        settles.forEach(function (fn) { fn(); });
+        queue();
     };
     var queue = function () {
         if (!queued) { queued = true; requestAnimationFrame(measure); }
@@ -26,10 +33,14 @@
     var sections = ['how', 'why', 'privacy', 'install', 'guides'].map(byId).filter(Boolean);
     if (nav) {
         measures.push(function () {
-            nav.classList.toggle('scrolled', window.scrollY > 24);
             var active = '';
             sections.forEach(function (s) { if (s.getBoundingClientRect().top <= 140) active = s.id; });
-            links.forEach(function (a) { a.classList.toggle('on', a.dataset.section === active); });
+            // The last section can't scroll up to the nav: at the bottom of the page it is the one in view.
+            if (sections.length && window.innerHeight + window.scrollY >= root.scrollHeight - 2) active = sections[sections.length - 1].id;
+            return function () {
+                nav.classList.toggle('scrolled', window.scrollY > 24);
+                links.forEach(function (a) { a.classList.toggle('on', a.dataset.section === active); });
+            };
         });
     }
 
@@ -76,17 +87,20 @@
         var report = byId('t-report').children;
         var prompt = byId('t-prompt');
         var toggle = byId('demo-toggle');
+        var el = { crumb: byId('t-crumb'), count: byId('t-count'), sum: byId('t-sum'), typed: byId('t-typed'), note: byId('t-note'), hints: byId('t-hints') };
+        var html = function (node, markup) { if (node.innerHTML !== markup) node.innerHTML = markup; };
         var i = 0;
         var timer = 0;
         var playing = false;
+        var paused = false;
 
         var render = function (f) {
             var adding = f.prompt !== null;
             tui.classList.toggle('preview', f.preview);
-            byId('t-crumb').textContent = adding ? ' › Quick add' : f.preview ? ' › Preview' : '';
-            byId('t-count').textContent = f.rows;
-            byId('t-sum').innerHTML = f.rows + ' entries · ' + dot('commit') + '1 commit · ' + dot('meeting') + '1h meeting' +
-                (f.rows > 3 ? ' · ' + dot('blocker') + '1 blocker' : '');
+            el.crumb.textContent = adding ? ' › Quick add' : f.preview ? ' › Preview' : '';
+            el.count.textContent = f.rows;
+            html(el.sum, f.rows + ' entries · ' + dot('commit') + '1 commit · ' + dot('meeting') + '1h meeting' +
+                (f.rows > 3 ? ' · ' + dot('blocker') + '1 blocker' : ''));
             for (var r = 0; r < rows.length; r++) {
                 rows[r].hidden = r >= f.rows;
                 rows[r].classList.toggle('sel', r === f.sel && !adding);
@@ -94,17 +108,17 @@
             }
             for (var l = 2; l < report.length; l++) report[l].classList.toggle('hl', l - 2 === f.sel);
             prompt.hidden = !adding;
-            byId('t-typed').innerHTML = (f.prompt || '').split(/(\s+)/).filter(Boolean).map(function (t, k) {
+            el.typed.innerHTML = (f.prompt || '').split(/(\s+)/).filter(Boolean).map(function (t, k) {
                 var c = k === 0 && /^[!@>]$/.test(t) ? 'k-blocker' : /^\d{1,2}:\d{2}/.test(t) ? 'k-commit' : t[0] === '#' ? 't-amber' : '';
                 return '<span class="' + c + '">' + esc(t) + '</span>';
             }).join('');
-            byId('t-note').textContent = f.note || ' ';
+            el.note.textContent = f.note || ' ';
             var set = adding ? groups.add : f.preview ? groups.preview : groups.today;
-            byId('t-hints').innerHTML = set.map(function (g) {
+            html(el.hints, set.map(function (g) {
                 return g.map(function (h) {
                     return '<span><span class="key' + (h[0] === f.key ? ' hit' : '') + '">' + esc(h[0]) + '</span> ' + h[1] + '</span>';
                 }).join('');
-            }).join('<span class="sep">│</span>');
+            }).join('<span class="sep">│</span>'));
         };
         var tick = function () {
             render(frames[i]);
@@ -117,25 +131,23 @@
             toggle.setAttribute('aria-label', on ? 'Pause the demo' : 'Play the demo');
             if (on) tick();
         };
-        var settle = function () {
+        toggle.addEventListener('click', function () { paused = playing; play(!playing); });
+        settles.push(function () {
             if (still.matches) {
                 play(false);
                 i = stillFrame;
                 render(frames[i]);
-            } else if (!playing && toggle.getAttribute('aria-label') !== 'Play the demo') {
+            } else if (!playing && !paused) {
                 play(true);
             }
-        };
-        toggle.addEventListener('click', function () { play(!playing); });
-        if (still.addEventListener) still.addEventListener('change', settle);
-        settle();
+        });
 
         // As the demo enters the view it settles from a slight tilt to flat.
         var box = byId('demo');
         measures.push(function () {
-            if (still.matches) { box.style.transform = ''; return; }
-            var p = clamp((window.innerHeight - box.getBoundingClientRect().top) / (window.innerHeight * 0.7));
-            box.style.transform = 'perspective(1600px) rotateX(' + ((1 - p) * 16).toFixed(2) + 'deg) scale(' + (0.9 + 0.1 * p).toFixed(3) + ')';
+            var p = still.matches ? 1 : clamp((window.innerHeight - box.getBoundingClientRect().top) / (window.innerHeight * 0.7));
+            var tilt = p === 1 ? '' : 'perspective(1600px) rotateX(' + ((1 - p) * 16).toFixed(2) + 'deg) scale(' + (0.9 + 0.1 * p).toFixed(3) + ')';
+            if (box.style.transform !== tilt) return function () { box.style.transform = tilt; };
         });
     }
 
@@ -145,21 +157,31 @@
         var inner = byId('how-in');
         var bar = byId('how-bar');
         var steps = how.querySelectorAll('.step');
-        measures.push(function () {
-            var pin = !still.matches && window.innerWidth >= 760;
+        var wide = window.matchMedia('(min-width: 760px)');
+        var pin = false;
+        var top = 0;
+        var gap = 0;
+        settles.push(function () {
+            pin = wide.matches && !still.matches;
             how.classList.toggle('pinned', pin);
+            top = parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 64;
+            gap = parseFloat(getComputedStyle(how).paddingBottom) || 0;
+        });
+        if (wide.addEventListener) wide.addEventListener('change', settle);
+        measures.push(function () {
             var progress = 1;
             if (pin) {
                 var box = how.getBoundingClientRect();
-                var nav = parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 64;
-                progress = clamp((nav - box.top) / Math.max(1, box.height - inner.offsetHeight - 112));
+                progress = clamp((top - box.top) / Math.max(1, box.height - inner.offsetHeight - gap));
             }
             var at = pin ? Math.min(steps.length - 1, Math.floor(progress * steps.length)) : -1;
-            bar.style.width = (progress * 100).toFixed(1) + '%';
-            steps.forEach(function (s, k) {
-                s.classList.toggle('done', at >= 0 && k <= at);
-                s.classList.toggle('off', at >= 0 && k !== at);
-            });
+            return function () {
+                bar.style.width = (progress * 100).toFixed(1) + '%';
+                steps.forEach(function (s, k) {
+                    s.classList.toggle('done', at >= 0 && k <= at);
+                    s.classList.toggle('off', at >= 0 && k !== at);
+                });
+            };
         });
     }
 
@@ -168,11 +190,10 @@
     if (reveals.length && !still.matches) {
         root.classList.add('reveal');
         measures.push(function () {
-            reveals = reveals.filter(function (el) {
-                if (still.matches || el.getBoundingClientRect().top >= window.innerHeight * 0.88) return true;
-                el.classList.add('in');
-                return false;
-            });
+            var shown = reveals.filter(function (el) { return el.getBoundingClientRect().top < window.innerHeight * 0.88; });
+            if (!shown.length) return null;
+            reveals = reveals.filter(function (el) { return shown.indexOf(el) < 0; });
+            return function () { shown.forEach(function (el) { el.classList.add('in'); }); };
         });
     }
 
@@ -208,11 +229,9 @@
         });
     });
 
-    root.classList.toggle('motion', !still.matches);
-    if (still.addEventListener) still.addEventListener('change', function () { root.classList.toggle('motion', !still.matches); });
-
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
-    if (still.addEventListener) still.addEventListener('change', queue);
+    if (still.addEventListener) still.addEventListener('change', settle);
+    settles.forEach(function (fn) { fn(); });
     measure();
 })();
