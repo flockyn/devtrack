@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -86,6 +87,23 @@ func TestTUIAddParsesRedactsAndStoresTheLine(t *testing.T) {
 	assert.Equal(t, "app", evs[0].Project)
 	assert.Equal(t, "10:00-11:00", evs[0].When(jakarta))
 	assert.Equal(t, "2026-12-01", evs[0].Time.In(jakarta).Format(time.DateOnly))
+}
+
+func TestTUIReloadAppliesASavedRedactionToTheNextNote(t *testing.T) {
+	useNotes(t, "")
+	deps := testDeps(t)
+	ctx := context.Background()
+	_, was, err := deps.Config()
+	require.NoError(t, err)
+	data := string(was) + "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n"
+	require.NoError(t, deps.SaveConfig(was, []byte(data), false))
+	require.NoError(t, deps.Reload())
+
+	require.NoError(t, deps.Add(ctx, tuesday, "Call Customer-42"))
+	evs, err := deps.Day(ctx, tuesday)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, "Call [REDACTED]", evs[0].Text)
 }
 
 func TestTUISaveRedactsAndStoresTheFormsEntry(t *testing.T) {
@@ -460,4 +478,66 @@ func TestTUIRefusesNotesOfAnArchivedYear(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, raw, 1, "nothing is appended")
 	assert.Equal(t, note.ID, raw[0].ID)
+}
+
+func TestSettingsReadsAndSavesTheConfigFileInPlace(t *testing.T) {
+	path := useHome(t)
+	writeConfig(t, path, "# mine\nversion = 1\n")
+	var d tui.Deps
+	wireSettings(&d, NewRootCmd("dev"), "dev")
+
+	shown, data, err := d.Config()
+	require.NoError(t, err)
+	assert.Equal(t, path, shown, "a path outside the home folder shows whole")
+	assert.Equal(t, "# mine\nversion = 1\n", string(data))
+
+	require.NoError(t, d.SaveConfig(data, []byte("# mine\nversion = 1\ntimezone = \"UTC\"\n"), false))
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "# mine\nversion = 1\ntimezone = \"UTC\"\n", string(got))
+	assert.NoError(t, platform.CheckPrivateFile(path))
+
+	assert.ErrorIs(t, d.SaveConfig(data, []byte("version = 1\n"), false), config.ErrChanged)
+	require.NoError(t, d.SaveConfig(data, []byte("version = 1\n"), true))
+	got, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "version = 1\n", string(got))
+
+	assert.Error(t, d.SaveConfig([]byte("version = 1\n"), []byte("version = 2\n"), false))
+}
+
+func TestSettingsRefusesAConfigOthersCanRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes are Unix permissions")
+	}
+	path := useHome(t)
+	writeConfig(t, path, "version = 1\n")
+	require.NoError(t, os.Chmod(path, 0o644))
+	var d tui.Deps
+	wireSettings(&d, NewRootCmd("dev"), "dev")
+	_, _, err := d.Config()
+	assert.ErrorContains(t, err, "chmod 600")
+}
+
+func TestShownPathStartsWithATildeInTheHomeFolder(t *testing.T) {
+	home, err := os.UserHomeDir()
+	require.NoError(t, err)
+	assert.Equal(t, "~/.config/devtrack/config", shownPath(filepath.Join(home, ".config", "devtrack", "config")))
+	assert.Equal(t, "/etc/devtrack", shownPath("/etc/devtrack"))
+}
+
+func TestTheTUIWiresSettings(t *testing.T) {
+	useNotes(t, "")
+	deps := testDeps(t)
+	assert.NotNil(t, deps.Config)
+	assert.NotNil(t, deps.SaveConfig)
+	assert.NotNil(t, deps.Install)
+	assert.NotNil(t, deps.LookupEnv)
+	assert.NotNil(t, deps.Reload)
+	var calls inFlight
+	wrapped := calls.wrap(deps)
+	_, data, err := wrapped.Config()
+	require.NoError(t, err)
+	assert.Contains(t, string(data), "version = 1")
+	assert.NoError(t, wrapped.Reload())
 }

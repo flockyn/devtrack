@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/flockyn/devtrack/internal/collector"
+	"github.com/flockyn/devtrack/internal/config"
 	"github.com/flockyn/devtrack/internal/event"
 	"github.com/flockyn/devtrack/internal/pipeline"
 	"github.com/flockyn/devtrack/internal/platform"
@@ -25,7 +30,7 @@ var stdoutIsTerminal = isTerminal
 // the TUI runs commands of the root that calls it.
 var openTUI func(cmd *cobra.Command, version string) error
 
-func init() { openTUI, openAddForm = runTUI, runAddForm }
+func init() { openTUI, openAddForm, openSettings = runTUI, runAddForm, runSettings }
 
 // clock is the TUI's time when it opens and when it saves a note; tests
 // replace it.
@@ -95,13 +100,13 @@ func (f *inFlight) wait() {
 func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 	day, add, preview, run, status := d.Day, d.Add, d.Preview, d.Run, d.Status
 	remove, save, edit, projects, count := d.Remove, d.Save, d.Edit, d.Projects, d.Count
-	reported := d.Reported
+	reported, readConfig, saveConfig, install, reload := d.Reported, d.Config, d.SaveConfig, d.Install, d.Reload
 	text := func(fn func(context.Context, time.Time) (string, error)) func(context.Context, time.Time) (string, error) {
 		return func(ctx context.Context, t time.Time) (string, error) {
 			return tracked(f, func() (string, error) { return fn(ctx, t) })
 		}
 	}
-	return tui.Deps{
+	out := tui.Deps{
 		Day: func(ctx context.Context, t time.Time) ([]event.Event, error) {
 			return tracked(f, func() ([]event.Event, error) { return day(ctx, t) })
 		},
@@ -129,7 +134,26 @@ func (f *inFlight) wrap(d tui.Deps) tui.Deps {
 		Reported: func(ctx context.Context) (map[string]time.Time, error) {
 			return tracked(f, func() (map[string]time.Time, error) { return reported(ctx) })
 		},
+		Config: func() (string, []byte, error) {
+			var path string
+			data, err := tracked(f, func() (data []byte, err error) {
+				path, data, err = readConfig()
+				return data, err
+			})
+			return path, data, err
+		},
+		SaveConfig: func(was, data []byte, force bool) error {
+			return f.do(func() error { return saveConfig(was, data, force) })
+		},
+		Install: func(ctx context.Context) (string, error) {
+			return tracked(f, func() (string, error) { return install(ctx) })
+		},
+		LookupEnv: d.LookupEnv,
 	}
+	if reload != nil { // Settings alone has nothing to reload
+		out.Reload = func() error { return f.do(reload) }
+	}
+	return out
 }
 
 // tracked is f.do for a call that returns a value.
@@ -151,8 +175,10 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 		return tui.Deps{}, time.Time{}, err
 	}
 	w := &tuiWiring{cmd: cmd, version: version, notes: n, opened: clock().In(n.loc)}
-	return tui.Deps{
-		Day:     n.store.Day,
+	deps := tui.Deps{
+		Day: func(ctx context.Context, day time.Time) ([]event.Event, error) {
+			return w.current().store.Day(ctx, day)
+		},
 		Add:     w.add,
 		Preview: w.preview,
 		Run: func(ctx context.Context, day time.Time) (string, error) {
@@ -164,7 +190,7 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 		Remove:   w.remove,
 		Projects: w.projects,
 		Count: func(ctx context.Context, day time.Time) (int, error) {
-			evs, err := n.store.Day(ctx, day)
+			evs, err := w.current().store.Day(ctx, day)
 			return len(evs), err
 		},
 		Reported: func(context.Context) (map[string]time.Time, error) {
@@ -174,16 +200,40 @@ func tuiDeps(cmd *cobra.Command, version string) (tui.Deps, time.Time, error) {
 			}
 			return pipeline.ReadReported(paths.State)
 		},
-	}, w.opened, nil
+	}
+	wireSettings(&deps, cmd, version)
+	deps.Reload = w.reload
+	return deps, w.opened, nil
 }
 
 // tuiWiring is what the TUI's dependencies share.
 type tuiWiring struct {
 	cmd     *cobra.Command
 	version string
-	notes   *notes
+	mu      sync.RWMutex
+	notes   *notes        // read through current, as reload replaces it
 	opened  time.Time     // the clock's time when the view opened
 	added   []event.Event // the notes save stored
+}
+
+// current is the notes of the config as last read.
+func (w *tuiWiring) current() *notes {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.notes
+}
+
+// reload reads the config again, so its time zone, aliases, redaction,
+// schedule and archive apply to the calls after it.
+func (w *tuiWiring) reload() error {
+	n, err := openNotes(w.cmd)
+	if err != nil {
+		return err
+	}
+	w.mu.Lock()
+	w.notes = n
+	w.mu.Unlock()
+	return nil
 }
 
 // add parses line as "devtrack add" does and stores it on day.
@@ -198,13 +248,14 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 // save stores the form's entry e at the clock's time in the configured zone,
 // or on day at that time of day when day is not the one the view opened on.
 func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
-	e.Text = w.notes.redact.Redact(e.Text)
-	at := clock().In(w.notes.loc).Truncate(time.Second)
-	if day = day.In(w.notes.loc); day.Format(time.DateOnly) != w.opened.Format(time.DateOnly) {
-		at = time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), at.Second(), 0, w.notes.loc)
+	n := w.current()
+	e.Text = n.redact.Redact(e.Text)
+	at := clock().In(n.loc).Truncate(time.Second)
+	if day = day.In(n.loc); day.Format(time.DateOnly) != w.opened.Format(time.DateOnly) {
+		at = time.Date(day.Year(), day.Month(), day.Day(), at.Hour(), at.Minute(), at.Second(), 0, n.loc)
 	}
 	note := e.Note(at)
-	if err := w.notes.append(ctx, note); err != nil {
+	if err := n.append(ctx, note); err != nil {
 		return err
 	}
 	w.added = append(w.added, note)
@@ -213,14 +264,15 @@ func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) 
 
 // edit appends a note_updated event that gives target the fields of e.
 func (w *tuiWiring) edit(ctx context.Context, target event.Event, e collector.Entry) error {
-	e.Text = w.notes.redact.Redact(e.Text)
-	now := time.Now().In(w.notes.loc)
-	return w.notes.append(ctx, event.Update(target, e.Note(target.Time), now))
+	n := w.current()
+	e.Text = n.redact.Redact(e.Text)
+	return n.append(ctx, event.Update(target, e.Note(target.Time), time.Now().In(n.loc)))
 }
 
 // remove appends a note_removed event for target.
 func (w *tuiWiring) remove(ctx context.Context, target event.Event) error {
-	return w.notes.append(ctx, event.Remove(target, time.Now().In(w.notes.loc)))
+	n := w.current()
+	return n.append(ctx, event.Remove(target, time.Now().In(n.loc)))
 }
 
 // recentDays is how many days, through the shown one, the form takes its
@@ -231,11 +283,12 @@ const recentDays = 14
 // days through day, sorted and without repeats.
 func (w *tuiWiring) projects(ctx context.Context, day time.Time) ([]string, error) {
 	var names []string
-	for _, alias := range w.notes.aliases {
+	n := w.current()
+	for _, alias := range n.aliases {
 		names = append(names, alias)
 	}
 	for i := range recentDays {
-		evs, err := w.notes.store.Day(ctx, day.AddDate(0, 0, -i))
+		evs, err := n.store.Day(ctx, day.AddDate(0, 0, -i))
 		if err != nil {
 			return nil, err
 		}
@@ -256,7 +309,7 @@ func (w *tuiWiring) preview(ctx context.Context, day time.Time) (string, error) 
 	}
 	plain := *cfg
 	plain.LLM = nil
-	d := &pipeline.Daily{Day: day, Store: w.notes.store, Lookup: pipeline.Lookup{Skip: true}}
+	d := &pipeline.Daily{Day: day, Store: w.current().store, Lookup: pipeline.Lookup{Skip: true}}
 	if err := runPreview(ctx, &plain, d); err != nil {
 		return "", err
 	}
@@ -277,4 +330,88 @@ func (w *tuiWiring) command(ctx context.Context, args ...string) (string, error)
 	root.SetArgs(args)
 	err := root.ExecuteContext(ctx)
 	return out.String(), err
+}
+
+// openSettings opens Settings alone; tests replace it. It is set in init, as
+// Settings runs commands of the root that calls it.
+var openSettings func(cmd *cobra.Command) error
+
+// runSettings runs the terminal UI on Settings alone until the user leaves it.
+func runSettings(cmd *cobra.Command) error {
+	var d tui.Deps
+	wireSettings(&d, cmd, cmd.Root().Version)
+	if _, _, err := d.Config(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(cmd.Context())
+	var calls inFlight
+	m := tui.New(ctx, calls.wrap(d), clock()).OnlySettings()
+	final, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx),
+		tea.WithInput(cmd.InOrStdin()), tea.WithOutput(cmd.OutOrStdout())).Run()
+	cancel()
+	calls.wait()
+	if err != nil {
+		return err
+	}
+	if fm, ok := final.(tui.Model); ok {
+		return fm.Err()
+	}
+	return nil
+}
+
+// wireSettings wires Settings to the config file cmd's flags name: read
+// once it is private, saved in place, and devtrack install run with it.
+func wireSettings(d *tui.Deps, cmd *cobra.Command, version string) {
+	w := &tuiWiring{cmd: cmd, version: version}
+	d.Config = func() (string, []byte, error) {
+		path, err := existingConfig(cmd)
+		if err != nil {
+			return "", nil, err
+		}
+		if err := platform.CheckPrivateFile(path); err != nil {
+			return "", nil, err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", nil, fmt.Errorf("read config: %w", err)
+		}
+		return shownPath(path), data, nil
+	}
+	d.SaveConfig = func(was, data []byte, force bool) error {
+		path, err := existingConfig(cmd)
+		if err != nil {
+			return err
+		}
+		if force {
+			return config.Overwrite(path, data)
+		}
+		return config.Save(path, was, data)
+	}
+	d.Install = func(ctx context.Context) (string, error) { return w.command(ctx, "install") }
+	d.LookupEnv = os.LookupEnv
+}
+
+// existingConfig returns the path of the config file, pointing to init
+// when it is missing.
+func existingConfig(cmd *cobra.Command) (string, error) {
+	path, found, err := configPath(cmd)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		return "", fmt.Errorf("no config file at %s; run \"devtrack init\" to create one", path)
+	}
+	return path, nil
+}
+
+// shownPath is path with the home folder written as ~.
+func shownPath(path string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return path
+	}
+	if rest, ok := strings.CutPrefix(path, home+string(filepath.Separator)); ok {
+		return "~/" + filepath.ToSlash(rest)
+	}
+	return path
 }

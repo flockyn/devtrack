@@ -146,6 +146,21 @@ func Default() Config {
 	}
 }
 
+// Output returns the first [[outputs]] section of type typ, or nil.
+func (c *Config) Output(typ string) Section {
+	for _, s := range c.Outputs {
+		if s.String(KindOutput.Selector()) == typ {
+			return s
+		}
+	}
+	return nil
+}
+
+// WantsBot reports whether c runs devtrack bot: local mode with a Telegram output.
+func (c *Config) WantsBot() bool {
+	return c.Pipeline.Mode == ModeLocal && c.Output("telegram") != nil
+}
+
 // Location returns the configured time zone, or the system's when none is set.
 func (c *Config) Location() (*time.Location, error) {
 	if c.Timezone == "" {

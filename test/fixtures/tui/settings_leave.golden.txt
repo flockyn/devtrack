@@ -1,0 +1,24 @@
+devtrack › Settings › Code hosts                       ~/.config/devtrack/config
+
+Sections           │ CODE HOSTS · where merge and pull requests are looked up
+  General          │ ▌ gitlab      https://gitlab.example.com ●
+  Collect          │   github      
+  Schedule ●       │   + add host
+  Log repo         │ 
+  Report           │ 
+  Pipeline         │ 
+▌ Code hosts 2 ●   │ 
+  LLM anthropic    │ 
+  Outputs          │ 
+  Archive          │ 
+  Diffs            │ 
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ 2 unsaved changes                                                            │
+│ schedule.time  17:00 → 17:30                                                 │
+│ hosts[0].token  ******** → env:GITLAB_TOKEN                                  │
+│ s save and leave · d discard · esc stay                                      │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+● 2 unsaved changes                                                      ✓ valid
+s save and leave  d discard  esc stay

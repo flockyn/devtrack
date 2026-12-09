@@ -78,7 +78,7 @@ func runUpdate(cmd *cobra.Command, major bool) error {
 // would run it. Removing it first stops a Windows task, which a rerun leaves running.
 func restartBot(cmd *cobra.Command) error {
 	_, cfg, err := loadConfig(cmd)
-	if err != nil || !wantsBot(cfg) {
+	if err != nil || !cfg.WantsBot() {
 		return nil //nolint:nilerr // without a valid config there is no bot to restart
 	}
 	s, err := newService(cmd.Context())

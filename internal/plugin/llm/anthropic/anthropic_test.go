@@ -81,3 +81,10 @@ func TestCompleteFailsWithTheMessageOfAnErrorReply(t *testing.T) {
 	_, err = a.Complete(context.Background(), "system", "prompt")
 	assert.EqualError(t, err, "anthropic: 401 Unauthorized: invalid x-api-key")
 }
+
+func TestDefaultsAreTheOnesConfigShows(t *testing.T) {
+	spec, ok := config.Lookup(config.KindLLM, "anthropic")
+	require.True(t, ok)
+	assert.Equal(t, DefaultModel, spec.Defaults["model"])
+	assert.Equal(t, DefaultBaseURL, spec.Defaults["base_url"])
+}

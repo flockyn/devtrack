@@ -23,13 +23,26 @@
 // append-only. p shows the day's report section beside the list, marking the
 // line that came from the selected entry, or across the whole width on a
 // terminal narrower than 100 columns. r and s show the log of a daily run for
-// the day and the status in a panel that esc closes; ? lists the keys and q
-// quits.
+// the day and the status in a panel that esc closes; c opens Settings; ? lists
+// the keys and q quits.
+//
+// Settings shows the config file's sections beside the selected one's keys,
+// each with its value, or its default dimmed, and edits a key by its type: a
+// text input checked as it is typed by the same rules as config validate, an
+// on/off key, a choice, a list or table of lines, or the days to run. Plugin
+// entries are added by kind, which asks for their required keys, and
+// removed. Secrets show masked or as env:NAME and are never put in an input.
+// Changes go to a copy of the file's text, changed in place; ctrl+s saves
+// it once it is valid, asking first when the file changed on disk, and
+// offers devtrack install after a change that needs it. A save calls
+// Deps.Reload, so the Today view uses the new config at once. Leaving with
+// unsaved changes, by esc or a first ctrl+c, asks to save, discard or stay.
+// OnlySettings is Settings alone, for "devtrack config edit".
 //
 // OnlyForm is the form alone, for "devtrack add": saving or esc quits it.
 //
 // The view reads and runs nothing itself. Its Deps are functions the caller
-// wires to the store, the entry parser and the pipeline, so tests drive the
+// wires to the store, the entry parser, the pipeline and the config file, so tests drive the
 // model with fakes. Styles come from lipgloss's default renderer, whose color
 // profile follows the terminal and NO_COLOR; WithRenderer sets another one.
 // Under NO_COLOR the view is plain text.

@@ -36,34 +36,46 @@ type Deps struct {
 	Count    func(ctx context.Context, day time.Time) (int, error) // the day's number of entries
 	// Reported returns when the daily run reported each day, by YYYY-MM-DD.
 	Reported func(ctx context.Context) (map[string]time.Time, error)
+	// Config returns the config file's path, as Settings shows it, and its text.
+	Config func() (path string, data []byte, err error)
+	// SaveConfig writes data over the config file read as was, refusing
+	// with config.ErrChanged when it changed since, unless force.
+	SaveConfig func(was, data []byte, force bool) error
+	Install    func(ctx context.Context) (string, error) // runs devtrack install; returns its output
+	LookupEnv  func(name string) (string, bool)          // reads the environment env: secrets name
+	// Reload reads the config again for the other calls, once Settings saved it.
+	Reload func() error
 }
 
 // Model is the Today view.
 type Model struct {
-	ctx         context.Context
-	deps        Deps
-	style       styles
-	day         time.Time
-	events      []event.Event
-	sel         int    // the index of the selected entry
-	note        string // the last outcome or error, shown under the list
-	adding      bool   // the quick-add prompt is open
-	delete      bool   // the note asks to confirm deleting the selected entry
-	form        *form  // the open entry form, if any
-	formOnly    bool   // the form alone, which quits once closed
-	formLine    string // the quick-add line the form was opened from, which esc returns to
-	panel       string // the title of the open text panel, if any
-	body        string // the open text panel's text
-	input       textinput.Model
-	cols        int       // the terminal's width, 0 until it is known
-	height      int       // the terminal's height, 0 until it is known
-	top         int       // the first of the list's rows that shows
-	counts      [2]int    // the entries of the day before and the day after
-	countErr    [2]error  // why a count could not be read
-	reported    time.Time // when the daily run reported the day; zero if not
-	reportedErr error     // why the reported days could not be read
-	projects    []string  // the known projects, which quick add completes
-	now         func() time.Time
+	ctx          context.Context
+	deps         Deps
+	style        styles
+	day          time.Time
+	events       []event.Event
+	sel          int    // the index of the selected entry
+	note         string // the last outcome or error, shown under the list
+	adding       bool   // the quick-add prompt is open
+	delete       bool   // the note asks to confirm deleting the selected entry
+	form         *form  // the open entry form, if any
+	formOnly     bool   // the form alone, which quits once closed
+	formLine     string // the quick-add line the form was opened from, which esc returns to
+	panel        string // the title of the open text panel, if any
+	body         string // the open text panel's text
+	input        textinput.Model
+	cols         int       // the terminal's width, 0 until it is known
+	height       int       // the terminal's height, 0 until it is known
+	top          int       // the first of the list's rows that shows
+	counts       [2]int    // the entries of the day before and the day after
+	countErr     [2]error  // why a count could not be read
+	reported     time.Time // when the daily run reported the day; zero if not
+	reportedErr  error     // why the reported days could not be read
+	projects     []string  // the known projects, which quick add completes
+	settings     *settings // the open Settings screen, if any
+	settingsOnly bool      // Settings alone, which quits once left
+	fatal        error     // why the model quit at once
+	now          func() time.Time
 }
 
 // New returns the view opened on day, styled for stdout.
@@ -110,6 +122,10 @@ func (m Model) Init() tea.Cmd {
 	if m.formOnly {
 		return m.loadProjects()
 	}
+	if m.settingsOnly {
+		_, cmd := m.openSettings()
+		return cmd
+	}
 	return m.load()
 }
 
@@ -137,7 +153,7 @@ func (m Model) load() tea.Cmd {
 // the selected row in view.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
-	if n, ok := next.(Model); ok && n.panel == "" && n.form == nil {
+	if n, ok := next.(Model); ok && n.panel == "" && n.form == nil && n.settings == nil && !n.settingsOnly {
 		_, n.top, _ = n.shownRows()
 		next = n
 	}
@@ -151,6 +167,10 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.cols, m.height = msg.Width, msg.Height
 	case tea.KeyMsg:
 		return m.onKeyMsg(msg)
+	case configMsg:
+		return m.onConfig(msg)
+	case configSavedMsg, installedMsg:
+		return m.onSettingsMsg(msg)
 	case panelMsg:
 		return m.onPanel(msg)
 	case deletedMsg:
@@ -193,11 +213,16 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // onKeyMsg passes a key to the open prompt, form, panel or preview, or else
-// to the list; ctrl+c quits from any of them.
+// to the list; ctrl+c quits from any of them, though with unsaved Settings
+// only once asked to save, discard or stay.
 func (m Model) onKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch {
+	switch s := m.settings; {
+	case msg.Type == tea.KeyCtrlC && s != nil && s.dialog != leaveDialog && !s.requestLeave():
+		return m, nil
 	case msg.Type == tea.KeyCtrlC:
 		return m, tea.Quit
+	case m.settings != nil:
+		return m.onSettingsKey(msg)
 	case m.adding:
 		return m.onAddKey(msg)
 	case m.delete:
@@ -267,6 +292,8 @@ func (m Model) onKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.open(runTitle, m.deps.Run, true)
 	case "s":
 		return m.open("Status", m.deps.Status, false)
+	case "c":
+		return m.openSettings()
 	case "?":
 		m.panel, m.body, m.note = "Help", help, ""
 	case "q":
@@ -299,6 +326,7 @@ d    delete the selected entry
 p    preview the day's report section
 r    run daily for the day
 s    show the status
+c    settings: see and change the config file
 ?    help
 q    quit; esc closes a panel, the form or the prompt
 `
@@ -308,7 +336,7 @@ var (
 	listKeys = [][][2]string{
 		{{"←→", "day"}, {"↑↓", "select"}},
 		{{"i", "quick add"}, {"a", "form"}, {"e", "edit"}, {"d", "delete"}},
-		{{"p", "preview"}, {"r", "run"}, {"s", "status"}},
+		{{"p", "preview"}, {"r", "run"}, {"s", "status"}, {"c", "settings"}},
 		{{"?", "help"}, {"q", "quit"}},
 	}
 	formKeys   = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}

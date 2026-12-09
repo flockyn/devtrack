@@ -28,6 +28,12 @@ func init() {
 	})
 }
 
+// The model and API URL when the [llm] section gives none.
+const (
+	DefaultModel   = "gpt-4o-mini"
+	DefaultBaseURL = "https://api.openai.com/v1"
+)
+
 // LLM completes prompts through an OpenAI-compatible Chat Completions API.
 type LLM struct {
 	api    string // base URL of the API
@@ -44,8 +50,8 @@ func New(s config.Section) (*LLM, error) {
 		return nil, fmt.Errorf("openai api_key: %w", err)
 	}
 	return &LLM{
-		api:    strings.TrimSuffix(cmp.Or(s.String("base_url"), "https://api.openai.com/v1"), "/"),
-		model:  cmp.Or(s.String("model"), "gpt-4o-mini"),
+		api:    strings.TrimSuffix(cmp.Or(s.String("base_url"), DefaultBaseURL), "/"),
+		model:  cmp.Or(s.String("model"), DefaultModel),
 		key:    key,
 		client: &http.Client{Timeout: llm.Timeout},
 	}, nil

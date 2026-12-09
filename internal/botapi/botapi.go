@@ -17,6 +17,9 @@ import (
 // RequestTimeout bounds each call, besides a long poll's wait.
 const RequestTimeout = 10 * time.Second
 
+// DefaultBaseURL is Telegram's Bot API, used when no base URL is given.
+const DefaultBaseURL = "https://api.telegram.org"
+
 // LongPoll is the longest a getUpdates call waits for an update.
 const LongPoll = 30 * time.Second
 
@@ -31,7 +34,7 @@ type Client struct {
 // New makes a client for the bot with token, at base, or at Telegram's API
 // when base is empty.
 func New(token, base string) *Client {
-	base = strings.TrimSuffix(cmp.Or(base, "https://api.telegram.org"), "/")
+	base = strings.TrimSuffix(cmp.Or(base, DefaultBaseURL), "/")
 	return &Client{Timeout: RequestTimeout, api: base + "/bot" + token, http: &http.Client{}}
 }
 

@@ -11,6 +11,7 @@ d    delete the selected entry
 p    preview the day's report section
 r    run daily for the day
 s    show the status
+c    settings: see and change the config file
 ?    help
 q    quit; esc closes a panel, the form or the prompt
 

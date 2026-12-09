@@ -39,12 +39,17 @@ const (
 	TypeInt                      // an integer
 	TypeBool                     // true or false
 	TypeStrings                  // an array of strings
+	TypeChoice                   // one of a field's choices
+	TypeChoices                  // an array of some of a field's choices
+	TypeMap                      // a table of strings
 )
 
 // Spec describes the keys a plugin accepts in its section.
 type Spec struct {
 	Keys     map[string]ValueType // every key besides the selector
 	Required []string             // keys that must be present
+	About    map[string]string    // each key's one-line description
+	Defaults map[string]any       // what a key is when unset, as Settings shows it
 	// Validate, when set, runs after the keys and types check out. Return a
 	// *KeyError to point at a key.
 	Validate func(Section) error

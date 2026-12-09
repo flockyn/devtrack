@@ -1,0 +1,26 @@
+devtrack › Settings › Schedule                         ~/.config/devtrack/config
+
+Sections           │ SCHEDULE · when the daily run happens
+  General          │ ▌ days           [mon] [tue] [wed] [thu] [fri] sat sun
+  Collect          │   time           17:00
+▌ Schedule         │   wait_deadline  19:00  default
+  Log repo         │ 
+  Report           │ 
+  Pipeline         │ 
+  Code hosts 2     │ 
+  LLM anthropic    │ 
+  Outputs          │ 
+  Archive          │ 
+  Diffs            │ 
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ schedule.days                                                                │
+│ Days to run, from mon to sun.                                                │
+│ Not set: the default applies.                                                │
+│ Takes effect after devtrack install, which Settings offers to run when you   │
+│ save.                                                                        │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+                                                                         ✓ valid
+↑↓ key  tab section │ enter edit  space toggle  x reset to default
+ctrl+s save  esc back

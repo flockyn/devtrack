@@ -1,0 +1,23 @@
+devtrack › Settings › Code hosts › gitlab              ~/.config/devtrack/config
+
+Sections           │ GITLAB · hosts[0]
+  General          │ ▌ url *         https://gitlab.example.com
+  Collect          │   token *       ********
+  Schedule         │   mine          [ ] off  default
+  Log repo         │   requires_vpn  [ ] off  default
+  Report           │   ssl_verify    [x] on  default
+  Pipeline         │ 
+▌ Code hosts 2     │ 
+  LLM anthropic    │ 
+  Outputs          │ 
+  Archive          │ 
+  Diffs            │ 
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ hosts[0].url                                                                 │
+│ Base URL, such as https://gitlab.example.com.                                │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+                                                                         ✓ valid
+↑↓ key  tab section │ enter edit  space toggle  x reset to default
+a add host  D remove │ ctrl+s save  esc back

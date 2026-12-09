@@ -1,0 +1,25 @@
+devtrack › Settings › Schedule                         ~/.config/devtrack/config
+
+Sections           │ SCHEDULE · when the daily run happens
+  General          │   days           [mon] [tue] [wed] [thu] [fri] sat sun
+  Collect          │ ▌ time           17:30
+▌ Schedule         │   wait_deadline  19:00  default
+  Log repo         │ 
+  Report           │ 
+  Pipeline         │ 
+  Code hosts 2     │ 
+  LLM anthropic    │ 
+  Outputs          │ 
+  Archive          │ 
+  Diffs            │ 
+
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ ✓ Saved 1 change                                                             │
+│ Written to ~/.config/devtrack/config. Comments and the rest of the file are  │
+│ unchanged.                                                                   │
+│ schedule.time changed: it takes effect after devtrack install runs again.    │
+│ y run it now · n later                                                       │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+✓ Saved 1 change                                                         ✓ valid
+y run devtrack install  n later
