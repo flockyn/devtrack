@@ -82,7 +82,7 @@ func waitFor(nodes map[string][]map[string]any, wait float64) map[string][]map[s
 func guardDir(dir string) string { return lockDir(dir) + ".takeover" }
 
 // slowCat gives cmd's shell a cat function that stalls after it reads a
-// lock's since file: until gate opens, or for a second when gate is "".
+// lock's since file until gate opens.
 // A function, as Git for Windows' sh puts its own cat first on PATH.
 func slowCat(t *testing.T, cmd *exec.Cmd, gate string) {
 	t.Helper()
@@ -629,13 +629,24 @@ func TestAStoppedTakeoverRemovesItsGuard(t *testing.T) {
 	dir := emptyClone(t)
 	staleLock(t, dir, 1201*time.Second)
 	cmd := command(t, load(t, dailyFile), "Take lock", "1", nil, dailyNodes(dir, "2026-12-07"))
-	slowCat(t, cmd, "")
-	done := background(t, cmd)
-	require.Eventually(t, func() bool { _, err := os.Stat(guardDir(dir)); return err == nil },
-		5*time.Second, 10*time.Millisecond, "the run takes the guard")
-	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
-	require.Error(t, <-done)
+	stopAtGuard(t, cmd, "mkdir", func() {})
 	assert.NoDirExists(t, guardDir(dir), "the guard goes with the run")
+}
+
+// stopAtGuard runs cmd with mkdir and rmdir that stall at a takeover guard,
+// calls before once the run has done step there, then stops it with SIGTERM.
+func stopAtGuard(t *testing.T, cmd *exec.Cmd, step string, before func()) {
+	t.Helper()
+	gate := t.TempDir()
+	cmd.Args[2] = string(fixtures.N8nFile(t, "slowguard.sh")) + cmd.Args[2]
+	cmd.Env = append(os.Environ(), "GUARD_GATE="+gate)
+	done := background(t, cmd)
+	require.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(gate, step)); return err == nil },
+		10*time.Second, 10*time.Millisecond, "the run does %s at the guard", step)
+	before()
+	require.NoError(t, cmd.Process.Signal(syscall.SIGTERM))
+	openGate(t, gate)
+	require.Error(t, <-done, "the run stops")
 }
 
 // brokenLock leaves a lock in the clone at dir as staleLock does, whose
