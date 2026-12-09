@@ -1,4 +1,4 @@
-devtrack › Today                             ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
+devtrack › Today                                          ‹ Mon 30 2  [Tue 01 4]
 
 4 entries · ● 1 commit · ● 1h meeting · ● 1 blocker
 ────────────────────────────────────────────────────────────────────────────────

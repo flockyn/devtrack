@@ -43,8 +43,18 @@ func TestHeaderShowsTheViewAndTheDayStripWithCounts(t *testing.T) {
 
 	head := line(m.View(), 0)
 	assert.True(t, strings.HasPrefix(head, "devtrack › Today "), head)
-	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 2  [Tue 01 1]  Wed 02 –  ›"), head)
+	assert.True(t, strings.HasSuffix(head, " ‹ Mon 30 2  [Tue 01 1]"), head)
 	assert.Equal(t, 80, len([]rune(head)), "the strip is right-aligned")
+}
+
+func TestTheDayStripShowsTheDayAfterOnlyBeforeToday(t *testing.T) {
+	m := press(t, sized(t, newModel(t, twoEntries()), 80), key("left"))
+	head := line(m.View(), 0)
+	assert.True(t, strings.HasSuffix(head, "‹ Sun 29 –  [Mon 30 –]  Tue 01 2  ›"), head)
+
+	head = line(press(t, m, key("right")).View(), 0)
+	assert.True(t, strings.HasSuffix(head, " ‹ Mon 30 –  [Tue 01 2]"), head)
+	assert.NotContains(t, head, "Wed 02")
 }
 
 func TestHeaderAddsTheOpenPanelAsABreadcrumb(t *testing.T) {
@@ -65,7 +75,7 @@ func TestHeaderKeepsOnlyTheOpenDayWhenTheStripDoesNotFit(t *testing.T) {
 	assert.True(t, strings.HasSuffix(head, " [Tue 01 2]"), head)
 
 	head = line(press(t, sized(t, newModel(t, twoEntries()), 80), key("i")).View(), 0)
-	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 –  [Tue 01 2]  Wed 02 –  ›"), "the strip fits at 80: %s", head)
+	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 –  [Tue 01 2]"), "the strip fits at 80: %s", head)
 }
 
 func TestStatusLineCutsALongNoteToKeepTheReportedState(t *testing.T) {

@@ -602,7 +602,7 @@ func TestAFailedCountShowsAsAQuestionMark(t *testing.T) {
 	f := twoEntries()
 	f.countErr = map[string]error{"2026-11-30": errors.New("disk on fire")}
 	head := line(sized(t, newModel(t, f), 80).View(), 0)
-	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 ?  [Tue 01 2]  Wed 02 –  ›"), head)
+	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 ?  [Tue 01 2]"), head)
 }
 
 func TestAFailedReportedRecordShowsAsUnknown(t *testing.T) {
