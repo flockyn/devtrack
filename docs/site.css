@@ -102,7 +102,7 @@ h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line
 .tui-sum { margin: 14px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .tui-main { flex: 1; min-height: 0; display: flex; }
 .tui-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.tui-rows { display: flex; flex-direction: column; }
+.tui-rows { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .row { display: flex; align-items: center; height: 32px; flex: none; transition: background .25s; box-shadow: inset 3px 0 0 transparent; }
 .row.sel { background: var(--sel); box-shadow: inset 3px 0 0 var(--amber); }
 .row.flash { background: var(--hl); }

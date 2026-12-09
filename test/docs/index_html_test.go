@@ -115,3 +115,13 @@ func TestDemoKeepsTheFooterOnTheTerminalsLastLines(t *testing.T) {
 	fixtures.Has(t, "docs/site.css", ".tui-main { flex: 1; min-height: 0;", "does not let the demo's body take the room between header and footer")
 	fixtures.Has(t, "docs/site.css", ".tui-foot { flex: none;", "lets the demo's footer shrink or grow")
 }
+
+// As in the TUI, the selected-entry box and quick add sit right above the
+// footer, the list taking the room above them.
+func TestDemoDocksTheBoxAndQuickAddAboveTheFooter(t *testing.T) {
+	t.Parallel()
+	docked := regexp.MustCompile(`(?s)<div class="tui-left">\s*<div class="tui-rows" id="t-rows">.*?<div class="tui-box" id="t-box">.*?<div class="tui-add" id="t-add" hidden>`)
+	assert.True(t, docked.MatchString(fixtures.Read(t, page)), "%s does not put the selected-entry box and quick add under the demo's list", page)
+	fixtures.Has(t, "docs/site.css", ".tui-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }", "does not stack the demo's list over the box and quick add")
+	fixtures.Has(t, "docs/site.css", ".tui-rows { flex: 1; min-height: 0; overflow: hidden;", "does not let the demo's list take the room above the box and quick add")
+}
