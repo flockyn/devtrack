@@ -82,6 +82,8 @@
             add: [[['enter', 'add'], ['tab', 'complete'], ['ctrl+f', 'form'], ['esc', 'cancel']]],
             preview: [[['↑↓', 'select']], [['r', 'run daily'], ['esc', 'close']]]
         };
+        // The kind each quick add prefix sets, and so its colour.
+        var prefixes = { '!': 'blocker', '@': 'meeting', '>': 'next' };
         var dot = function (kind) { return '<span class="k-' + kind + '">●</span> '; };
         var rows = byId('t-rows').children;
         var report = byId('t-report').children;
@@ -109,7 +111,7 @@
             for (var l = 2; l < report.length; l++) report[l].classList.toggle('hl', l - 2 === f.sel);
             prompt.hidden = !adding;
             el.typed.innerHTML = (f.prompt || '').split(/(\s+)/).filter(Boolean).map(function (t, k) {
-                var c = k === 0 && /^[!@>]$/.test(t) ? 'k-blocker' : /^\d{1,2}:\d{2}/.test(t) ? 'k-commit' : t[0] === '#' ? 't-amber' : '';
+                var c = k === 0 && prefixes[t] ? 'k-' + prefixes[t] : /^\d{1,2}:\d{2}/.test(t) ? 'k-commit' : t[0] === '#' ? 't-amber' : '';
                 return '<span class="' + c + '">' + esc(t) + '</span>';
             }).join('');
             el.note.textContent = f.note || ' ';

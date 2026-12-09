@@ -43,6 +43,7 @@ h1, h2 { font-family: var(--head); }
 .k-commit { color: var(--commit); }
 .k-meeting { color: var(--meeting); }
 .k-blocker { color: var(--blocker); }
+.k-next { color: var(--next); }
 
 /* Nav */
 .nav { position: sticky; top: 0; z-index: 50; border-bottom: 1px solid transparent; transition: background .25s, border-color .25s; }
