@@ -318,6 +318,10 @@ var screens = map[string][]tea.KeyMsg{
 	"list":           nil,
 	"split preview":  {key("p")},
 	"help":           {key("?")},
+	"status":         {key("s")},
+	"run":            {key("r")},
+	"add form":       {key("a")},
+	"edit form":      {key("e")},
 	"delete confirm": {key("d")},
 	"quick add": append([]tea.KeyMsg{key("i")},
 		runes("! Waiting for the customer portal review with the whole team 14:00-15:00 #cu")...),
@@ -432,4 +436,31 @@ func TestTheTodayViewLaysOutAgainOnAResize(t *testing.T) {
 	view := m.View()
 	assertFrame(t, view, 60, 12, "\n"+m.statusLine(true)+"\n"+m.hints(listKeys))
 	assert.Equal(t, "04", selectedRow(t, view))
+}
+
+func TestEveryViewLaysOutAgainOnAResize(t *testing.T) {
+	check := func(name string, m Model, width, height int) {
+		t.Helper()
+		next, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: height})
+		view := next.(Model).View()
+		lines := strings.Split(view, "\n")
+		if !assert.Len(t, lines, height, "%s at %dx%d:\n%s", name, width, height, view) {
+			return
+		}
+		assert.True(t, strings.HasPrefix(lines[0], "devtrack › "), "%s at %dx%d: the header is first:\n%s", name, width, height, view)
+		assert.NotEmpty(t, lines[height-1], "%s at %dx%d: the hints are last:\n%s", name, width, height, view)
+		for i, l := range lines {
+			assert.LessOrEqual(t, lipgloss.Width(l), width, "%s at %dx%d, line %d: %q", name, width, height, i, l)
+		}
+	}
+	for _, width := range []int{60, 80, 120} {
+		for height := 12; height <= 50; height++ {
+			for name, keys := range screens {
+				check(name, press(t, sizedTo(t, newModel(t, longNames()), 120, 50), keys...), width, height)
+			}
+			for name, keys := range settingsScreens {
+				check(name, press(t, sizedTo(t, settingsModel(t, newConfig()), 120, 50), keys...), width, height)
+			}
+		}
+	}
 }
