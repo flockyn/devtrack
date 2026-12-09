@@ -1,297 +1,203 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
+    <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DevTrack: your Git activity, written up as a work log</title>
-    <meta name="description" content="DevTrack turns your Git activity into a written work log: hooks record it, an AI writes it up, and you own the log. One binary for Linux, macOS and Windows.">
-    <meta property="og:title" content="DevTrack: your Git activity, written up as a work log">
-    <meta property="og:description" content="Git hooks record what you do, an AI merges each day into a log file in a Git repository you own.">
+    <title>DevTrack: stop writing your daily report from memory</title>
+    <meta name="description" content="DevTrack records your Git work as you go and writes the day up for you: hooks record it, an AI writes it into a log you own. One binary for Linux, macOS and Windows.">
+    <meta property="og:title" content="DevTrack: stop writing your daily report from memory">
+    <meta property="og:description" content="DevTrack records your Git work as you go and writes the day up for you.">
     <meta property="og:type" content="website">
     <link rel="icon" type="image/svg+xml" href="logo.svg">
-    <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['Inter', 'sans-serif'],
-                        mono: ['JetBrains Mono', 'monospace'],
-                    },
-                },
-            },
-        }
-    </script>
-    <style>
-        body { background-color: #000; }
-        .gradient-text {
-            background: linear-gradient(110deg, #fff 35%, #a5b4fc 65%, #c4b5fd 100%);
-            -webkit-background-clip: text;
-            background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-        .glow { background: radial-gradient(ellipse 50% 45% at 50% 0%, rgba(99,102,241,0.22), transparent 70%); }
-    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="site.css">
+    <script src="site.js" defer></script>
 </head>
-<body class="text-gray-100 selection:bg-indigo-500/30 font-sans antialiased">
+<body>
 
-    <div class="pointer-events-none fixed inset-0 -z-10">
-        <div class="absolute inset-x-0 top-0 h-[600px] glow"></div>
-    </div>
-
-    <nav class="sticky top-0 z-50 backdrop-blur-md bg-black/50 border-b border-white/5">
-        <div class="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between">
-            <a href="#top" class="flex items-center gap-2.5">
-                <img src="logo.svg" alt="DevTrack" class="w-7 h-7">
-                <span class="font-bold tracking-tight">DevTrack</span>
+    <nav class="nav" id="nav">
+        <div class="wrap nav-in">
+            <a href="#top" class="brand" aria-label="DevTrack, back to the top">
+                <svg class="mark" width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="6"/><path d="M40 21V54" stroke="currentColor" stroke-width="6" stroke-linecap="round"/><circle cx="40" cy="11" r="7" fill="#F2B84B"/></svg>
+                <span class="wordmark">devtrack</span>
             </a>
-            <div class="flex items-center gap-5">
-                <a href="#how" class="hidden sm:inline text-sm text-gray-400 hover:text-white transition-colors">How it works</a>
-                <a href="#privacy" class="hidden sm:inline text-sm text-gray-400 hover:text-white transition-colors">Privacy</a>
-                <a href="#guides" class="hidden sm:inline text-sm text-gray-400 hover:text-white transition-colors">Guides</a>
-                <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" aria-label="GitHub repository" class="text-gray-400 hover:text-white transition-colors">
-                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.4 9.4 0 0 1 12 6.84c.85 0 1.71.12 2.51.34 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
-                </a>
-                <a href="#install" class="text-sm font-semibold px-4 py-2 rounded-lg bg-white text-black hover:bg-gray-200 transition-colors">Install</a>
+            <div class="nav-links">
+                <a href="#how" class="navlink wide" data-section="how">How it works</a>
+                <a href="#privacy" class="navlink wide" data-section="privacy">Privacy</a>
+                <a href="#guides" class="navlink wide" data-section="guides">Guides</a>
+                <a href="https://github.com/flockyn/devtrack" class="navlink">GitHub</a>
+                <a href="#install" class="btn">Install</a>
             </div>
         </div>
     </nav>
 
-    <main id="top" class="max-w-5xl mx-auto px-6">
+    <main id="top" class="wrap">
 
-        <section class="pt-20 md:pt-28 pb-24 text-center">
-            <p class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-gray-400 text-xs font-semibold mb-7 tracking-wide">
-                Linux · macOS · Windows · MIT
-            </p>
-            <h1 class="text-5xl md:text-7xl font-extrabold tracking-tighter mb-6 gradient-text leading-[1.05]">
-                Your Git activity,<br class="hidden sm:block"> written up as a work log.
-            </h1>
-            <p class="text-lg md:text-xl text-gray-400 leading-relaxed max-w-2xl mx-auto mb-10">
-                Git hooks record what you do in the folders you choose. Once a day an AI merges it into a log file in a
-                Git repository <span class="text-gray-200">you own</span>, keeping anything you wrote by hand.
-                Metadata only, never source code.
-            </p>
-            <div class="flex flex-wrap justify-center gap-3">
-                <a href="#install" class="inline-flex items-center px-5 py-3 rounded-xl bg-white text-black font-semibold hover:bg-gray-200 transition-colors">Get started</a>
-                <a href="#guides" class="inline-flex items-center px-5 py-3 rounded-xl border border-white/15 text-gray-200 font-semibold hover:bg-white/5 transition-colors">Read the guides</a>
+        <section class="hero">
+            <div class="hero-copy rise">
+                <p class="eyebrow">v1.0 · Linux · macOS · Windows · MIT</p>
+                <h1>Stop writing your<br> daily report from memory.</h1>
+                <p class="lede">DevTrack records your Git work as you go and writes the day up for you.</p>
+                <div class="cta">
+                    <a href="#install" class="pill"><span class="accent">$</span> curl -fsSL …/install.sh | bash</a>
+                    <a href="#guides" class="quiet">Read the guides →</a>
+                </div>
+            </div>
+
+            <figure class="demo-fig rise late">
+                <div class="demo-scroll">
+                    <div class="demo" id="demo">
+                        <div class="tui preview" id="tui">
+                            <div class="tui-bar">
+                                <span>devtrack today</span>
+                                <button type="button" class="tui-toggle" id="demo-toggle" aria-label="Pause the demo">❚❚</button>
+                            </div>
+                            <div class="tui-body" aria-hidden="true">
+                                <div class="tui-head">
+                                    <span><b class="t-amber">devtrack</b><span class="t-dim"> › </span>Today<span id="t-crumb"> › Preview</span></span>
+                                    <span class="days"><span>‹</span><span class="day">Mon 30 <span class="t-faint">6</span></span><span class="day on">Tue 01 <span id="t-count">4</span></span><span class="day">Wed 02 <span class="t-faint">–</span></span><span>›</span></span>
+                                </div>
+                                <div class="tui-sum" id="t-sum">4 entries · <span class="k-commit">●</span> 1 commit · <span class="k-meeting">●</span> 1h meeting · <span class="k-blocker">●</span> 1 blocker</div>
+                                <div class="tui-main">
+                                    <div class="tui-rows" id="t-rows">
+                                        <div class="row"><span class="c-time">08:00</span><span class="c-kind">● work</span><span class="c-text">Review backlog</span><span class="c-src">manual</span><span class="c-proj">#app</span></div>
+                                        <div class="row"><span class="c-time">09:30</span><span class="c-kind k-commit">● commit</span><span class="c-text">Fix login <span class="t-dim">app · main</span></span><span class="c-src git">git</span><span class="c-proj">#app</span></div>
+                                        <div class="row"><span class="c-time">10:00–11:00</span><span class="c-kind k-meeting">● meeting</span><span class="c-text">Planning</span><span class="c-src">manual</span><span class="c-proj"></span></div>
+                                        <div class="row sel"><span class="c-time">11:00</span><span class="c-kind k-blocker">● blocker</span><span class="c-text">Waiting for VPN access</span><span class="c-src">manual</span><span class="c-proj"></span></div>
+                                    </div>
+                                    <div class="tui-pane">
+                                        <div class="pane-in" id="t-report">
+                                            <span class="pane-title">REPORT SECTION · plain merge</span>
+                                            <span class="rl rh">## Tuesday - Dec_01</span>
+                                            <span class="rl">- Review backlog</span>
+                                            <span class="rl">- Fix login (app, main)</span>
+                                            <span class="rl">- Planning 10:00-11:00</span>
+                                            <span class="rl hl">- Blocker: Waiting for VPN access</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="tui-prompt" id="t-prompt" hidden><b class="t-amber">add ›</b><span class="typed"><span id="t-typed"></span><span class="cursor"> </span></span></div>
+                                <div class="tui-status"><span id="t-note">✓ Added "Waiting for VPN access"</span><span>not reported yet</span></div>
+                                <div class="tui-hints" id="t-hints"><span><span class="key">↑↓</span> select</span><span class="sep">│</span><span><span class="key">r</span> run daily</span><span><span class="key">esc</span> close</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <figcaption>devtrack today · the Today view, quick add and preview</figcaption>
+            </figure>
+        </section>
+
+        <section id="how" class="how">
+            <div class="how-in" id="how-in">
+                <p class="kicker">How it works</p>
+                <h2>From commits to a written log</h2>
+                <p class="intro">Hooks record what you do in the folders you choose. Once a day an AI merges it into a log in a Git repository <span class="hi">you own</span>, keeping every line you wrote by hand. Metadata only, never source code.</p>
+                <div class="bar" aria-hidden="true"><div class="bar-fill" id="how-bar"></div></div>
+                <ol class="steps">
+                    <li class="step">
+                        <p class="step-label">01 · Record</p>
+                        <p>Commits, merges, rewrites and pushes, for your email addresses only. The hooks never touch the network.</p>
+                        <code class="k-commit">git commit → event</code>
+                    </li>
+                    <li class="step">
+                        <p class="step-label">02 · Look up</p>
+                        <p>Once a day, the day's branches are matched to merge and pull requests, waiting for a VPN if needed.</p>
+                        <code class="k-meeting">branch → MR / PR</code>
+                    </li>
+                    <li class="step">
+                        <p class="step-label">03 · Write</p>
+                        <p>An AI merges the day into its section of your log, in your template. Hand-written lines must survive.</p>
+                        <code>## Tuesday - Dec_01</code>
+                    </li>
+                    <li class="step">
+                        <p class="step-label">04 · Deliver</p>
+                        <p>Committed to your log repo, then sent where you want it. Locally, or from your own n8n with <a href="guides/remote-mode.html">remote mode</a>.</p>
+                        <code class="accent">Telegram · Drive · webhook</code>
+                    </li>
+                </ol>
             </div>
         </section>
 
-        <section id="features" class="scroll-mt-24 mb-28">
-            <div class="text-center mb-14">
-                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Why DevTrack</h2>
-                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">Lightweight, local-first, yours</p>
-            </div>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-2">No per-repo setup</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Hooks apply only to the folders you choose, through <code class="text-indigo-300 font-mono">includeIf</code> in your Git config. Every other repository is left alone.</p>
-                </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-2">Your hooks keep working</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Each repository's own hook runs first and keeps its exit code. DevTrack only records what happened.</p>
-                </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-2">Works offline</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Events are stored on your machine during the day and pushed once, on your schedule. The hooks never touch the network.</p>
-                </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-2">Work Git can't see</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Meetings, testing support, blockers and next steps, added with <code class="text-indigo-300 font-mono">devtrack add</code>, the Today view or Telegram.</p>
-                </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-2">Your notes survive</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">The AI's answer is checked before it is used: every hand-written line and every link must still be there, or DevTrack falls back to a plain list.</p>
-                </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-2">Provider-independent</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">GitLab or GitHub, Anthropic, any OpenAI-compatible API or a local Ollama model, and the outputs you pick. All chosen in one TOML file.</p>
-                </div>
+        <section id="why" class="block">
+            <p class="kicker">Why DevTrack</p>
+            <h2>Lightweight, local-first, yours</h2>
+            <div class="features rv">
+                <div class="feature"><h3>No per-repo setup</h3><p>Hooks apply only to the folders you choose, through <code>includeIf</code>. Every other repository is left alone.</p></div>
+                <div class="feature"><h3>Your hooks keep working</h3><p>Each repository's own hook runs first and keeps its exit code. DevTrack only records what happened.</p></div>
+                <div class="feature"><h3>Works offline</h3><p>Events stay on your machine during the day and are pushed once, on your schedule.</p></div>
+                <div class="feature"><h3>Work Git can't see</h3><p>Meetings, blockers and next steps from <code>devtrack add</code>, the Today view or Telegram.</p></div>
+                <div class="feature"><h3>Your notes survive</h3><p>Every hand-written line and link must still be in the AI's answer, or DevTrack falls back to a plain list.</p></div>
+                <div class="feature"><h3>Provider-independent</h3><p>GitLab or GitHub; Anthropic, any OpenAI-compatible API or Ollama. All in one TOML file.</p></div>
             </div>
         </section>
 
-        <section id="how" class="scroll-mt-24 mb-28">
-            <div class="text-center mb-14">
-                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">How it works</h2>
-                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">From commits to a written log</p>
-            </div>
-            <ol class="grid md:grid-cols-4 gap-4">
-                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <span class="text-xs font-mono text-indigo-400">01</span>
-                    <h3 class="font-bold mt-2 mb-2">Record</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Commits, merges, rewrites and pushes are recorded locally, for your email addresses only.</p>
-                </li>
-                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <span class="text-xs font-mono text-indigo-400">02</span>
-                    <h3 class="font-bold mt-2 mb-2">Look up</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Once a day the day's branches are looked up on your code hosts for their merge and pull requests, waiting for a VPN if needed.</p>
-                </li>
-                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <span class="text-xs font-mono text-indigo-400">03</span>
-                    <h3 class="font-bold mt-2 mb-2">Write</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">The events go to your log repository, and an AI merges the day into its section of the report, in your template.</p>
-                </li>
-                <li class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <span class="text-xs font-mono text-indigo-400">04</span>
-                    <h3 class="font-bold mt-2 mb-2">Deliver</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">The report is committed, then sent to Telegram, Google Drive as <code class="text-indigo-300 font-mono">.docx</code>, a webhook or a folder.</p>
-                </li>
-            </ol>
-            <p class="mt-6 text-center text-sm text-gray-500">
-                Runs on your machine, or on your own n8n with <a href="guides/remote-mode.html" class="text-indigo-300 hover:text-white underline underline-offset-2">remote mode</a>.
-            </p>
-        </section>
-
-        <section id="install" class="scroll-mt-24 mb-28">
-            <div class="text-center mb-14">
-                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Installation</h2>
-                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">One command</p>
-            </div>
-            <div class="max-w-3xl mx-auto space-y-4">
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <div class="flex items-center gap-2 mb-4">
-                        <span class="text-sm font-bold text-gray-200">macOS / Linux</span>
-                        <span class="text-xs text-gray-600">bash</span>
+        <section id="privacy" class="block">
+            <p class="kicker">Privacy</p>
+            <h2>Collect locally, share only metadata</h2>
+            <div class="rv">
+                <div class="privacy">
+                    <div class="privacy-col yes">
+                        <h3>+ recorded</h3>
+                        <ul><li>Type and time of each Git operation</li><li>Repository, remote (no credentials), branch</li><li>Commit SHA and subject line</li><li>Your author email</li><li>The entries you add yourself</li></ul>
                     </div>
-                    <div class="flex items-center bg-black border border-white/5 rounded-xl p-4">
-                        <code id="cmd-unix" class="text-sm font-mono text-indigo-300 truncate mr-4">curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</code>
-                        <button onclick="copy('cmd-unix', this)" class="ml-auto flex-shrink-0 text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-white transition-colors">Copy</button>
+                    <div class="privacy-col no">
+                        <h3>− never recorded</h3>
+                        <ul><li>Source code, diffs, file names</li><li>Commit message bodies</li><li>Anything outside your configured folders</li><li>Other people's commits</li><li>Telemetry of any kind</li></ul>
                     </div>
                 </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <div class="flex items-center gap-2 mb-4">
-                        <span class="text-sm font-bold text-gray-200">Windows</span>
-                        <span class="text-xs text-gray-600">PowerShell</span>
-                    </div>
-                    <div class="flex items-center bg-black border border-white/5 rounded-xl p-4">
-                        <code id="cmd-win" class="text-sm font-mono text-indigo-300 truncate mr-4">iwr https://flockyn.github.io/devtrack/install.ps1 | iex</code>
-                        <button onclick="copy('cmd-win', this)" class="ml-auto flex-shrink-0 text-xs font-bold uppercase tracking-wider text-gray-500 hover:text-white transition-colors">Copy</button>
-                    </div>
-                </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <div class="flex items-center gap-2 mb-4">
-                        <span class="text-sm font-bold text-gray-200">Then</span>
-                    </div>
-                    <pre class="bg-black border border-white/5 rounded-xl p-4 text-sm font-mono text-gray-300 overflow-x-auto"><span class="text-indigo-300">devtrack init</span>      <span class="text-gray-600"># write a starter config and open it in your editor</span>
-<span class="text-indigo-300">devtrack install</span>   <span class="text-gray-600"># add the Git hooks and schedule the daily run</span>
-<span class="text-indigo-300">devtrack doctor</span>    <span class="text-gray-600"># check the whole setup</span></pre>
-                </div>
-                <p class="p-4 rounded-xl bg-white/[0.03] border border-white/10 text-sm text-gray-400 leading-relaxed">
-                    Both scripts verify the download against the release checksums. Set
-                    <code class="text-indigo-300 font-mono">DEVTRACK_VERSION</code> to install a specific version, or
-                    <code class="text-indigo-300 font-mono">DEVTRACK_INSTALL_DIR</code> to choose the folder.
-                    DevTrack needs Git 2.13 or later. Other ways to install, updating and uninstalling are in the
-                    <a href="guides/install.html" class="text-indigo-300 hover:text-white underline underline-offset-2">install guide</a>.
-                </p>
+                <p class="note">Redaction rules mask patterns before anything is stored. Details in the <a href="guides/privacy.html">privacy guide</a>.</p>
             </div>
         </section>
 
-        <section id="privacy" class="scroll-mt-24 mb-28">
-            <div class="text-center mb-14">
-                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Privacy</h2>
-                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">Collect locally, share only metadata</p>
-            </div>
-            <div class="grid md:grid-cols-2 gap-4 max-w-4xl mx-auto">
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-3">Recorded</h3>
-                    <ul class="space-y-2 text-sm text-gray-400">
-                        <li>Type and time of each Git operation</li>
-                        <li>Repository, remote (without credentials) and branch</li>
-                        <li>Commit SHA and subject line</li>
-                        <li>Your author email</li>
-                        <li>The entries you add yourself</li>
-                    </ul>
+        <section id="install" class="block">
+            <p class="kicker">Install</p>
+            <h2>One command, then three</h2>
+            <div class="rv">
+                <div class="install">
+                    <div class="tabs" role="tablist" aria-label="Operating system">
+                        <button type="button" class="tab" role="tab" id="tab-unix" aria-controls="panel-unix" aria-selected="true">macOS / Linux</button>
+                        <button type="button" class="tab" role="tab" id="tab-win" aria-controls="panel-win" aria-selected="false" tabindex="-1">Windows</button>
+                    </div>
+                    <div class="panel" role="tabpanel" id="panel-unix" aria-labelledby="tab-unix">
+                        <p class="panel-label">macOS / Linux</p>
+                        <code class="cmd"><span class="accent">$</span> <span class="cmd-text">curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</span></code>
+                        <button type="button" class="copy">Copy</button>
+                    </div>
+                    <div class="panel" role="tabpanel" id="panel-win" aria-labelledby="tab-win">
+                        <p class="panel-label">Windows</p>
+                        <code class="cmd"><span class="accent">PS&gt;</span> <span class="cmd-text">iwr https://flockyn.github.io/devtrack/install.ps1 | iex</span></code>
+                        <button type="button" class="copy">Copy</button>
+                    </div>
+                    <pre class="then">devtrack init      <span class="t-dim"># write a starter config, open it in your editor</span>
+devtrack install   <span class="t-dim"># add the Git hooks, schedule the daily run</span>
+devtrack doctor    <span class="t-dim"># check the whole setup</span></pre>
                 </div>
-                <div class="p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl">
-                    <h3 class="font-bold mb-3">Never recorded</h3>
-                    <ul class="space-y-2 text-sm text-gray-400">
-                        <li>Source code, diffs, file names</li>
-                        <li>Commit message bodies</li>
-                        <li>Anything outside your configured folders</li>
-                        <li>Other people's commits</li>
-                        <li>Telemetry: DevTrack talks only to the services you configure</li>
-                    </ul>
-                </div>
+                <p class="note">Both scripts verify the download against the release checksums. Set <code>DEVTRACK_VERSION</code> to install a specific version, or <code>DEVTRACK_INSTALL_DIR</code> to choose the folder. Needs Git 2.13+. Packages, Homebrew, Scoop and building from source are in the <a href="guides/install.html">install guide</a>.</p>
             </div>
-            <p class="mt-6 text-center text-sm text-gray-500">
-                Redaction rules mask patterns before anything is stored. Details in the
-                <a href="guides/privacy.html" class="text-indigo-300 hover:text-white underline underline-offset-2">privacy guide</a>.
-            </p>
         </section>
 
-        <section id="guides" class="scroll-mt-24 mb-28">
-            <div class="text-center mb-14">
-                <h2 class="text-sm font-bold uppercase tracking-widest text-indigo-400 mb-3">Guides</h2>
-                <p class="text-3xl md:text-4xl font-extrabold tracking-tight">Everything else</p>
-            </div>
-            <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <a href="guides/install.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
-                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Install</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Installers, releases, building from source, the first run, updating and uninstalling.</p>
-                </a>
-                <a href="guides/configuration.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
-                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Configuration</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Every key of the config file with its default, secrets, file names and the year-end archive.</p>
-                </a>
-                <a href="guides/plugins.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
-                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Plugins</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Code hosts, LLMs, outputs and report formats: what each does and how to set it up.</p>
-                </a>
-                <a href="guides/manual-entries.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
-                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Manual entries</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Meetings, blockers and plans from the terminal, the Today view or Telegram.</p>
-                </a>
-                <a href="guides/remote-mode.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
-                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Remote mode</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Write and send the report from your own n8n instead of your machine.</p>
-                </a>
-                <a href="guides/privacy.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
-                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Privacy</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">What is and isn't recorded, where each piece goes, and redaction.</p>
-                </a>
-                <a href="guides/formats.html" class="group p-6 bg-[#0a0a0a] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-colors">
-                    <h3 class="font-bold mb-2 group-hover:text-indigo-300 transition-colors">Formats</h3>
-                    <p class="text-sm text-gray-400 leading-relaxed">Events, the log repo, webhooks and the other formats that stay stable from v1.0.</p>
-                </a>
+        <section id="guides" class="block">
+            <p class="kicker">Guides</p>
+            <h2>Everything else</h2>
+            <div class="guides rv">
+                <a href="guides/install.html" class="guide"><span class="guide-name">Install</span><span class="guide-desc">Installers, releases, building from source, updating and uninstalling.</span><span class="arrow" aria-hidden="true">→</span></a>
+                <a href="guides/configuration.html" class="guide"><span class="guide-name">Configuration</span><span class="guide-desc">Every key of the config file with its default, secrets and the year-end archive.</span><span class="arrow" aria-hidden="true">→</span></a>
+                <a href="guides/plugins.html" class="guide"><span class="guide-name">Plugins</span><span class="guide-desc">Code hosts, LLMs, outputs and report formats.</span><span class="arrow" aria-hidden="true">→</span></a>
+                <a href="guides/manual-entries.html" class="guide"><span class="guide-name">Manual entries</span><span class="guide-desc">Meetings, blockers and plans from the terminal, the Today view or Telegram.</span><span class="arrow" aria-hidden="true">→</span></a>
+                <a href="guides/remote-mode.html" class="guide"><span class="guide-name">Remote mode</span><span class="guide-desc">Write and send the report from your own n8n.</span><span class="arrow" aria-hidden="true">→</span></a>
+                <a href="guides/privacy.html" class="guide"><span class="guide-name">Privacy</span><span class="guide-desc">What is and isn't recorded, where it goes, and redaction.</span><span class="arrow" aria-hidden="true">→</span></a>
+                <a href="guides/formats.html" class="guide"><span class="guide-name">Formats</span><span class="guide-desc">Events, the log repo, webhooks and the formats stable from v1.0.</span><span class="arrow" aria-hidden="true">→</span></a>
             </div>
         </section>
     </main>
 
-    <footer class="border-t border-white/5">
-        <div class="max-w-5xl mx-auto px-6 py-12 flex flex-col md:flex-row justify-between items-center gap-6">
-            <div class="flex items-center gap-2.5">
-                <img src="logo.svg" alt="DevTrack" class="w-6 h-6 opacity-80">
-                <span class="text-sm text-gray-500">DevTrack · MIT License</span>
-            </div>
-            <div class="flex items-center gap-6 text-sm text-gray-500">
-                <a href="https://github.com/flockyn/devtrack" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">GitHub</a>
-                <span class="text-gray-800">·</span>
-                <a href="https://github.com/flockyn/devtrack/releases" target="_blank" rel="noopener" class="hover:text-white transition-colors font-medium">Releases</a>
-                <span class="text-gray-800">·</span>
-                <a href="#guides" class="hover:text-white transition-colors font-medium">Guides</a>
-            </div>
+    <footer class="footer">
+        <div class="wrap footer-in">
+            <span class="footer-brand"><svg width="18" height="18" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="7"/><path d="M40 21V54" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><circle cx="40" cy="11" r="7" fill="currentColor"/></svg><span class="mono">devtrack</span> · MIT License</span>
+            <span class="footer-links"><a href="https://github.com/flockyn/devtrack">GitHub</a><a href="https://github.com/flockyn/devtrack/releases">Releases</a><a href="#guides">Guides</a></span>
         </div>
     </footer>
-
-    <script>
-        // Copies a command and shows "Copied!" on the button for two seconds.
-        function copy(id, btn) {
-            const text = document.getElementById(id).innerText;
-            navigator.clipboard.writeText(text).then(() => {
-                if (btn.dataset.busy) return;
-                const original = btn.innerText;
-                btn.dataset.busy = '1';
-                btn.innerText = 'Copied!';
-                setTimeout(() => {
-                    btn.innerText = original;
-                    delete btn.dataset.busy;
-                }, 2000);
-            });
-        }
-    </script>
 </body>
 </html>
