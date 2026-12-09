@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
 
@@ -80,36 +79,42 @@ func (s styles) segmentStyle(role string) lipgloss.Style {
 }
 
 // prompt is the quick-add line with what the parser recognises coloured and
-// the cursor at its place.
+// the cursor at its place, scrolled sideways to keep the cursor in view.
 func (m Model) prompt() string {
-	s, line, pos := m.style, m.input.Value(), m.input.Position()
-	var b strings.Builder
-	b.WriteString(s.title.Render("add ›") + " ")
+	s, line := m.style, m.input.Value()
+	head := s.title.Render("add ›") + " "
+	room := max(1, m.width()-lipgloss.Width(head))
 	cursor := s.r.NewStyle().Reverse(true)
-	at := 0 // the byte offset of the cursor
-	for i, r := range []rune(line) {
-		if i == pos {
-			break
-		}
-		at += utf8.RuneLen(r)
-	}
-	start := 0
-	for _, seg := range segments(line) {
-		end := start + len(seg.text)
-		st := s.segmentStyle(seg.role)
-		if at >= start && at < end {
-			_, size := utf8.DecodeRuneInString(line[at:])
-			b.WriteString(st.Render(line[start:at]) + cursor.Render(line[at:at+size]) + st.Render(line[at+size:end]))
-		} else {
-			b.WriteString(st.Render(seg.text))
-		}
-		start = end
-	}
-	if at >= len(line) {
-		b.WriteString(cursor.Render(" "))
-	}
 	if line == "" {
-		b.WriteString(s.dim.Render(m.input.Placeholder))
+		return head + cursor.Render(" ") + s.dim.Render(cut(m.input.Placeholder, room-1))
+	}
+	// One cell per rune and its role, then a blank cell for a cursor at the end.
+	var cells []segment
+	for _, seg := range segments(line) {
+		for _, r := range seg.text {
+			cells = append(cells, segment{string(r), seg.role})
+		}
+	}
+	cells = append(cells, segment{" ", ""})
+	pos := min(m.input.Position(), len(cells)-1)
+	from, used := pos, lipgloss.Width(cells[pos].text)
+	for from > 0 && used+lipgloss.Width(cells[from-1].text) <= room {
+		from--
+		used += lipgloss.Width(cells[from].text)
+	}
+	to := pos + 1
+	for to < len(cells) && used+lipgloss.Width(cells[to].text) <= room {
+		used += lipgloss.Width(cells[to].text)
+		to++
+	}
+	var b strings.Builder
+	b.WriteString(head)
+	for i := from; i < to; i++ {
+		st := s.segmentStyle(cells[i].role)
+		if i == pos {
+			st = cursor
+		}
+		b.WriteString(st.Render(cells[i].text))
 	}
 	return b.String()
 }
@@ -122,23 +127,31 @@ const legendWidth = 36
 func (m Model) parsePanel() string {
 	s := m.style
 	left, failure := m.parsed()
+	leftWidth := m.width() - legendWidth - 3
+	stacked := leftWidth < 30
+	rightWidth := legendWidth
+	if stacked {
+		rightWidth = m.width()
+	}
 	right := []string{
 		s.dim.Render("prefixes"),
 		s.kind(collector.KindMeeting).Render("@") + " meeting  " + s.kind(collector.KindBlocker).Render("!") +
 			" blocker  " + s.kind(collector.KindNext).Render(">") + " next step",
 		s.dim.Render("projects"),
-		strings.Join(m.matches(), "  "),
+		cut(strings.Join(m.matches(), "  "), rightWidth),
 	}
 	head := ""
 	if failure != "" {
 		head = s.r.NewStyle().Width(m.width()).Render(failure) + "\n"
 	}
-	leftWidth := m.width() - legendWidth - 3
-	if leftWidth < 30 {
-		return head + strings.Join(append(left, right...), "\n") + "\n"
+	if stacked {
+		leftWidth = m.width()
 	}
 	for i, l := range left {
-		left[i] = s.r.NewStyle().MaxWidth(leftWidth).Render(l)
+		left[i] = cut(l, leftWidth)
+	}
+	if stacked {
+		return head + strings.Join(append(left, right...), "\n") + "\n"
 	}
 	return head + s.sideBySide(left, right, leftWidth)
 }

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"io"
+	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -133,4 +134,19 @@ func TestThePromptColoursWhatItRecognises(t *testing.T) {
 
 	m = typeText(t, press(t, newModel(t, twoEntries()), key("i")), "! Waiting 14:00-15:00 #app")
 	assert.Contains(t, m.View(), "\nadd › ! Waiting 14:00-15:00 #app \n", "plain under NO_COLOR, the cursor at the end")
+}
+
+func TestThePromptScrollsToKeepTheCursorInView(t *testing.T) {
+	m := press(t, sized(t, newModel(t, twoEntries()), 60), key("i"))
+	typed := "Review the backlog with the whole team before the planning session starts"
+	m = typeText(t, m, typed)
+
+	prompt := reportRow(t, m.View(), "add › ")
+	assert.Equal(t, 60, lipgloss.Width(prompt), prompt)
+	assert.True(t, strings.HasSuffix(prompt, "planning session starts "), "the end and the cursor show: %q", prompt)
+
+	m = press(t, m, tea.KeyMsg{Type: tea.KeyHome})
+	prompt = reportRow(t, m.View(), "add › ")
+	assert.True(t, strings.HasPrefix(prompt, "add › Review the backlog"), "the start shows: %q", prompt)
+	assert.LessOrEqual(t, lipgloss.Width(prompt), 60, prompt)
 }

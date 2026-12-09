@@ -244,13 +244,28 @@ func longNames() *fake {
 			Text: "Review the backlog with the whole team before the planning session starts"},
 		{ID: "c1", Type: event.Commit, Time: at(9, 30), Repo: "customer-portal-frontend-redesign",
 			Branch: "feature/a-very-long-branch-name", Subject: "Fix the login redirect loop on expired sessions"},
-	}}}
+	}}, projects: []string{
+		"customer-portal-frontend-redesign", "customer-portal-backend", "customer-billing-service",
+		"customer-support-dashboard", "customer-onboarding",
+	}}
+}
+
+// runes is s typed as one key per rune.
+func runes(s string) []tea.KeyMsg {
+	var keys []tea.KeyMsg
+	for _, r := range s {
+		keys = append(keys, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	return keys
 }
 
 // screens are the keys that open each screen checked for its width.
 var screens = map[string][]tea.KeyMsg{
 	"list":          nil,
 	"split preview": {key("p")},
+	"quick add": append([]tea.KeyMsg{key("i")},
+		runes("! Waiting for the customer portal review with the whole team 14:00-15:00 #cu")...),
+	"quick add error": append([]tea.KeyMsg{key("i")}, runes("Waiting for the customer portal review 25:00-26:00")...),
 }
 
 func TestNoLineIsWiderThanTheScreen(t *testing.T) {

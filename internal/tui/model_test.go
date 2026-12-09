@@ -43,6 +43,7 @@ type fake struct {
 	// countErr and reportedErr fail Count for a day and Reported
 	countErr    map[string]error
 	reportedErr error
+	projects    []string // the known projects; app and shop when nil
 }
 
 func (f *fake) deps() Deps {
@@ -66,7 +67,12 @@ func (f *fake) deps() Deps {
 		Status: func(context.Context, time.Time) (string, error) {
 			return "Events today:       3\n", nil
 		},
-		Projects: func(context.Context, time.Time) ([]string, error) { return []string{"app", "shop"}, nil },
+		Projects: func(context.Context, time.Time) ([]string, error) {
+			if f.projects != nil {
+				return f.projects, nil
+			}
+			return []string{"app", "shop"}, nil
+		},
 		Reported: func(context.Context) (map[string]time.Time, error) {
 			if f.reportedErr != nil {
 				return nil, f.reportedErr
