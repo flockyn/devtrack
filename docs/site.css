@@ -313,6 +313,17 @@ html:not(.js) .shot + .shot { margin-top: 24px; }
     .hero-shade { display: none; }
     .mosaic { position: relative; top: auto; right: auto; height: 420px; margin: -40px 0 24px; justify-content: center; }
 }
+/* One day, pinned in a short window: the heading over the steps, the picture
+   beside both, and only the step in view says more than its title. */
+@media (max-height: 820px) {
+    .how.pinned .how-in { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 56px; padding-top: 24px; padding-bottom: 16px; }
+    .how.pinned .big { grid-area: 1 / 1; margin-bottom: 20px; font-size: clamp(32px, 6vh, 52px); }
+    .how.pinned .day { display: contents; }
+    .how.pinned .day-steps { grid-area: 2 / 1; max-width: none; }
+    .how.pinned .stage { grid-area: 1 / 2 / 3 / 3; align-self: start; }
+    .how.pinned .frame-in { min-height: 0; }
+    .how.pinned .step.off .b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
