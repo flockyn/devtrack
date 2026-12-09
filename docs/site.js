@@ -219,9 +219,10 @@
     tabs.forEach(function (tab, k) {
         tab.addEventListener('click', function () { pick(tab); });
         tab.addEventListener('keydown', function (e) {
-            var step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-            if (!step) return;
-            var next = tabs[(k + step + tabs.length) % tabs.length];
+            var to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
+            if (to === undefined) return;
+            e.preventDefault();
+            var next = tabs[(to + tabs.length) % tabs.length];
             pick(next);
             next.focus();
         });
