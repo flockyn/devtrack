@@ -156,8 +156,20 @@ func TestDailyCommitsTheReportOfADayChangedAfterItsRunWithTheNextRun(t *testing.
 	require.NoError(t, err)
 	assert.Contains(t, out, "catch-up: 2026-12-01 changed after its report; rebuilding it\n")
 	assert.Equal(t, "docs: 2026-12-01\ndocs: 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
-	assert.Contains(t, fixtures.Git(t, remote, "show", "HEAD:logs/2026/2026_W49_Nov_30-Dec_04.md"),
-		"## Tuesday - Dec_01\n\n**✅ Done**\n\n- **Review backlog**\n- **Hotfix login**\n")
+	tuesday := section(t, remote, "## Tuesday - Dec_01\n")
+	assert.Contains(t, tuesday, "- **Review backlog**\n")
+	assert.Contains(t, tuesday, "- **Hotfix login**\n", "entries added in the same second come in either order")
+}
+
+// section returns the part of the W49 report on the remote's HEAD from
+// heading up to the next day's heading.
+func section(t *testing.T, remote, heading string) string {
+	t.Helper()
+	report := fixtures.Git(t, remote, "show", "HEAD:logs/2026/2026_W49_Nov_30-Dec_04.md")
+	_, after, found := strings.Cut(report, heading)
+	require.True(t, found, "no %q in the report", heading)
+	day, _, _ := strings.Cut(after, "\n## ")
+	return day
 }
 
 func TestDailyInRemoteModeCallsTheWebhookForADayChangedAfterItsRun(t *testing.T) {
