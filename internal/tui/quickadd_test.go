@@ -5,6 +5,7 @@ import (
 	"io"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 	"github.com/stretchr/testify/assert"
@@ -67,6 +68,35 @@ func TestTabCompletesTheTypedProject(t *testing.T) {
 
 	press(t, m, key("enter"))
 	assert.Equal(t, []string{"2026-12-01 Review #shop x"}, f.added)
+}
+
+// ctrlF opens the typed entry in the form.
+var ctrlF = tea.KeyMsg{Type: tea.KeyCtrlF}
+
+func TestCtrlFOpensTheTypedEntryInTheForm(t *testing.T) {
+	f := &fake{days: map[string][]event.Event{}}
+	m := typeText(t, press(t, newModel(t, f), key("i")), "@ Planning 10:00-11:00 #app")
+
+	m = press(t, m, ctrlF)
+	view := m.View()
+	assert.Contains(t, view, "Kind     meeting")
+	assert.Contains(t, view, "Text     Planning")
+	assert.Contains(t, view, "Time     10:00-11:00")
+	assert.Contains(t, view, "Project  app")
+	assert.NotContains(t, view, "add ›")
+
+	press(t, m, key("enter"))
+	assert.Equal(t, []string{"2026-12-01 meeting|Planning|10:00-11:00|app"}, f.saved)
+	assert.Empty(t, f.added)
+}
+
+func TestCtrlFKeepsALineTheParserRefusesAsText(t *testing.T) {
+	m := typeText(t, press(t, newModel(t, twoEntries()), key("i")), "Late 25:00-26:00")
+
+	view := press(t, m, ctrlF).View()
+
+	assert.Contains(t, view, "Kind     work")
+	assert.Contains(t, view, "Text     Late 25:00-26:00")
 }
 
 // colourModel returns a model on twoEntries rendered for a 256-colour terminal.

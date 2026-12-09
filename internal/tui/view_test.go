@@ -192,7 +192,7 @@ func TestKeyHintsAreGroupedAndWrapOnANarrowTerminal(t *testing.T) {
 
 func TestEachPanelShowsOnlyItsOwnKeys(t *testing.T) {
 	tests := map[string]string{
-		"i": "enter add  tab complete  esc cancel",
+		"i": "enter add  tab complete  ctrl+f form  esc cancel",
 		"a": "tab ↑↓ field  enter save  esc cancel",
 		"?": "esc back  q quit",
 		"s": "esc back  q quit",

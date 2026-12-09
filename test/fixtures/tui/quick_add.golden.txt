@@ -15,4 +15,4 @@ time     14:00-15:00 1h                   │ projects
 project  ap  tab: app                     │ app
 
                                                                 not reported yet
-enter add  tab complete  esc cancel
+enter add  tab complete  ctrl+f form  esc cancel

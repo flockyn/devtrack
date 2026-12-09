@@ -265,7 +265,7 @@ var (
 		{{"?", "help"}, {"q", "quit"}},
 	}
 	formKeys  = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}
-	addKeys   = [][][2]string{{{"enter", "add"}, {"tab", "complete"}, {"esc", "cancel"}}}
+	addKeys   = [][][2]string{{{"enter", "add"}, {"tab", "complete"}, {"ctrl+f", "form"}, {"esc", "cancel"}}}
 	panelKeys = [][][2]string{{{"esc", "back"}, {"q", "quit"}}}
 )
 
@@ -396,6 +396,15 @@ func (m Model) onAddKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.input.CursorEnd()
 		}
 		return m, nil
+	case tea.KeyCtrlF:
+		e, err := collector.ParseEntry(m.input.Value())
+		if err != nil {
+			e = collector.Entry{Kind: collector.KindWork, Text: strings.TrimSpace(m.input.Value())}
+		}
+		m.closePrompt()
+		return m.openForm(newForm(m.day, event.Event{
+			Kind: e.Kind, Text: e.Text, TimeFrom: e.TimeFrom, TimeTo: e.TimeTo, Project: e.Project,
+		}))
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
