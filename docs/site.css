@@ -21,6 +21,7 @@
     --sans: Inter, system-ui, sans-serif;
     --head: 'Space Grotesk', Inter, system-ui, sans-serif;
     --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --term: 'JetBrains Mono', ui-monospace, monospace;
     --nav-bar: 64px;
     --nav: var(--nav-bar);
     --thumb: color-mix(in srgb, var(--text) 22%, transparent);
@@ -142,6 +143,24 @@ h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line
 .key { color: var(--text); }
 .key.hit { background: var(--amber); color: var(--ink); padding: 0 3px; }
 .sep { color: var(--line-strong); }
+
+/* TUI pictures: the terminal as the TUI draws it, 100 columns by 30 lines,
+   in the TUI's colours. */
+.term { width: 1040px; height: 660px; display: flex; flex-direction: column; background: #08090A; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; text-align: left; }
+.term-bar { height: 34px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); font: 12px var(--term); color: var(--dim); }
+.term-dots { width: 44px; height: 10px; flex: none; background: radial-gradient(circle at 5px 5px, var(--line-strong) 4.5px, transparent 5px) 0 0 / 17px 10px repeat-x; }
+.scr { flex: 1; margin: 0; padding: 12px 39px; overflow: hidden; font: 16px/20px var(--term); font-variant-ligatures: none; color: var(--text); white-space: pre; }
+.scr .logo { width: 2ch; height: 20px; vertical-align: top; color: var(--text); }
+.scr .w { font-weight: 700; }
+.scr .a { color: var(--amber); }
+.scr .c { color: var(--commit); }
+.scr .m { color: var(--meeting); }
+.scr .b { color: var(--blocker); }
+.scr .n { color: var(--next); }
+.scr .d { color: var(--dim); }
+.scr .r { color: #5F636B; }
+.scr .s { background: var(--sel); }
+.scr .v { background: var(--text); color: var(--ink); }
 
 /* Sections */
 .kicker { margin: 0 0 12px; font: 13px var(--mono); color: var(--amber); }

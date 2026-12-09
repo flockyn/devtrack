@@ -1,10 +1,12 @@
 package docs_test
 
 import (
+	"html"
 	"math"
 	"regexp"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -168,4 +170,75 @@ func TestNavCarriesTheLogoTheSectionsAndAGitHubIcon(t *testing.T) {
 	github := regexp.MustCompile(`<a href="https://github.com/flockyn/devtrack" class="icon-btn" aria-label="DevTrack on GitHub"[^>]*>\s*<svg[^>]*aria-hidden="true"`)
 	assert.True(t, github.MatchString(nav), "the nav has no labelled GitHub icon link")
 	fixtures.Has(t, stylesheet, ".nav { position: sticky; top: 0;", "does not keep the nav at the top")
+}
+
+// screenRE is a TUI picture: its name and the terminal's text, in markup.
+var screenRE = regexp.MustCompile(`(?s)<div class="term" data-screen="([a-z_]+)"[^>]*>.*?<pre class="scr">(.*?)</pre>`)
+
+// screens returns the page's TUI pictures by name, each the markup of its lines.
+func screens(t *testing.T) map[string][]string {
+	t.Helper()
+	got := map[string][]string{}
+	for _, m := range screenRE.FindAllStringSubmatch(fixtures.Read(t, page), -1) {
+		got[m[1]] = strings.Split(m[2], "\n")
+	}
+	return got
+}
+
+// plain is a line of markup as the terminal shows it.
+func plain(line string) string {
+	return html.UnescapeString(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(line, ""))
+}
+
+// screenHints returns the key hints under a screen's status line, wrapped
+// lines joined as groups, the way fixtures.TUIHints reads a golden screen.
+func screenHints(lines []string) string {
+	blank := -1
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			blank = i
+		}
+	}
+	var hints []string
+	for _, l := range lines[min(blank+2, len(lines)):] {
+		hints = append(hints, strings.TrimRight(l, " "))
+	}
+	return strings.Join(hints, " │ ")
+}
+
+// The pictures are the TUI as it runs 100 columns by 30 lines, on Wed 09:
+// the strip has no day after today, and the logo stands for the name.
+func TestTUIPicturesAreTheRealTUI(t *testing.T) {
+	t.Parallel()
+	all := screens(t)
+	for name, golden := range map[string]string{
+		"today": "today", "today_commit": "today", "quick_add": "quick_add", "preview": "preview",
+		"settings": "settings", "settings_host": "settings_host", "settings_saved": "settings_saved", "settings_error": "settings_error",
+	} {
+		lines, ok := all[name]
+		if !assert.True(t, ok, "%s has no %s picture", page, name) {
+			continue
+		}
+		assert.Len(t, lines, 30, "the %s picture is not a full 30-line terminal", name)
+		assert.True(t, strings.HasPrefix(lines[0], `<svg class="logo" viewBox="0 0 64 64"`), "the %s picture does not open with the logo for the name", name)
+		head := plain(lines[0])
+		assert.True(t, strings.HasPrefix(head, " › "), "the %s picture names more than the logo before its crumb: %q", name, head)
+		for i, l := range lines {
+			cols := utf8.RuneCountInString(plain(l))
+			if i == 0 {
+				cols += 2 // the logo
+			}
+			assert.LessOrEqual(t, cols, 100, "line %d of the %s picture is wider than the terminal", i, name)
+		}
+		assert.NotEmpty(t, strings.TrimSpace(plain(lines[len(lines)-1])), "the %s picture does not end with its footer", name)
+		var text []string
+		for _, l := range lines {
+			text = append(text, plain(l))
+		}
+		assert.Equal(t, fixtures.TUIHints(t, golden), screenHints(text), "the %s picture's hints differ from the TUI's %s screen", name, golden)
+		if !strings.HasPrefix(name, "settings") {
+			assert.True(t, strings.HasSuffix(head, "‹ Tue 08  [Wed 09 3]"), "the %s picture's strip is not the day before and today: %q", name, head)
+			assert.True(t, strings.HasPrefix(head, " › Today"), "the %s picture's crumb does not name today: %q", name, head)
+		}
+	}
 }

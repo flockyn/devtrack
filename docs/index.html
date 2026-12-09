@@ -208,6 +208,250 @@ devtrack doctor    <span class="t-dim"># check the whole setup</span></pre>
         </section>
     </main>
 
+    <!-- The TUI as it runs, 100 columns by 30 lines: the script places copies where they show. -->
+    <template id="screens">
+        <div class="term" data-screen="today" role="img" aria-label="The Today view on Wed 09: three entries, the first selected, with its box above the footer"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today                                                                      <span class="r">‹ </span>Tue 08  <span class="w a">[Wed 09 3]</span>
+
+3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">08:00      </span><span class="s">  ● work      Review backlog                                               </span><span class="d s">manual</span><span class="s">  </span><span class="a s">#app</span>
+  <span class="d">09:30      </span>  <span class="c">● commit  </span>  Fix login <span class="d">app · main</span>                                         <span class="d">git   </span>  <span class="a">#app</span>
+  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VPN access                                       <span class="d">manual</span>  <span class="a">    </span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="r">│</span> Review backlog<span class="d"> · </span>work<span class="d"> · </span>08:00<span class="d"> · </span><span class="a">#app</span>                                                             <span class="r">│</span>
+<span class="r">│</span> e<span class="d"> edit · </span>d<span class="d"> delete</span>                                                                                <span class="r">│</span>
+<span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                    <span class="d">not reported yet</span>
+←→ <span class="r">day</span>  ↑↓ <span class="r">select │ </span>i <span class="r">quick add</span>  a <span class="r">form</span>  e <span class="r">edit</span>  d <span class="r">delete │ </span>p <span class="r">preview</span>  r <span class="r">run</span>  s <span class="r">status</span>  c <span class="r">settings</span>
+? <span class="r">help</span>  q <span class="r">quit</span></pre></div>
+        <div class="term" data-screen="today_commit" role="img" aria-label="The Today view with the commit selected: commits come from Git and are read-only"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today                                                                      <span class="r">‹ </span>Tue 08  <span class="w a">[Wed 09 3]</span>
+
+3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+  <span class="d">08:00      </span>  ● work      Review backlog                                               <span class="d">manual</span>  <span class="a">#app</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">09:30      </span><span class="s">  </span><span class="c s">● commit  </span><span class="s">  Fix login </span><span class="d s">app · main</span><span class="s">                                         </span><span class="d s">git   </span><span class="s">  </span><span class="a s">#app</span>
+  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VPN access                                       <span class="d">manual</span>  <span class="a">    </span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="r">│</span> Fix login<span class="d"> · </span><span class="c">commit</span><span class="d"> · </span>09:30<span class="d"> · </span><span class="a">#app</span>                                                                <span class="r">│</span>
+<span class="r">│</span> <span class="d">Commits come from Git and are read-only.</span>                                                         <span class="r">│</span>
+<span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                    <span class="d">not reported yet</span>
+←→ <span class="r">day</span>  ↑↓ <span class="r">select │ </span>i <span class="r">quick add</span>  a <span class="r">form</span>  e <span class="r">edit</span>  d <span class="r">delete │ </span>p <span class="r">preview</span>  r <span class="r">run</span>  s <span class="r">status</span>  c <span class="r">settings</span>
+? <span class="r">help</span>  q <span class="r">quit</span></pre></div>
+        <div class="term" data-screen="quick_add" role="img" aria-label="Quick add reading “@ Planning 10:00-11:00” as a one-hour meeting before it is added"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today<span class="r"> › </span>Quick add                                                          <span class="r">‹ </span>Tue 08  <span class="w a">[Wed 09 3]</span>
+
+3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">08:00      </span><span class="s">  ● work      Review backlog                                               </span><span class="d s">manual</span><span class="s">  </span><span class="a s">#app</span>
+  <span class="d">09:30      </span>  <span class="c">● commit  </span>  Fix login <span class="d">app · main</span>                                         <span class="d">git   </span>  <span class="a">#app</span>
+<span class="d">  10:00-11:00  ● meeting   Planning                                                     new         </span>
+  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VPN access                                       <span class="d">manual</span>  <span class="a">    </span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="w a">add ›</span> <span class="w m">@</span> Planning <span class="c">10:00-11:00</span><span class="v"> </span>
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+kind     <span class="m">meeting</span><span class="d"> from @</span>                                      <span class="r"> │ </span><span class="d">prefixes</span>
+text     Planning                                            <span class="r"> │ </span><span class="m">@</span> meeting  <span class="b">!</span> blocker  <span class="n">&gt;</span> next step
+time     <span class="c">10:00-11:00</span><span class="d"> 1h</span>                                      <span class="r"> │ </span><span class="d">projects</span>
+project  <span class="d">–</span>                                                   <span class="r"> │ </span>app  shop
+
+                                                                                    <span class="d">not reported yet</span>
+enter <span class="r">add</span>  tab <span class="r">complete</span>  ctrl+f <span class="r">form</span>  esc <span class="r">cancel</span></pre></div>
+        <div class="term" data-screen="preview" role="img" aria-label="The report preview beside the list, the selected entry marked in both"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today<span class="r"> › </span>Preview                                                            <span class="r">‹ </span>Tue 08  <span class="w a">[Wed 09 3]</span>
+
+3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+  <span class="d">08:00      </span>  ● work      Review backlog   <span class="a">#app</span><span class="r"> │ </span>  <span class="w a">## Wednesday - Dec_09</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">09:30      </span><span class="s">  </span><span class="c s">● commit  </span><span class="s">  Fix login </span><span class="d s">app…</span><span class="s">   </span><span class="a s">#app</span><span class="r"> │ </span>
+  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VP…  <span class="a">    </span><span class="r"> │ </span>  - Review backlog
+                                                <span class="r"> │ </span><span class="a s">▌</span><span class="s"> - Fix login (app, main)</span>
+                                                <span class="r"> │ </span>  - Blocked: Waiting for VPN access
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+
+                                                                                    <span class="d">not reported yet</span>
+↑↓ <span class="r">select</span>  pgup pgdn home end <span class="r">scroll</span>  r <span class="r">run daily</span>  p esc <span class="r">close</span>  q <span class="r">quit</span></pre></div>
+        <div class="term" data-screen="settings" role="img" aria-label="Settings: the Schedule section, with the selected key described"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Schedule                                                   <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>SCHEDULE<span class="d"> · when the daily run happens</span>
+  General         <span class="r"> │ </span><span class="a">▌</span> days           <span class="d">[mon]</span> <span class="d">[tue]</span> <span class="d">[wed]</span> <span class="d">[thu]</span> <span class="d">[fri]</span> <span class="d">sat</span> <span class="d">sun  default</span>
+  Collect         <span class="r"> │ </span>  time           17:00
+<span class="a">▌</span> <span class="w a">Schedule</span>        <span class="r"> │ </span>  wait_deadline  <span class="d">19:00  default</span>
+  Log repo        <span class="r"> │ </span>
+  Report          <span class="r"> │ </span>
+  Pipeline        <span class="r"> │ </span>
+  Code hosts <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  Outputs         <span class="r"> │ </span>
+  Archive         <span class="r"> │ </span>
+  Diffs           <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ ╭─────────────────────────────────────────────────────────────────────────────╮</span>
+                  <span class="r"> │ │</span> <span class="a">schedule.days</span>                                                               <span class="r">│</span>
+                  <span class="r"> │ │</span> Days to run, from mon to sun.                                               <span class="r">│</span>
+                  <span class="r"> │ │</span> <span class="d">Not set: the default applies.</span>                                               <span class="r">│</span>
+                  <span class="r"> │ │</span> <span class="d">Takes effect after devtrack install, which Settings offers to run when you</span>  <span class="r">│</span>
+                  <span class="r"> │ │</span> <span class="d">save.</span>                                                                       <span class="r">│</span>
+                  <span class="r"> │ ╰─────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                             <span class="d">✓ valid</span>
+↑↓ <span class="r">key</span>  tab <span class="r">section │ </span>enter <span class="r">edit</span>  space <span class="r">toggle</span>  x <span class="r">reset to default │ </span>ctrl+s <span class="r">save</span>  esc <span class="r">back</span></pre></div>
+        <div class="term" data-screen="settings_host" role="img" aria-label="Settings: a code host, with its URL and token"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Code hosts<span class="r"> › </span>gitlab                                        <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>GITLAB<span class="d"> · hosts[0]</span>
+  General         <span class="r"> │ </span><span class="a">▌</span> url *         https://gitlab.example.com
+  Collect         <span class="r"> │ </span>  token *       ********
+  Schedule        <span class="r"> │ </span>  mine          <span class="d">[ ] off  default</span>
+  Log repo        <span class="r"> │ </span>  requires_vpn  <span class="d">[ ] off  default</span>
+  Report          <span class="r"> │ </span>  ssl_verify    <span class="d">[x] on  default</span>
+  Pipeline        <span class="r"> │ </span>
+<span class="a">▌</span> <span class="w a">Code hosts</span> <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  Outputs         <span class="r"> │ </span>
+  Archive         <span class="r"> │ </span>
+  Diffs           <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ ╭─────────────────────────────────────────────────────────────────────────────╮</span>
+                  <span class="r"> │ │</span> <span class="a">hosts[0].url</span>                                                                <span class="r">│</span>
+                  <span class="r"> │ │</span> Base URL, such as https://gitlab.example.com.                               <span class="r">│</span>
+                  <span class="r"> │ ╰─────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                             <span class="d">✓ valid</span>
+↑↓ <span class="r">key</span>  tab <span class="r">section │ </span>enter <span class="r">edit</span>  space <span class="r">toggle</span>  x <span class="r">reset to default │ </span>a <span class="r">add host</span>  D <span class="r">remove</span>
+ctrl+s <span class="r">save</span>  esc <span class="r">back</span></pre></div>
+        <div class="term" data-screen="settings_saved" role="img" aria-label="Settings: one change saved, offering to run devtrack install"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Schedule                                                   <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>SCHEDULE<span class="d"> · when the daily run happens</span>
+  General         <span class="r"> │ </span>  days           <span class="d">[mon]</span> <span class="d">[tue]</span> <span class="d">[wed]</span> <span class="d">[thu]</span> <span class="d">[fri]</span> <span class="d">sat</span> <span class="d">sun  default</span>
+  Collect         <span class="r"> │ </span><span class="a">▌</span> time           17:30
+<span class="a">▌</span> <span class="w a">Schedule</span>        <span class="r"> │ </span>  wait_deadline  <span class="d">19:00  default</span>
+  Log repo        <span class="r"> │ </span>
+  Report          <span class="r"> │ </span>
+  Pipeline        <span class="r"> │ </span>
+  Code hosts <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  <span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+  <span class="r">│</span> <span class="a">✓ Saved 1 change</span>                                                                             <span class="r">│</span>
+  <span class="r">│</span> Written to ~/.config/devtrack/config. Comments and the rest of the file are unchanged.       <span class="r">│</span>
+  <span class="r">│</span> schedule.time changed: it takes effect after devtrack install runs again.                    <span class="r">│</span>
+  <span class="r">│</span> <span class="d">y run it now · n later</span>                                                                       <span class="r">│</span>
+  <span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+
+✓ Saved 1 change                                                                             <span class="d">✓ valid</span>
+y <span class="r">run devtrack install</span>  n <span class="r">later</span></pre></div>
+        <div class="term" data-screen="settings_error" role="img" aria-label="Settings: a save refused, naming the missing webhook"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Pipeline                                                   <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>PIPELINE<span class="d"> · where the daily summary runs</span>
+  General         <span class="r"> │ </span><span class="a">▌</span> mode            <span class="d">local</span> <span class="a">[remote]</span> <span class="a">●</span>
+  Collect         <span class="r"> │ </span>  remote.webhook  <span class="d">not set</span>
+  Schedule        <span class="r"> │ </span>                  <span class="b">✗ missing; remote mode needs a webhook</span>
+  Log repo        <span class="r"> │ </span>  remote.secret   <span class="d">not set</span>
+  Report          <span class="r"> │ </span>  remote.trigger  <span class="d">[webhook]</span> <span class="d">push  default</span>
+<span class="a">▌</span> <span class="w a">Pipeline</span> <span class="a">●</span> <span class="b">✗ 1</span>  <span class="r"> │ </span>
+  Code hosts <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  <span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+  <span class="r">│</span> <span class="b">Not saved: 1 problem</span>                                                                         <span class="r">│</span>
+  <span class="r">│</span> pipeline.remote.webhook: missing; remote mode needs a webhook                                <span class="r">│</span>
+  <span class="r">│</span> <span class="d">The file on disk is unchanged. Fix it here; n goes to each problem.</span>                          <span class="r">│</span>
+  <span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+
+<span class="a">● 1 unsaved change</span>                                                                       <span class="b">✗ 1 problem</span>
+↑↓ <span class="r">key</span>  tab <span class="r">section │ </span>enter <span class="r">edit</span>  space <span class="r">toggle</span>  x <span class="r">reset to default</span>  n <span class="r">next problem</span>
+ctrl+s <span class="r">save</span>  esc <span class="r">back</span></pre></div>
+    </template>
+
     <footer class="footer">
         <div class="wrap footer-in">
             <span class="footer-brand"><svg width="18" height="18" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="currentColor"/></svg><span class="mono">devtrack</span> · MIT License</span>
