@@ -147,9 +147,10 @@ func (d *Daily) catchUp(ctx context.Context, started time.Time) error {
 }
 
 // lateDays returns the days before the run's, at most catchUpDays back,
-// recorded as reported and changed since, oldest first.
+// recorded as reported and changed since, oldest first. When the log repo's
+// push starts the report, the push already names them, so it returns none.
 func (d *Daily) lateDays(ctx context.Context) ([]time.Time, error) {
-	if d.State == "" {
+	if d.State == "" || d.PushStarts {
 		return nil, nil
 	}
 	reported, err := ReadReported(d.State)

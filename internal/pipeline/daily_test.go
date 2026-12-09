@@ -730,6 +730,47 @@ func TestDailyGoesOnPastAFailedCatchUpAndTriesItAgainNextRun(t *testing.T) {
 	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, days(published))
 }
 
+// remoteDaily turns d into a remote mode run whose webhook calls go to sent,
+// each after a push through its day.
+func remoteDaily(t *testing.T, d *pipeline.Daily) (sent *[]string, pushed *[]string) {
+	t.Helper()
+	d.Mode = config.ModeRemote
+	sent, pushed = &[]string{}, &[]string{}
+	d.Push = func(_ context.Context, through time.Time) error {
+		*pushed = append(*pushed, through.Format(time.DateOnly))
+		return nil
+	}
+	d.Notify = func(_ context.Context, p remotemode.Payload) error {
+		assert.Contains(t, *pushed, p.Day, "pushed before the webhook")
+		*sent = append(*sent, p.Day)
+		return nil
+	}
+	return sent, pushed
+}
+
+func TestDailyInRemoteModeCallsTheWebhookForTheCaughtUpDayAndItsOwn(t *testing.T) {
+	d, log, _ := reportedDaily(t)
+	sent, _ := remoteDaily(t, d)
+	lateNote(t, d, day)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-02", "2026-03-03"}, *sent)
+	assert.Contains(t, log.String(), "catch-up: 2026-03-02 changed after its report; rebuilding it\n")
+}
+
+func TestDailyCatchesUpNothingWhenThePushStartsTheReport(t *testing.T) {
+	d, log, _ := reportedDaily(t)
+	_, pushed := remoteDaily(t, d)
+	d.PushStarts = true
+	lateNote(t, d, day)
+
+	require.NoError(t, d.Run(t.Context()))
+
+	assert.Equal(t, []string{"2026-03-03"}, *pushed, "the push holds the changed day")
+	assert.NotContains(t, log.String(), "catch-up")
+}
+
 func TestDailyCatchesUpOnlyRecentDaysChangedAfterTheirReport(t *testing.T) {
 	tests := map[string]func(t *testing.T, d *pipeline.Daily){
 		"unchanged since its report": func(*testing.T, *pipeline.Daily) {},
