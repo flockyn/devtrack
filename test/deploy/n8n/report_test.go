@@ -429,6 +429,28 @@ func TestLoadDayUsesThePublishedPrompt(t *testing.T) {
 	assert.Equal(t, "A prompt of the user's own.\n", res.Out[0]["system"])
 }
 
+// TestLoadDayReadsAReportTomlWithTheDriveFormat reads the settings a newer
+// devtrack publishes, with drive_format, as one without it.
+func TestLoadDayReadsAReportTomlWithTheDriveFormat(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	c := reportCase{day: "2026-12-01", local: []string{"day.input.jsonl"}}
+	without := settings(t, "weekly-days")
+	without["report.toml"] = fixtures.V1(t, "devtrack/report.toml")
+	want := runCode(t, w, "Load day", loadDay(logRepo(t, c, without, ""), c.day))
+	for _, format := range dtconfig.DriveFormats {
+		t.Run(format, func(t *testing.T) {
+			t.Parallel()
+			s := maps.Clone(without)
+			s["report.toml"] = append(bytes.Clone(s["report.toml"]), "drive_format = '"+format+"'\n"...)
+
+			res := runCode(t, w, "Load day", loadDay(logRepo(t, c, s, ""), c.day))
+
+			assert.Equal(t, want.Out, res.Out)
+		})
+	}
+}
+
 func TestLoadDayReadsAVersion1LogRepo(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
