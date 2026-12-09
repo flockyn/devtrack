@@ -699,3 +699,27 @@ func TestDailyCatchesUpADayChangedAfterItsReport(t *testing.T) {
 	assert.Contains(t, reported(t, d), "2026-03-03")
 	assert.True(t, reported(t, d)["2026-03-02"].After(first), "recorded again")
 }
+
+func TestDailyCatchesUpOnlyRecentDaysChangedAfterTheirReport(t *testing.T) {
+	tests := map[string]func(t *testing.T, d *pipeline.Daily){
+		"unchanged since its report": func(*testing.T, *pipeline.Daily) {},
+		"older than 7 days": func(t *testing.T, d *pipeline.Daily) {
+			lateNote(t, d, day)
+			d.Day = d.Day.AddDate(0, 0, 7)
+		},
+		"never reported": func(t *testing.T, d *pipeline.Daily) {
+			lateNote(t, d, day.AddDate(0, 0, -1))
+		},
+	}
+	for name, setUp := range tests {
+		t.Run(name, func(t *testing.T) {
+			d, log, published := reportedDaily(t)
+			setUp(t, d)
+
+			require.NoError(t, d.Run(t.Context()))
+
+			assert.Equal(t, []string{d.Day.Format(time.DateOnly)}, days(*published))
+			assert.NotContains(t, log.String(), "catch-up")
+		})
+	}
+}
