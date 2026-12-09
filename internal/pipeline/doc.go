@@ -45,16 +45,22 @@
 // keeps when the last run started and whether it ended ok, partial or failed
 // in the state dir, and [ReadLastRun] reads it back.
 //
-// With [Daily.State] set, a day whose stages all succeeded, the archive aside,
-// is recorded there as reported at the run's start, and [ReadReported] reads
-// the records back; records older than 7 days before the day are dropped.
-// Before its own day, a run catches up, oldest first, every day of the 7
-// before it that has a record and whose events or diffs file changed after
-// it: the day goes through the same stages but the archive, so local mode
-// merges it into its section again and remote mode pushes it and calls the
-// webhook for it. A day that fails is logged, left unrecorded for the next
-// run, and makes the run partly failed. With the push trigger no day is
-// caught up, since the run's push already names the changed days.
+// With [Daily.State] set, a day whose report went out (its outputs in local
+// mode, its webhook call in remote mode, even past a failed optional stage
+// other than the summary) is recorded there as reported when its events were
+// read, and [ReadReported] reads the records back; records older than 7 days
+// before the day are dropped. The file is replaced whole; one that can't be
+// read is logged and taken as empty, and one that can't be written makes the
+// run partly failed. Before its own day, a run catches up, oldest first,
+// every day of the 7 before it, outside the archived years, that has a record
+// and whose events or diffs file changed after it, give or take 2 seconds: the
+// day goes through the same stages but the archive, so local mode merges it
+// into its section again and commits it, and remote mode pushes it and calls
+// the webhook for it. A day whose report didn't go out is logged, keeps its
+// old record for the next run, and makes the run partly failed. With the push
+// trigger no day is caught up, since the run's push already names the changed
+// days. A VPN host skipped by the user or the wait deadline on one day of the
+// run is skipped at once on its other days.
 //
 // # Lookup
 //

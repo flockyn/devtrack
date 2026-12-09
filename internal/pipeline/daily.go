@@ -78,9 +78,9 @@ var stages = []stage{
 	{"archive", (*Daily).archive, true, func(d *Daily) bool { return d.Archive == nil }, nil},
 }
 
-// Run runs the stages in order, logging each with its duration, and stops
-// after the push and the webhook call in remote mode. It returns an error wrapping ErrPartial when
-// only optional stages failed, and sends any error to the alerting outputs.
+// Run catches up the late days, then runs its day's stages in order, logging
+// each with its duration. It returns every error, wrapping ErrPartial when its
+// day's report went out, and sends them to the alerting outputs.
 func (d *Daily) Run(ctx context.Context) error {
 	err := d.run(ctx)
 	if err != nil {
