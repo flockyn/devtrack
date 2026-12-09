@@ -421,7 +421,7 @@ func (m Model) View() string {
 			mark = "> "
 		}
 		fmt.Fprintf(&b, "%s%s  %s  %s\n", mark, m.style.time.Render(fmt.Sprintf("%-11s", e.When(loc))),
-			m.style.kind.Render(fmt.Sprintf("%-8s", e.Label())), e.Describe())
+			m.style.kind(e.Label()).Render(fmt.Sprintf("%-8s", e.Label())), e.Describe())
 	}
 	if m.note != "" {
 		b.WriteString("\n" + m.note + "\n")
