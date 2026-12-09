@@ -91,6 +91,10 @@ order.
 | `?` | list the keys |
 | `q` | quit |
 
+An entry added without a time range takes the time it is saved, not the time the view opened, even past midnight. On
+a day you moved to, it takes that day at the time of saving. The form that `devtrack add` opens without text times its
+entry the same way, with `--date` too.
+
 `devtrack --no-tui` prints the help instead, as does `devtrack` when its output is not a terminal. `NO_COLOR` turns
 the colors off.
 
