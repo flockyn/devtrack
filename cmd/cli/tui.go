@@ -26,7 +26,8 @@ var openTUI func(cmd *cobra.Command, version string) error
 
 func init() { openTUI, openAddForm = runTUI, runAddForm }
 
-// clock is the time a note added in the TUI takes; tests replace it.
+// clock is the TUI's time when it opens and when it saves a note; tests
+// replace it.
 var clock = time.Now
 
 // runTUI runs the terminal UI on today until the user quits it. Colors
