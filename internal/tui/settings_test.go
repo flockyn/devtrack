@@ -378,6 +378,23 @@ func TestLeavingWithUnsavedChangesAsksToSaveDiscardOrStay(t *testing.T) {
 	assert.Empty(t, c.saved)
 }
 
+func TestCtrlCAsksFirstWithUnsavedChanges(t *testing.T) {
+	_, cmd := settingsModel(t, newConfig()).Update(key("ctrl+c"))
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd(), "nothing unsaved quits at once")
+
+	c := newConfig()
+	next, cmd := setTime(t, c, "17:30").Update(key("ctrl+c"))
+	assert.Nil(t, cmd, "unsaved changes ask first")
+	m := next.(Model)
+	assert.Contains(t, m.View(), "s save and leave  d discard  esc stay")
+
+	_, cmd = m.Update(key("ctrl+c"))
+	require.NotNil(t, cmd)
+	assert.Equal(t, tea.QuitMsg{}, cmd(), "a second ctrl+c quits")
+	assert.Empty(t, c.saved)
+}
+
 func TestSaveAndLeaveGoesBackToTodayOnceSaved(t *testing.T) {
 	c := newConfig()
 	f := twoEntries()

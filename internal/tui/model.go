@@ -211,9 +211,13 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // onKeyMsg passes a key to the open prompt, form, panel or preview, or else
-// to the list; ctrl+c quits from any of them.
+// to the list; ctrl+c quits from any of them, though with unsaved Settings
+// only once asked to save, discard or stay.
 func (m Model) onKeyMsg(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch {
+	switch s := m.settings; {
+	case msg.Type == tea.KeyCtrlC && s != nil && s.dirty() && s.dialog != leaveDialog:
+		s.dialog = leaveDialog
+		return m, nil
 	case msg.Type == tea.KeyCtrlC:
 		return m, tea.Quit
 	case m.settings != nil:
