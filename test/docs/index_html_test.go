@@ -125,3 +125,50 @@ func TestDemoDocksTheBoxAndQuickAddAboveTheFooter(t *testing.T) {
 	fixtures.Has(t, "docs/site.css", ".tui-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }", "does not stack the demo's list over the box and quick add")
 	fixtures.Has(t, "docs/site.css", ".tui-rows { flex: 1; min-height: 0; overflow: hidden;", "does not let the demo's list take the room above the box and quick add")
 }
+
+// balanced returns the text of src from the first open after the first match
+// of start through its matching close.
+func balanced(t *testing.T, src, start string, open, close byte) string {
+	t.Helper()
+	at := strings.Index(src, start)
+	require.GreaterOrEqual(t, at, 0, "no %q", start)
+	at += strings.IndexByte(src[at:], open)
+	depth := 0
+	for i := at; i < len(src); i++ {
+		switch src[i] {
+		case open:
+			depth++
+		case close:
+			if depth--; depth == 0 {
+				return src[at : i+1]
+			}
+		}
+	}
+	require.Fail(t, "unbalanced", "%q never closes", start)
+	return ""
+}
+
+// keyPairs lists the key and what it does of each hint in a group's source.
+func keyPairs(src, quote string) []string {
+	var pairs []string
+	re := regexp.MustCompile(`[\[{]` + quote + `([^` + quote + `]*)` + quote + `, ` + quote + `([^` + quote + `]*)` + quote + `[\]}]`)
+	for _, m := range re.FindAllStringSubmatch(src, -1) {
+		pairs = append(pairs, m[1]+" "+m[2])
+	}
+	return pairs
+}
+
+func TestDemoHintsMatchTheTUI(t *testing.T) {
+	t.Parallel()
+	js := fixtures.Read(t, script)
+	for _, c := range []struct{ file, name, demo string }{
+		{"internal/tui/model.go", "listKeys", "today"},
+		{"internal/tui/model.go", "addKeys", "add"},
+		{"internal/tui/preview.go", "previewKeys", "preview"},
+	} {
+		want := keyPairs(balanced(t, fixtures.Read(t, c.file), c.name+" ", '{', '}'), `"`)
+		require.NotEmpty(t, want, "%s has no hints in %s", c.file, c.name)
+		got := keyPairs(balanced(t, js, "            "+c.demo+": [", '[', ']'), `'`)
+		assert.Equal(t, want, got, "%s's %s hints differ from the TUI's %s", script, c.demo, c.name)
+	}
+}
