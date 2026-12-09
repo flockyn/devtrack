@@ -278,7 +278,7 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 
 func TestListShowsTheKeyHints(t *testing.T) {
 	view := newModel(t, &fake{days: map[string][]event.Event{}}).View()
-	assert.Contains(t, view, "e edit · d delete")
+	assert.Contains(t, view, "e edit  d delete")
 	assert.Contains(t, view, "? help")
 }
 

@@ -255,11 +255,18 @@ s    show the status
 q    quit; esc closes a panel, the form or the prompt
 `
 
-// formHints is the key line under the form.
-const formHints = "tab/↑/↓ field · enter save · esc cancel"
-
-// hints is the key line under the list.
-const hints = "←/→ day · ↑/↓ select · a add · i quick add · e edit · d delete · ? help · q quit"
+// The key hints of each view, in groups: a key and what it does.
+var (
+	listKeys = [][][2]string{
+		{{"←→", "day"}, {"↑↓", "select"}},
+		{{"i", "quick add"}, {"a", "form"}, {"e", "edit"}, {"d", "delete"}},
+		{{"p", "preview"}, {"r", "run"}, {"s", "status"}},
+		{{"?", "help"}, {"q", "quit"}},
+	}
+	formKeys  = [][][2]string{{{"tab ↑↓", "field"}, {"enter", "save"}, {"esc", "cancel"}}}
+	addKeys   = [][][2]string{{{"enter", "add"}, {"esc", "cancel"}}}
+	panelKeys = [][][2]string{{{"esc", "back"}, {"q", "quit"}}}
+)
 
 // open runs fn for the day in the background and shows its text in a
 // panel called title.

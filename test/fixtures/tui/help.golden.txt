@@ -13,4 +13,4 @@ s    show the status
 ?    help
 q    quit; esc closes a panel, the form or the prompt
 
-esc back
+esc back  q quit

@@ -169,6 +169,40 @@ func TestStatusLineShowsAnErrorInTheBlockerColour(t *testing.T) {
 	assert.Contains(t, m.View(), "38;5;209mError: invalid time range")
 }
 
+// lastLines returns the view's last n lines.
+func lastLines(view string, n int) []string {
+	lines := strings.Split(strings.TrimRight(view, "\n"), "\n")
+	return lines[len(lines)-n:]
+}
+
+func TestKeyHintsAreGroupedAndWrapOnANarrowTerminal(t *testing.T) {
+	m := newModel(t, twoEntries())
+	assert.Equal(t, []string{"←→ day  ↑↓ select │ i quick add  a form  e edit  d delete │ p preview  r run  s status │ ? help  q quit"},
+		lastLines(sized(t, m, 120).View(), 1))
+	assert.Equal(t, []string{
+		"←→ day  ↑↓ select │ i quick add  a form  e edit  d delete",
+		"p preview  r run  s status │ ? help  q quit",
+	}, lastLines(sized(t, m, 80).View(), 2))
+	assert.Equal(t, []string{
+		"←→ day  ↑↓ select",
+		"i quick add  a form",
+		"e edit  d delete",
+	}, lastLines(sized(t, m, 20).View(), 6)[:3], "a group wider than the terminal wraps between keys")
+}
+
+func TestEachPanelShowsOnlyItsOwnKeys(t *testing.T) {
+	tests := map[string]string{
+		"i": "enter add  esc cancel",
+		"a": "tab ↑↓ field  enter save  esc cancel",
+		"?": "esc back  q quit",
+		"s": "esc back  q quit",
+	}
+	for k, want := range tests {
+		m := press(t, sized(t, newModel(t, twoEntries()), 120), key(k))
+		assert.Equal(t, []string{want}, lastLines(m.View(), 1), k)
+	}
+}
+
 func TestTheSelectedRowHasAnAccentBarAndABackground(t *testing.T) {
 	r := lipgloss.NewRenderer(io.Discard)
 	r.SetColorProfile(termenv.ANSI256)

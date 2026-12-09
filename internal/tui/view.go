@@ -303,20 +303,59 @@ func (m Model) reportedText() string {
 	return "reported " + at.Format("15:04")
 }
 
+// hints renders groups of keys, wrapping between groups, or between keys for
+// a group wider than the terminal.
+func (m Model) hints(groups [][][2]string) string {
+	s := m.style
+	var lines []string
+	cur, width := "", m.width()
+	add := func(piece, sep string) {
+		switch {
+		case cur == "":
+			cur = piece
+		case lipgloss.Width(cur+sep+piece) > width:
+			lines, cur = append(lines, cur), piece
+		default:
+			cur += sep + piece
+		}
+	}
+	for _, g := range groups {
+		keys := make([]string, len(g))
+		for i, k := range g {
+			keys[i] = k[0] + " " + s.rule.Render(k[1])
+		}
+		if whole := strings.Join(keys, "  "); lipgloss.Width(whole) <= width {
+			add(whole, s.rule.Render(" │ "))
+			continue
+		}
+		for i, k := range keys {
+			sep := "  "
+			if i == 0 {
+				sep = s.rule.Render(" │ ")
+			}
+			add(k, sep)
+		}
+	}
+	return strings.Join(append(lines, cur), "\n") + "\n"
+}
+
 // View renders the current screen.
 func (m Model) View() string {
 	switch {
 	case m.formOnly && m.form == nil:
 		return ""
 	case m.panel != "":
-		return m.header(m.panel) + m.body + "\n" + m.style.dim.Render("esc back") + "\n"
+		return m.header(m.panel) + m.body + "\n" + m.hints(panelKeys)
 	case m.form != nil:
 		crumb := "Add"
 		if m.form.target != nil {
 			crumb = "Edit"
 		}
-		return m.header(crumb) + m.form.view() + "\n" + m.statusLine(false) + "\n" +
-			m.style.dim.Render(formHints) + "\n"
+		status := ""
+		if m.note != "" {
+			status = m.statusLine(false) + "\n"
+		}
+		return m.header(crumb) + m.form.view() + "\n" + status + m.hints(formKeys)
 	}
 	return m.listView()
 }
@@ -340,6 +379,10 @@ func (m Model) listView() string {
 		b.WriteString("\n" + m.input.View() + "\n")
 	}
 	b.WriteString("\n" + m.statusLine(true) + "\n")
-	b.WriteString(m.style.dim.Render(hints) + "\n")
+	keys := listKeys
+	if m.adding {
+		keys = addKeys
+	}
+	b.WriteString(m.hints(keys))
 	return b.String()
 }
