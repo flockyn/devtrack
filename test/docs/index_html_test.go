@@ -216,7 +216,10 @@ func TestTUIPicturesAreTheRealTUI(t *testing.T) {
 		}
 		assert.Equal(t, fixtures.TUIHints(t, golden), screenHints(text), "the %s picture's hints differ from the TUI's %s screen", name, golden)
 		if !strings.HasPrefix(name, "settings") {
-			assert.True(t, strings.HasSuffix(head, "‹ Tue 08  [Wed 09 3]"), "the %s picture's strip is not the day before and today: %q", name, head)
+			count, _, _ := strings.Cut(plain(lines[2]), " ")
+			strip := "‹ Tue 08 2  [Wed 09 " + count + "]"
+			assert.True(t, strings.HasSuffix(head, strip), "the %s picture's strip is not the day before with its count and today: want %q in %q", name, strip, head)
+			assert.True(t, strings.HasSuffix(lines[0], `Tue 08 <span class="d">2</span>  <span class="w a">[Wed 09 `+count+`]</span>`), "the %s picture does not dim the day before's count", name)
 			assert.True(t, strings.HasPrefix(head, " › Today"), "the %s picture's crumb does not name today: %q", name, head)
 		}
 	}
