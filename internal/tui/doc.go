@@ -6,11 +6,18 @@
 // the open panel and has a strip of the day before, the open day and the day
 // after, each with its number of entries. Under it a summary counts the day's
 // entries per kind, meetings as their total time. Each row shows its kind in
-// the kind's colour, its source and its project; a box under the list shows
-// the selected entry and what can be done to it; on a short terminal the list
-// scrolls to keep the selected entry in view. A status line above the key
-// hints has the last outcome and, for the 7 days the daily run's record
-// keeps, when it reported the open day.
+// the kind's colour, its source and its project; a box shows the selected
+// entry and what can be done to it. A status line above the key hints has
+// the last outcome and, for the 7 days the daily run's record keeps, when it
+// reported the open day.
+//
+// Every view fills the terminal: the header on top, the status line and key
+// hints on its last lines, and the body between them, padded or scrolled to
+// fit, with a line saying how many lines are hidden above or below. The
+// selected entry's box, the quick-add prompt or the form sit right above the
+// footer, and the list over them scrolls to keep the selected entry in view;
+// on a short terminal the box makes way for the list. Panels scroll with up,
+// down, pgup, pgdn, home and end. Every view lays out again on a resize.
 //
 // Left and right change the day, up and down select an entry. a opens a form
 // with a field each for the kind, text, time range, project and date, checked
@@ -21,13 +28,15 @@
 // form, where esc goes back to the prompt. e opens the form on the selected manual entry and d deletes it once
 // confirmed; the store keeps both as corrections, so the log stays
 // append-only. p shows the day's report section beside the list, marking the
-// line that came from the selected entry, or across the whole width on a
-// terminal narrower than 100 columns. r and s show the log of a daily run for
+// line that came from the selected entry and scrolling to keep it in view, or
+// across the whole width on a terminal narrower than 100 columns. r and s show the log of a daily run for
 // the day and the status in a panel that esc closes; c opens Settings; ? lists
 // the keys and q quits.
 //
 // Settings shows the config file's sections beside the selected one's keys,
-// each with its value, or its default dimmed, and edits a key by its type: a
+// each pane as tall as the body and scrolling on its own, with a box about
+// the selected key at the bottom of the keys and dialogs centred over both.
+// Each key shows its value, or its default dimmed; a key is edited by its type: a
 // text input checked as it is typed by the same rules as config validate, an
 // on/off key, a choice, a list or table of lines, or the days to run. Plugin
 // entries are added by kind, which asks for their required keys, and
@@ -39,7 +48,8 @@
 // unsaved changes, by esc or a first ctrl+c, asks to save, discard or stay.
 // OnlySettings is Settings alone, for "devtrack config edit".
 //
-// OnlyForm is the form alone, for "devtrack add": saving or esc quits it.
+// OnlyForm is the form alone, for "devtrack add", as tall as its fields:
+// saving or esc quits it.
 //
 // The view reads and runs nothing itself. Its Deps are functions the caller
 // wires to the store, the entry parser, the pipeline and the config file, so tests drive the
