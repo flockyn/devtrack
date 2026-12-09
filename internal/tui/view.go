@@ -96,11 +96,23 @@ func (m Model) width() int {
 	return defaultWidth
 }
 
-// header is the screen's first line: the view and the open panel, crumb,
-// on the left and the day strip on the right.
+// dayName is Today, Yesterday, or else the open day's date as the strip
+// writes it.
+func (m Model) dayName() string {
+	switch m.daysAgo() {
+	case 0:
+		return "Today"
+	case 1:
+		return "Yesterday"
+	}
+	return m.day.Format("Mon 02")
+}
+
+// header is the screen's first line: the open day's name and the open
+// panel, crumb, on the left and the day strip on the right.
 func (m Model) header(crumb string) string {
 	sep := m.style.rule.Render(" › ")
-	left := m.style.title.Render("devtrack") + sep + "Today"
+	left := m.style.title.Render("devtrack") + sep + m.dayName()
 	if crumb != "" {
 		left += sep + crumb
 	}
@@ -119,8 +131,8 @@ func (m Model) spread(left, right string) string {
 	return left + strings.Repeat(" ", gap) + right
 }
 
-// strip is the day before, the open day and the day after, each with its
-// number of entries.
+// strip is the day before, the open day and, before today and once
+// counted, the day after, each with its number of entries.
 func (m Model) strip() string {
 	day := func(offset, i int) string {
 		n := count(m.counts[i])
@@ -129,8 +141,11 @@ func (m Model) strip() string {
 		}
 		return m.day.AddDate(0, 0, offset).Format("Mon 02") + " " + m.style.dim.Render(n)
 	}
-	return m.style.rule.Render("‹ ") + day(-1, 0) + "  " + m.openDay() + "  " +
-		day(1, 1) + m.style.rule.Render("  ›")
+	strip := m.style.rule.Render("‹ ") + day(-1, 0) + "  " + m.openDay()
+	if m.daysAgo() > 0 && m.counted[1] {
+		strip += "  " + day(1, 1) + m.style.rule.Render("  ›")
+	}
+	return strip
 }
 
 // openDay is the open day and its number of entries, highlighted.

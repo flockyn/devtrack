@@ -1,6 +1,6 @@
-devtrack › Today › Help                      ‹ Mon 30 2  [Tue 01 4]  Wed 02 –  ›
+devtrack › Today › Help                                   ‹ Mon 30 2  [Tue 01 4]
 
-←/→  previous and next day
+←/→  previous and next day; → stops at today
 ↑/↓  select an entry
 a    add an entry in a form: tab completes the kind
      and project

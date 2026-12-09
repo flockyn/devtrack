@@ -70,6 +70,7 @@ type Model struct {
 	top          int       // the first of the list's rows that shows
 	counts       [2]int    // the entries of the day before and the day after
 	countErr     [2]error  // why a count could not be read
+	counted      [2]bool   // whether each count was read
 	reported     time.Time // when the daily run reported the day; zero if not
 	reportedErr  error     // why the reported days could not be read
 	projects     []string  // the known projects, which quick add completes
@@ -113,6 +114,7 @@ type dayMsg struct {
 	events      []event.Event
 	counts      [2]int
 	countErr    [2]error
+	counted     [2]bool
 	reported    time.Time
 	reportedErr error
 	err         error
@@ -130,15 +132,21 @@ func (m Model) Init() tea.Cmd {
 	return m.load()
 }
 
-// load reads the model's day and counts the entries of its neighbours.
+// load reads the model's day and counts the entries of its neighbours,
+// leaving out the day after today; on a day after today it reads nothing.
 func (m Model) load() tea.Cmd {
 	ctx, day, read, count, reported := m.ctx, m.day, m.deps.Day, m.deps.Count, m.deps.Reported
+	today, future := m.daysAgo() <= 0, m.daysAgo() < 0
 	return func() tea.Msg {
+		if future {
+			return dayMsg{day: day}
+		}
 		evs, err := read(ctx, day)
 		msg := dayMsg{day: day, events: evs, err: err}
 		for i, offset := range []int{-1, 1} {
-			if count != nil {
+			if count != nil && (offset < 0 || !today) {
 				msg.counts[i], msg.countErr[i] = count(ctx, day.AddDate(0, 0, offset))
+				msg.counted[i] = true
 			}
 		}
 		if reported != nil {
@@ -210,6 +218,7 @@ func (m Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case dayMsg:
 		if msg.day.Equal(m.day) {
 			m.events, m.counts, m.countErr = byTime(msg.events, m.day.Location()), msg.counts, msg.countErr
+			m.counted = msg.counted
 			m.reported, m.reportedErr = msg.reported, msg.reportedErr
 			m.sel = max(0, min(m.sel, len(m.events)-1))
 			if msg.err != nil {
@@ -324,7 +333,7 @@ func (m *Model) moveSel(key string) {
 const runTitle = "Daily run"
 
 // help is the Help panel's text.
-const help = `←/→  previous and next day
+const help = `←/→  previous and next day; → stops at today
 ↑/↓  select an entry
 a    add an entry in a form: tab completes the kind
      and project
@@ -534,10 +543,21 @@ func (m *Model) closePrompt() {
 	m.input.Blur()
 }
 
-// moveDay moves to the day n days away and loads it.
+// moveDay moves to the day n days away and loads it, though never past today.
 func (m Model) moveDay(n int) (tea.Model, tea.Cmd) {
+	if n > m.daysAgo() {
+		return m, nil
+	}
 	m.day, m.events, m.sel, m.note = m.day.AddDate(0, 0, n), nil, 0, ""
 	return m, m.load()
+}
+
+// daysAgo is how many days before today the open day is.
+func (m Model) daysAgo() int {
+	loc := m.day.Location()
+	now := m.now().In(loc)
+	date := func(t time.Time) time.Time { return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC) }
+	return int(date(now).Sub(date(m.day)).Hours() / 24)
 }
 
 // byTime returns evs sorted by the time they show: a note's range start,

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,8 +31,10 @@ var tuesday = time.Date(2026, 12, 1, 15, 0, 0, 0, jakarta)
 
 // fake records what the model asks of it and answers from its fields.
 type fake struct {
+	mu      sync.Mutex // guards asked and counted, which loads running at once append to
 	days    map[string][]event.Event
 	asked   []string // the days asked for, YYYY-MM-DD
+	counted []string // the days counted, YYYY-MM-DD
 	added   []string // the quick-add lines, as "YYYY-MM-DD line"
 	ran     []string // the days run, YYYY-MM-DD
 	removed []string // the ids of removed notes
@@ -51,6 +54,8 @@ func (f *fake) deps() Deps {
 	return Deps{
 		Day: func(_ context.Context, day time.Time) ([]event.Event, error) {
 			d := day.Format(time.DateOnly)
+			f.mu.Lock()
+			defer f.mu.Unlock()
 			f.asked = append(f.asked, d)
 			return f.days[d], nil
 		},
@@ -85,6 +90,9 @@ func (f *fake) deps() Deps {
 		},
 		Count: func(_ context.Context, day time.Time) (int, error) {
 			d := day.Format(time.DateOnly)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.counted = append(f.counted, d)
 			return len(f.days[d]), f.countErr[d]
 		},
 		Edit: func(_ context.Context, target event.Event, e collector.Entry) error {
@@ -228,10 +236,77 @@ func TestArrowsChangeTheDay(t *testing.T) {
 	assert.Contains(t, m.View(), "[Mon 30")
 	assert.Contains(t, m.View(), "Monday work")
 
-	m = press(t, m, key("right"), key("right"))
-	assert.Contains(t, m.View(), "[Wed 02")
+	m = press(t, m, key("right"))
+	assert.Contains(t, m.View(), "[Tue 01")
 	assert.NotContains(t, m.View(), "Monday work")
-	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01", "2026-12-02"}, f.asked)
+	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01"}, f.asked)
+}
+
+func TestRightOnTodayStaysOnTodayAndLoadsNothing(t *testing.T) {
+	f := twoEntries()
+	m := newModel(t, f)
+	asked, counted := slices.Clone(f.asked), slices.Clone(f.counted)
+
+	for _, k := range []string{"right", "l"} {
+		next, cmd := m.Update(key(k))
+		assert.Nil(t, cmd, "%s loads nothing", k)
+		m = do(t, next.(Model), cmd)
+	}
+
+	assert.Contains(t, m.View(), "[Tue 01")
+	assert.Equal(t, asked, f.asked)
+	assert.Equal(t, counted, f.counted)
+}
+
+func TestTheStoreIsNeverAskedForAFutureDay(t *testing.T) {
+	f := twoEntries()
+	m := press(t, newModel(t, f), key("left"), key("right"), key("right"))
+
+	assert.Equal(t, []string{"2026-12-01", "2026-11-30", "2026-12-01"}, f.asked)
+	assert.Equal(t, []string{"2026-11-30", "2026-11-29", "2026-12-01", "2026-11-30"}, f.counted)
+	assert.Contains(t, m.View(), "[Tue 01")
+}
+
+func TestAfterMidnightTheOpenDayIsYesterdayAndTheUncountedDayAfterStaysHidden(t *testing.T) {
+	f := twoEntries()
+	m := sized(t, newModel(t, f), 80)
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, 1) }
+
+	head := line(m.View(), 0)
+	assert.True(t, strings.HasPrefix(head, "devtrack › Yesterday "), head)
+	assert.True(t, strings.HasSuffix(head, " ‹ Mon 30 –  [Tue 01 2]"), head)
+	assert.NotContains(t, head, "Wed 02", head)
+
+	head = line(press(t, m, key("right")).View(), 0)
+	assert.True(t, strings.HasPrefix(head, "devtrack › Today "), head)
+	assert.True(t, strings.HasSuffix(head, " ‹ Tue 01 2  [Wed 02 –]"), head)
+	assert.Equal(t, "2026-12-02", f.asked[len(f.asked)-1])
+}
+
+func TestAClockBehindTheOpenDayNamesItsDateAndOnlyGoesBack(t *testing.T) {
+	f := twoEntries()
+	m := sized(t, newModel(t, f), 80)
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, -1) }
+	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Tue 01 "), line(m.View(), 0))
+
+	next, cmd := m.Update(key("right"))
+	assert.Nil(t, cmd, "→ loads nothing")
+	assert.Contains(t, next.(Model).View(), "[Tue 01")
+
+	m = press(t, m, key("left"))
+	assert.True(t, strings.HasPrefix(line(m.View(), 0), "devtrack › Today "), line(m.View(), 0))
+	assert.Contains(t, m.View(), "[Mon 30")
+}
+
+func TestAnOpenDayAfterTodayIsNeitherReadNorCounted(t *testing.T) {
+	f := twoEntries()
+	m := New(context.Background(), f.deps(), tuesday).WithRenderer(lipgloss.NewRenderer(io.Discard))
+	m.now = func() time.Time { return tuesday.AddDate(0, 0, -1) }
+	m = do(t, m, m.Init())
+
+	assert.Empty(t, f.asked)
+	assert.Empty(t, f.counted)
+	assert.Contains(t, m.View(), "[Tue 01")
 }
 
 // typeText sends s to m as one key per rune.
@@ -317,6 +392,7 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 	m := press(t, newModel(t, &fake{days: map[string][]event.Event{}}), key("?"))
 
 	assert.Contains(t, m.View(), "Help")
+	assert.Contains(t, m.View(), "←/→  previous and next day; → stops at today")
 	assert.Regexp(t, `a +add an entry`, m.View())
 	assert.Regexp(t, `i +quick add`, m.View())
 	assert.Regexp(t, `e +edit the selected entry`, m.View())
@@ -325,7 +401,7 @@ func TestQuestionMarkShowsTheKeys(t *testing.T) {
 }
 
 func TestAPanelFillsTheBodyAndScrollsWhenLonger(t *testing.T) {
-	first, last := "←/→  previous and next day", "q    quit; esc closes a panel, the form or the prompt"
+	first, last := "←/→  previous and next day; → stops at today", "q    quit; esc closes a panel, the form or the prompt"
 	for _, size := range sizes {
 		width, height := size[0], size[1]
 		m := press(t, sizedTo(t, newModel(t, twoEntries()), width, height), key("?"))
@@ -506,6 +582,9 @@ func TestScreens(t *testing.T) {
 		assertScreen(t, "selected_commit.golden.txt", "read-only", key("down"))
 	})
 	t.Run("day strip", func(t *testing.T) { assertScreen(t, "day_strip.golden.txt", "Tag the release", key("left")) })
+	t.Run("older day", func(t *testing.T) {
+		assertScreen(t, "older_day.golden.txt", "[Sun 29", key("left"), key("left"))
+	})
 }
 
 func TestUpAndDownSelectAnEntry(t *testing.T) {
@@ -575,7 +654,7 @@ func TestAFailedCountShowsAsAQuestionMark(t *testing.T) {
 	f := twoEntries()
 	f.countErr = map[string]error{"2026-11-30": errors.New("disk on fire")}
 	head := line(sized(t, newModel(t, f), 80).View(), 0)
-	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 ?  [Tue 01 2]  Wed 02 –  ›"), head)
+	assert.True(t, strings.HasSuffix(head, "‹ Mon 30 ?  [Tue 01 2]"), head)
 }
 
 func TestAFailedReportedRecordShowsAsUnknown(t *testing.T) {
