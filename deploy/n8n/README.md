@@ -60,7 +60,7 @@ Create these in n8n, then pick them in the nodes that use them after the import:
 |---|---|---|
 | `telegramApi` | daily, decision, telegram | The bot's token. Telegram gives updates to one reader only: do not run `devtrack bot` with the same token. |
 | `httpHeaderAuth` | daily (Ask LLM, Ask again) | Header `Authorization`, value `Bearer <api key>`; any value for a local model that needs none. |
-| `googleDriveOAuth2Api` | daily (Find in Drive, Upload as Google Doc, Export, Remove Google Doc, Update in Drive, Upload to Drive), telegram (Find week in Drive) | A Google OAuth client with Drive access; the same credential in all. In **Upload as Google Doc**, an HTTP Request node, pick it under **Predefined Credential Type**. |
+| `googleDriveOAuth2Api` | daily (Find in Drive, Upload as Google Doc, Export, Update in Drive, Upload to Drive, Remove Google Doc, Trash Google Doc), telegram (Find week in Drive) | A Google OAuth client with Drive access; the same credential in all. In **Upload as Google Doc**, an HTTP Request node, pick it under **Predefined Credential Type**. |
 
 ## Import
 
@@ -113,13 +113,15 @@ format's extension, and is created in `DEVTRACK_DRIVE_FOLDER_ID` or updated ther
 
 | `drive` | Copy | How it is made |
 |---|---|---|
-| `docx`, `pdf`, `odt`, `rtf`, `html`, `txt` | `<name>.<format>` | The Markdown node turns the report file into HTML, **Upload as Google Doc** uploads it converted to a Google Doc (`<name>.<format> (converting)`), **Export** downloads that Doc in the format, the file is uploaded, and the Doc is deleted. |
+| `docx`, `pdf`, `odt`, `rtf`, `html`, `txt` | `<name>.<format>` | The Markdown node turns the report file into HTML, **Upload as Google Doc** uploads it converted to a Google Doc (`<name>.<format> (converting)`), **Export** downloads that Doc in the format, the file is uploaded, and the Doc is deleted, or moved to the trash when it cannot be deleted. |
 | `gdoc` | `<name>`, a Google Doc | The HTML is uploaded converted to a Google Doc, or into the week's Doc when it exists. |
 | `md` | `<name>.md` | The report file is uploaded as it is. |
 
 Google Drive's own upload does not convert, so **Upload as Google Doc** is an HTTP Request node that calls the Drive
 API's multipart upload with the Drive credential. A Drive failure still sends the Telegram card, with "Drive upload
 failed" in place of the link; a format this workflow does not know, from a newer devtrack, is such a failure too.
+The temporary Google Doc is removed after the copy is uploaded; when it can be neither deleted nor trashed, the card
+says it was left in the folder, to delete by hand.
 
 ## The log repo lock
 

@@ -201,6 +201,14 @@ func TestReportCardTellsAPlainListAndAFailedUpload(t *testing.T) {
 		"\n📄 2026_W50_Dec_07-Dec_11 · ⚠️ Drive upload failed"}, texts)
 }
 
+func TestReportCardTellsATemporaryDocLeftBehind(t *testing.T) {
+	t.Parallel()
+	texts := reportCard(t, map[string]any{"section": cardSection, "fallback": false},
+		map[string]any{"id": "f1", "tempDoc": "2026_W50_Dec_07-Dec_11.docx (converting)"})
+	assert.Equal(t, []string{"🗓️ <b>Monday, Dec 07</b> · 2 done\n\n" + cardBullets + "\n📄 2026_W50_Dec_07-Dec_11 · 🔗 Drive\n" +
+		"⚠️ The temporary Google Doc 2026_W50_Dec_07-Dec_11.docx (converting) was left in the Drive folder"}, texts)
+}
+
 func TestReportCardCountsOneEntry(t *testing.T) {
 	t.Parallel()
 	texts := reportCard(t, map[string]any{"section": "## Monday - Dec_07\n\n- Meeting\n    - sprint\n", "fallback": false},
