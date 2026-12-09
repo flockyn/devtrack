@@ -11,7 +11,7 @@
     <link rel="icon" type="image/svg+xml" href="logo.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500;700&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
     <link rel="stylesheet" href="site.css">
     <script src="site.js" defer></script>
 </head>
@@ -20,192 +20,511 @@
     <nav class="nav" id="nav">
         <div class="wrap nav-in">
             <a href="#top" class="brand" aria-label="DevTrack, back to the top">
-                <svg class="mark" width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg>
+                <svg class="mark" width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg>
                 <span class="wordmark">devtrack</span>
             </a>
             <div class="nav-links">
-                <a href="#how" class="navlink wide" data-section="how">How it works</a>
-                <a href="#privacy" class="navlink wide" data-section="privacy">Privacy</a>
-                <a href="#guides" class="navlink wide" data-section="guides">Guides</a>
-                <a href="https://github.com/flockyn/devtrack" class="navlink">GitHub</a>
-                <a href="#install" class="btn">Install</a>
+                <a href="#see" class="navlink" data-section="see">One day</a>
+                <a href="#readme" class="navlink" data-section="readme">How it works</a>
+                <a href="#privacy" class="navlink" data-section="privacy">Privacy</a>
+                <a href="#install" class="navlink" data-section="install">Install</a>
+                <a href="guides/install.html" class="navlink">Guides <span aria-hidden="true">↗</span></a>
+            </div>
+            <div class="nav-end">
+                <a href="https://github.com/flockyn/devtrack" class="icon-btn" aria-label="DevTrack on GitHub" title="GitHub">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.49 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.62.07-.62 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05A9.4 9.4 0 0 1 12 6.84c.85 0 1.71.12 2.51.34 1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.6.69.49A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z"/></svg>
+                </a>
+                <a href="#get" class="btn">Install</a>
             </div>
         </div>
     </nav>
 
-    <main id="top" class="wrap">
+    <main id="top">
 
         <section class="hero">
-            <div class="hero-copy rise">
-                <p class="eyebrow">v1.0 · Linux · macOS · Windows · MIT</p>
-                <h1>Stop writing your<br> daily report from memory.</h1>
-                <p class="lede">DevTrack records your Git work as you go and writes the day up for you.</p>
-                <div class="cta">
-                    <a href="#install" class="pill"><span class="accent">$</span> curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</a>
-                </div>
-            </div>
-
-            <figure class="demo-fig rise late">
-                <div class="demo-scroll">
-                    <div class="demo-fit" id="demo-fit">
-                        <div class="demo" id="demo">
-                            <div class="tui" id="tui">
-                                <div class="tui-bar">
-                                    <span>devtrack today</span>
-                                    <button type="button" class="tui-toggle" id="demo-toggle" aria-label="Pause the demo">❚❚</button>
-                                </div>
-                                <div class="tui-body" aria-hidden="true">
-                                    <div class="tui-head">
-                                        <span><b class="t-amber">devtrack</b><span class="t-dim"> › </span>Today<span id="t-crumb"></span></span>
-                                        <span class="days"><span>‹</span><span class="day">Mon 30 <span class="t-dim">2</span></span><b class="day on">[Tue 01 <span id="t-count">4</span>]</b><span class="day">Wed 02 <span class="t-dim">–</span></span><span>›</span></span>
-                                    </div>
-                                    <div class="tui-sum" id="t-sum">4 entries<span class="t-dim"> · </span><span class="k-commit">●</span> 1 commit<span class="t-dim"> · </span><span class="k-meeting">●</span> 1h meeting<span class="t-dim"> · </span><span class="k-blocker">●</span> 1 blocker</div>
-                                    <div class="tui-main">
-                                        <div class="tui-left">
-                                            <div class="tui-rows" id="t-rows">
-                                                <div class="row" data-id="backlog"><span class="c-time">08:00</span><span class="c-kind">● work</span><span class="c-text">Review backlog</span><span class="c-src">manual</span><span class="c-proj">#app</span></div>
-                                                <div class="row sel" id="t-new"><span class="c-time">09:00-09:30</span><span class="c-kind k-blocker">● blocker</span><span class="c-text">Waiting for VPN access</span><span class="c-src">manual</span><span class="c-proj">#app</span></div>
-                                                <div class="row" data-id="commit"><span class="c-time">09:30</span><span class="c-kind k-commit">● commit</span><span class="c-text">Fix login <span class="t-dim">app · main</span></span><span class="c-src">git</span><span class="c-proj">#app</span></div>
-                                                <div class="row" data-id="meeting"><span class="c-time">10:00-11:00</span><span class="c-kind k-meeting">● meeting</span><span class="c-text">Planning</span><span class="c-src">manual</span><span class="c-proj"></span></div>
-                                            </div>
-                                            <div class="tui-box" id="t-box"><span class="box-line">Waiting for VPN access<span class="t-dim"> · </span><span class="k-blocker">blocker</span><span class="t-dim"> · </span>09:00-09:30<span class="t-dim"> · </span><span class="t-amber">#app</span></span><span class="box-line">e<span class="t-dim"> edit · </span>d<span class="t-dim"> delete</span></span></div>
-                                            <div class="tui-add" id="t-add" hidden>
-                                                <div class="tui-prompt"><b class="t-amber">add ›</b> <span class="typed" id="t-typed"></span></div>
-                                                <div class="tui-parse" id="t-parse"></div>
-                                            </div>
-                                        </div>
-                                        <div class="tui-pane">
-                                            <div class="pane-in" id="t-report">
-                                                <span class="rl rh">## Tuesday - Dec_01</span>
-                                                <span class="rl"> </span>
-                                                <span class="rl" data-id="backlog">- Review backlog</span>
-                                                <span class="rl" data-id="new">- Blocker: Waiting for VPN access</span>
-                                                <span class="rl" data-id="commit">- Fix login (app, main)</span>
-                                                <span class="rl" data-id="meeting">- Planning 10:00-11:00</span>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div class="tui-foot">
-                                        <div class="tui-status"><span id="t-note"><span class="k-next">✓</span> Added "Waiting for VPN access"</span><span class="t-dim">not reported yet</span></div>
-                                        <div class="tui-hints" id="t-hints"><span><span class="key">←→</span> day</span><span><span class="key">↑↓</span> select</span><span class="sep">│</span><span><span class="key">i</span> quick add</span><span><span class="key">a</span> form</span><span><span class="key">e</span> edit</span><span><span class="key">d</span> delete</span><span class="sep">│</span><span><span class="key">p</span> preview</span><span><span class="key">r</span> run</span><span><span class="key">s</span> status</span><span><span class="key">c</span> settings</span><span class="sep">│</span><span><span class="key">?</span> help</span><span><span class="key">q</span> quit</span></div>
-                                    </div>
-                                </div>
-                            </div>
+            <div class="wrap hero-in">
+                <div class="hero-copy">
+                    <h1>Stop writing your daily report<br> <span class="quiet">from memory.</span></h1>
+                    <p class="lede">DevTrack records your Git work as you go and writes the day up for you. <span class="hi">Every line lands in a repo you own.</span> Metadata only, never your code.</p>
+                    <div class="get" id="get">
+                        <div class="os-tabs" role="tablist" aria-label="Operating system">
+                            <button type="button" class="os-tab" role="tab" id="tab-unix" aria-controls="panel-unix" aria-selected="true">macOS / Linux</button>
+                            <button type="button" class="os-tab" role="tab" id="tab-win" aria-controls="panel-win" aria-selected="false" tabindex="-1">Windows</button>
+                        </div>
+                        <div class="cmd-box" role="tabpanel" id="panel-unix" aria-labelledby="tab-unix">
+                            <p class="panel-label">macOS / Linux</p>
+                            <code class="cmd"><span class="accent">$</span> <span class="cmd-text">curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</span></code>
+                            <button type="button" class="copy" aria-label="Copy the install command"><svg class="copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><svg class="done-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="copy-label" aria-live="polite"></span></button>
+                        </div>
+                        <div class="cmd-box" role="tabpanel" id="panel-win" aria-labelledby="tab-win">
+                            <p class="panel-label">Windows</p>
+                            <code class="cmd"><span class="accent">PS&gt;</span> <span class="cmd-text">iwr https://flockyn.github.io/devtrack/install.ps1 | iex</span></code>
+                            <button type="button" class="copy" aria-label="Copy the install command"><svg class="copy-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/></svg><svg class="done-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="copy-label" aria-live="polite"></span></button>
                         </div>
                     </div>
+                    <p class="fine">Linux, macOS and Windows. One binary, MIT.</p>
                 </div>
-                <figcaption>devtrack today · the Today view, quick add and preview</figcaption>
-            </figure>
-        </section>
-
-        <section id="how" class="how">
-            <div class="how-in" id="how-in">
-                <p class="kicker">How it works</p>
-                <h2>From commits to a written log</h2>
-                <p class="intro">Hooks record what you do in the folders you choose. Once a day an AI merges it into a log in a Git repository <span class="hi">you own</span>, keeping every line you wrote by hand. Metadata only, never source code.</p>
-                <div class="bar" aria-hidden="true"><div class="bar-fill" id="how-bar"></div></div>
-                <ol class="steps">
-                    <li class="step">
-                        <p class="step-label">01 · Record</p>
-                        <p>Commits, merges, rewrites and pushes, for your email addresses only. The hooks never touch the network.</p>
-                        <code class="k-commit">git commit → event</code>
-                    </li>
-                    <li class="step">
-                        <p class="step-label">02 · Look up</p>
-                        <p>Once a day, the day's branches are matched to merge and pull requests, waiting for a VPN if needed.</p>
-                        <code class="k-meeting">branch → MR / PR</code>
-                    </li>
-                    <li class="step">
-                        <p class="step-label">03 · Write</p>
-                        <p>An AI merges the day into its section of your log, in your template. Hand-written lines must survive.</p>
-                        <code>## Tuesday - Dec_01</code>
-                    </li>
-                    <li class="step">
-                        <p class="step-label">04 · Deliver</p>
-                        <p>Committed to your log repo, then sent where you want it. Locally, or from your own n8n with <a href="guides/remote-mode.html">remote mode</a>.</p>
-                        <code class="accent">Telegram · Drive · webhook</code>
-                    </li>
-                </ol>
+                <p class="hint js-only" aria-hidden="true">Click any window ↗</p>
             </div>
-        </section>
-
-        <section id="why" class="block">
-            <p class="kicker">Why DevTrack</p>
-            <h2>Lightweight, local-first, yours</h2>
-            <div class="features rv">
-                <div class="feature"><h3>No per-repo setup</h3><p>Hooks apply only to the folders you choose, through <code>includeIf</code>. Every other repository is left alone.</p></div>
-                <div class="feature"><h3>Your hooks keep working</h3><p>Each repository's own hook runs first and keeps its exit code. DevTrack only records what happened.</p></div>
-                <div class="feature"><h3>Works offline</h3><p>Events stay on your machine during the day and are pushed once, on your schedule.</p></div>
-                <div class="feature"><h3>Work Git can't see</h3><p>Meetings, blockers and next steps from <code>devtrack add</code>, the Today view or Telegram.</p></div>
-                <div class="feature"><h3>Your notes survive</h3><p>Every hand-written line and link must still be in the AI's answer, or DevTrack falls back to a plain list.</p></div>
-                <div class="feature"><h3>Provider-independent</h3><p>GitLab or GitHub; Anthropic, any OpenAI-compatible API or Ollama. All in one TOML file.</p></div>
+            <div class="mosaic" id="mosaic">
+                <div class="col up" style="animation-duration: 82s">
+                    <button type="button" class="tile" data-zoom="today" aria-label="Zoom: Today view"></button>
+                    <button type="button" class="tile" data-zoom="settings_host" aria-label="Zoom: Settings, a code host"></button>
+                    <button type="button" class="tile" data-zoom="preview" aria-label="Zoom: Preview beside the list"></button>
+                </div>
+                <div class="col down" style="animation-duration: 96s">
+                    <button type="button" class="tile" data-zoom="quick_add" aria-label="Zoom: Quick add"></button>
+                    <button type="button" class="tile" data-zoom="settings" aria-label="Zoom: Settings"></button>
+                    <button type="button" class="tile" data-zoom="settings_saved" aria-label="Zoom: Settings, saved"></button>
+                </div>
+                <div class="col up" style="animation-duration: 110s">
+                    <button type="button" class="tile" data-zoom="settings_error" aria-label="Zoom: Settings, save refused"></button>
+                    <button type="button" class="tile" data-zoom="today" aria-label="Zoom: Today view"></button>
+                    <button type="button" class="tile" data-zoom="today_commit" aria-label="Zoom: Today view, a commit selected"></button>
+                </div>
             </div>
+            <div class="hero-shade" aria-hidden="true"></div>
         </section>
 
-        <section id="privacy" class="block">
-            <p class="kicker">Privacy</p>
-            <h2>Collect locally, share only metadata</h2>
-            <div class="rv">
-                <div class="privacy">
-                    <div class="privacy-col yes">
-                        <h3>+ recorded</h3>
-                        <ul><li>Type and time of each Git operation</li><li>Repository, remote (no credentials), branch</li><li>Commit SHA and subject line</li><li>Your author email</li><li>The entries you add yourself</li></ul>
+        <dialog class="zoom" id="zoom" aria-labelledby="zoom-label">
+            <div class="zoom-box"><div class="zoom-fit" id="zoom-fit"></div></div>
+            <div class="zoom-bar" id="zoom-bar">
+                <span id="zoom-label"></span>
+                <button type="button" class="zoom-close" id="zoom-close">Close</button>
+            </div>
+        </dialog>
+
+        <section id="see" class="how">
+            <div class="wrap how-in" id="how-in">
+                <h2 class="big">One day,<br> <span class="quiet">start to finish.</span></h2>
+                <div class="day">
+                    <div class="day-steps">
+                        <div class="bar" aria-hidden="true"><div class="bar-fill" id="how-bar"></div></div>
+                        <ol class="steps">
+                            <li><button type="button" class="step" data-step="0"><span class="t">09:30</span><span class="h">You commit as usual</span><span class="b">A Git hook records it, only in your folders and only for your email. Nothing leaves your machine yet.</span></button></li>
+                            <li><button type="button" class="step" data-step="1"><span class="t">10:00</span><span class="h">Add what Git can’t see</span><span class="b">One line from the terminal, the Today view or Telegram: <code>@ Planning 10:00-11:00</code>.</span></button></li>
+                            <li><button type="button" class="step" data-step="2"><span class="t">17:00</span><span class="h">The daily run writes it up</span><span class="b">Branches are matched to their merge requests, and an AI merges the day into your log, keeping every line you wrote.</span></button></li>
+                            <li><button type="button" class="step" data-step="3"><span class="t">17:01</span><span class="h">It lands where you read</span><span class="b">Telegram, Google Drive, a webhook or a folder, and always in a Git repository you own.</span></button></li>
+                        </ol>
                     </div>
-                    <div class="privacy-col no">
-                        <h3>− never recorded</h3>
-                        <ul><li>Source code, diffs, file names</li><li>Commit message bodies</li><li>Anything outside your configured folders</li><li>Other people's commits</li><li>Telemetry of any kind</li></ul>
+                    <div class="stage" id="day-stage">
+                        <figure class="frame" data-frame="0">
+                            <div class="frame-in"><div class="fit">
+                                <div class="term" data-screen="today_commit" role="img" aria-label="The Today view with the commit selected: commits come from Git and are read-only"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today                                                                    <span class="r">‹ </span>Tue 08 <span class="d">2</span>  <span class="w a">[Wed 09 2]</span>
+
+2 entries<span class="d"> · </span><span class="c">●</span> 1 commit
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+  <span class="d">08:00      </span>  ● work      Review backlog                                               <span class="d">manual</span>  <span class="a">#app</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">09:30      </span><span class="s">  </span><span class="c s">● commit  </span><span class="s">  Fix login </span><span class="d s">app · main</span><span class="s">                                         </span><span class="d s">git   </span><span class="s">  </span><span class="a s">#app</span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="r">│</span> Fix login<span class="d"> · </span><span class="c">commit</span><span class="d"> · </span>09:30<span class="d"> · </span><span class="a">#app</span>                                                                <span class="r">│</span>
+<span class="r">│</span> <span class="d">Commits come from Git and are read-only.</span>                                                         <span class="r">│</span>
+<span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                    <span class="d">not reported yet</span>
+←→ <span class="r">day</span>  ↑↓ <span class="r">select │ </span>i <span class="r">quick add</span>  a <span class="r">form</span>  e <span class="r">edit</span>  d <span class="r">delete │ </span>p <span class="r">preview</span>  r <span class="r">run</span>  s <span class="r">status</span>  c <span class="r">settings</span>
+? <span class="r">help</span>  q <span class="r">quit</span></pre></div>
+                            </div></div>
+                            <figcaption>09:30 · The Today view: the commit is there, recorded locally.</figcaption>
+                        </figure>
+                        <figure class="frame" data-frame="1">
+                            <div class="frame-in"><div class="fit">
+                                <div class="term" data-screen="quick_add" role="img" aria-label="Quick add reading “@ Planning 10:00-11:00” as a one-hour meeting before it is added"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today<span class="r"> › </span>Quick add                                                        <span class="r">‹ </span>Tue 08 <span class="d">2</span>  <span class="w a">[Wed 09 2]</span>
+
+2 entries<span class="d"> · </span><span class="c">●</span> 1 commit
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">08:00      </span><span class="s">  ● work      Review backlog                                               </span><span class="d s">manual</span><span class="s">  </span><span class="a s">#app</span>
+  <span class="d">09:30      </span>  <span class="c">● commit  </span>  Fix login <span class="d">app · main</span>                                         <span class="d">git   </span>  <span class="a">#app</span>
+<span class="d">  10:00-11:00  ● meeting   Planning                                                     new         </span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="w a">add ›</span> <span class="w m">@</span> Planning <span class="c">10:00-11:00</span><span class="v"> </span>
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+kind     <span class="m">meeting</span><span class="d"> from @</span>                                      <span class="r"> │ </span><span class="d">prefixes</span>
+text     Planning                                            <span class="r"> │ </span><span class="m">@</span> meeting  <span class="b">!</span> blocker  <span class="n">&gt;</span> next step
+time     <span class="c">10:00-11:00</span><span class="d"> 1h</span>                                      <span class="r"> │ </span><span class="d">projects</span>
+project  <span class="d">–</span>                                                   <span class="r"> │ </span>app  shop
+
+                                                                                    <span class="d">not reported yet</span>
+enter <span class="r">add</span>  tab <span class="r">complete</span>  ctrl+f <span class="r">form</span>  esc <span class="r">cancel</span></pre></div>
+                            </div></div>
+                            <figcaption>10:00 · Quick add reads the line before you press enter.</figcaption>
+                        </figure>
+                        <figure class="frame" data-frame="2">
+                            <div class="frame-in"><div class="cards">
+                                <pre class="card run"><span class="t-faint">17:00 · from the schedule</span>
+<span class="t-faint">~</span> devtrack daily
+<span class="k-next">✓</span> 4 events for Wed 2026-12-09
+<span class="k-next">✓</span> app main <span class="t-faint">→</span> <span class="k-commit">!42 Fix login</span> (merged)
+<span class="k-next">✓</span> day merged into the week's log, your lines kept
+<span class="k-next">✓</span> pushed to your log repo</pre>
+                                <div class="card log">
+                                    <p class="file">logs/2026/2026_W50_Dec_07-Dec_11.md</p>
+                                    <p class="log-h">## Wednesday - Dec_09</p>
+                                    <ul><li>Fixed login on app (<span class="k-commit">!42</span>, merged)</li><li>Planning meeting, 10:00-11:00</li><li>Blocked: waiting for VPN access</li></ul>
+                                </div>
+                            </div></div>
+                            <figcaption>17:00 · The daily run, then the week’s log file in your repo.</figcaption>
+                        </figure>
+                        <figure class="frame" data-frame="3">
+                            <div class="frame-in"><div class="cards narrow">
+                                <div class="card chat">
+                                    <div class="chat-head"><span>Telegram · your DevTrack bot</span><span>17:01</span></div>
+                                    <div class="chat-body"><div class="bubble"><p class="log-h">Wednesday - Dec_09</p><p>• Fixed login on app (!42, merged)<br>• Planning meeting, 10:00-11:00<br>• Blocked: waiting for VPN access</p></div></div>
+                                </div>
+                                <div class="pills"><span class="tag">✓ committed to your log repo</span><span class="tag">✓ Google Drive · W50.docx</span><span class="tag">✓ webhook</span></div>
+                            </div></div>
+                            <figcaption>17:01 · The same day, delivered.</figcaption>
+                        </figure>
                     </div>
                 </div>
-                <p class="note">Redaction rules mask patterns before anything is stored. Details in the <a href="guides/privacy.html">privacy guide</a>.</p>
             </div>
         </section>
 
-        <section id="install" class="block">
-            <p class="kicker">Install</p>
-            <h2>One command, then three</h2>
-            <div class="rv">
-                <div class="install">
-                    <div class="tabs" role="tablist" aria-label="Operating system">
-                        <button type="button" class="tab" role="tab" id="tab-unix" aria-controls="panel-unix" aria-selected="true">macOS / Linux</button>
-                        <button type="button" class="tab" role="tab" id="tab-win" aria-controls="panel-win" aria-selected="false" tabindex="-1">Windows</button>
-                    </div>
-                    <div class="panel" role="tabpanel" id="panel-unix" aria-labelledby="tab-unix">
-                        <p class="panel-label">macOS / Linux</p>
-                        <code class="cmd"><span class="accent">$</span> <span class="cmd-text">curl -fsSL https://flockyn.github.io/devtrack/install.sh | bash</span></code>
-                        <button type="button" class="copy"><span class="copy-label" aria-live="polite">Copy</span></button>
-                    </div>
-                    <div class="panel" role="tabpanel" id="panel-win" aria-labelledby="tab-win">
-                        <p class="panel-label">Windows</p>
-                        <code class="cmd"><span class="accent">PS&gt;</span> <span class="cmd-text">iwr https://flockyn.github.io/devtrack/install.ps1 | iex</span></code>
-                        <button type="button" class="copy"><span class="copy-label" aria-live="polite">Copy</span></button>
-                    </div>
-                    <pre class="then">devtrack init      <span class="t-dim"># write a starter config, open it in your editor</span>
-devtrack install   <span class="t-dim"># add the Git hooks, schedule the daily run</span>
-devtrack doctor    <span class="t-dim"># check the whole setup</span></pre>
-                </div>
-                <p class="note">Both scripts verify the download against the release checksums. Set <code>DEVTRACK_VERSION</code> to install a specific version, or <code>DEVTRACK_INSTALL_DIR</code> to choose the folder. Needs Git 2.13+. Packages, Homebrew, Scoop and building from source are in the <a href="guides/install.html">install guide</a>.</p>
-            </div>
-        </section>
+        <section id="readme" class="wrap readme">
+            <nav class="toc" aria-label="On this page">
+                <p class="toc-title">README.md</p>
+                <a href="#r-today"><span class="n">01</span>The Today view</a>
+                <a href="#r-log"><span class="n">02</span>Your log, your repo</a>
+                <a href="#r-deliver"><span class="n">03</span>Delivered where you read</a>
+                <a href="#privacy"><span class="n">04</span>Private by design</a>
+                <a href="#install"><span class="n">05</span>Set up</a>
+                <a href="#r-faq"><span class="n">06</span>Questions</a>
+            </nav>
 
-        <section id="guides" class="block">
-            <p class="kicker">Guides</p>
-            <h2>Everything else</h2>
-            <div class="guides rv">
-                <a href="guides/install.html" class="guide"><span class="guide-name">Install</span><span class="guide-desc">Installers, releases, building from source, updating and uninstalling.</span><span class="arrow" aria-hidden="true">→</span></a>
-                <a href="guides/configuration.html" class="guide"><span class="guide-name">Configuration</span><span class="guide-desc">Every key of the config file with its default, secrets and the year-end archive.</span><span class="arrow" aria-hidden="true">→</span></a>
-                <a href="guides/plugins.html" class="guide"><span class="guide-name">Plugins</span><span class="guide-desc">Code hosts, LLMs, outputs and report formats.</span><span class="arrow" aria-hidden="true">→</span></a>
-                <a href="guides/manual-entries.html" class="guide"><span class="guide-name">Manual entries</span><span class="guide-desc">Meetings, blockers and plans from the terminal, the Today view or Telegram.</span><span class="arrow" aria-hidden="true">→</span></a>
-                <a href="guides/remote-mode.html" class="guide"><span class="guide-name">Remote mode</span><span class="guide-desc">Write and send the report from your own n8n.</span><span class="arrow" aria-hidden="true">→</span></a>
-                <a href="guides/privacy.html" class="guide"><span class="guide-name">Privacy</span><span class="guide-desc">What is and isn't recorded, where it goes, and redaction.</span><span class="arrow" aria-hidden="true">→</span></a>
-                <a href="guides/formats.html" class="guide"><span class="guide-name">Formats</span><span class="guide-desc">Events, the log repo, webhooks and the formats stable from v1.0.</span><span class="arrow" aria-hidden="true">→</span></a>
+            <div class="entries">
+                <article id="r-today" class="entry">
+                    <h2><span class="hash" aria-hidden="true">##</span>The Today view</h2>
+                    <p><span class="hi">devtrack</span> opens your day: commits and your own entries side by side. <span class="hi">i</span> adds a line, with <span class="hi">@</span> for a meeting, <span class="hi">!</span> for a blocker and <span class="hi">&gt;</span> for a next step. <span class="hi">p</span> previews the report and <span class="hi">c</span> opens Settings. More in <a href="guides/manual-entries.html" class="ul">manual entries</a>.</p>
+                    <div class="chips" role="tablist" aria-label="Screens of the TUI">
+                        <button type="button" class="chip" role="tab" id="tab-today" aria-controls="panel-today" aria-selected="true">Today <span class="n">1</span></button>
+                        <button type="button" class="chip" role="tab" id="tab-add" aria-controls="panel-add" aria-selected="false" tabindex="-1">Quick add <span class="n">2</span></button>
+                        <button type="button" class="chip" role="tab" id="tab-preview" aria-controls="panel-preview" aria-selected="false" tabindex="-1">Preview <span class="n">3</span></button>
+                        <button type="button" class="chip" role="tab" id="tab-settings" aria-controls="panel-settings" aria-selected="false" tabindex="-1">Settings <span class="n">4</span></button>
+                    </div>
+                    <div class="shot" role="tabpanel" id="panel-today" aria-labelledby="tab-today">
+                        <figure>
+                            <div class="shot-in"><div class="fit">
+                                <div class="term" data-screen="today" role="img" aria-label="The Today view on Wed 09: three entries, the first selected, with its box above the footer"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today                                                                    <span class="r">‹ </span>Tue 08 <span class="d">2</span>  <span class="w a">[Wed 09 3]</span>
+
+3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">08:00      </span><span class="s">  ● work      Review backlog                                               </span><span class="d s">manual</span><span class="s">  </span><span class="a s">#app</span>
+  <span class="d">09:30      </span>  <span class="c">● commit  </span>  Fix login <span class="d">app · main</span>                                         <span class="d">git   </span>  <span class="a">#app</span>
+  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VPN access                                       <span class="d">manual</span>  <span class="a">    </span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+<span class="r">│</span> Review backlog<span class="d"> · </span>work<span class="d"> · </span>08:00<span class="d"> · </span><span class="a">#app</span>                                                             <span class="r">│</span>
+<span class="r">│</span> e<span class="d"> edit · </span>d<span class="d"> delete</span>                                                                                <span class="r">│</span>
+<span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                    <span class="d">not reported yet</span>
+←→ <span class="r">day</span>  ↑↓ <span class="r">select │ </span>i <span class="r">quick add</span>  a <span class="r">form</span>  e <span class="r">edit</span>  d <span class="r">delete │ </span>p <span class="r">preview</span>  r <span class="r">run</span>  s <span class="r">status</span>  c <span class="r">settings</span>
+? <span class="r">help</span>  q <span class="r">quit</span></pre></div>
+                            </div></div>
+                            <figcaption><span class="hi">devtrack</span> · the day at a glance, commits and your own notes together.</figcaption>
+                        </figure>
+                    </div>
+                    <div class="shot" role="tabpanel" id="panel-add" aria-labelledby="tab-add">
+                        <figure>
+                            <div class="shot-in"><div class="fit">
+                                <div class="term" data-screen="quick_add" role="img" aria-label="Quick add reading “@ Planning 10:00-11:00” as a one-hour meeting before it is added"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today<span class="r"> › </span>Quick add                                                        <span class="r">‹ </span>Tue 08 <span class="d">2</span>  <span class="w a">[Wed 09 2]</span>
+
+2 entries<span class="d"> · </span><span class="c">●</span> 1 commit
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">08:00      </span><span class="s">  ● work      Review backlog                                               </span><span class="d s">manual</span><span class="s">  </span><span class="a s">#app</span>
+  <span class="d">09:30      </span>  <span class="c">● commit  </span>  Fix login <span class="d">app · main</span>                                         <span class="d">git   </span>  <span class="a">#app</span>
+<span class="d">  10:00-11:00  ● meeting   Planning                                                     new         </span>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<span class="w a">add ›</span> <span class="w m">@</span> Planning <span class="c">10:00-11:00</span><span class="v"> </span>
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+kind     <span class="m">meeting</span><span class="d"> from @</span>                                      <span class="r"> │ </span><span class="d">prefixes</span>
+text     Planning                                            <span class="r"> │ </span><span class="m">@</span> meeting  <span class="b">!</span> blocker  <span class="n">&gt;</span> next step
+time     <span class="c">10:00-11:00</span><span class="d"> 1h</span>                                      <span class="r"> │ </span><span class="d">projects</span>
+project  <span class="d">–</span>                                                   <span class="r"> │ </span>app  shop
+
+                                                                                    <span class="d">not reported yet</span>
+enter <span class="r">add</span>  tab <span class="r">complete</span>  ctrl+f <span class="r">form</span>  esc <span class="r">cancel</span></pre></div>
+                            </div></div>
+                            <figcaption><span class="hi">i</span> · type a line, see how it is read before you add it.</figcaption>
+                        </figure>
+                    </div>
+                    <div class="shot" role="tabpanel" id="panel-preview" aria-labelledby="tab-preview">
+                        <figure>
+                            <div class="shot-in"><div class="fit">
+                                <div class="term" data-screen="preview" role="img" aria-label="The report preview beside the list, the selected entry marked in both"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Today<span class="r"> › </span>Preview                                                          <span class="r">‹ </span>Tue 08 <span class="d">2</span>  <span class="w a">[Wed 09 3]</span>
+
+3 entries<span class="d"> · </span><span class="c">●</span> 1 commit<span class="d"> · </span><span class="b">●</span> 1 blocker
+<span class="r">────────────────────────────────────────────────────────────────────────────────────────────────────</span>
+  <span class="d">08:00      </span>  ● work      Review backlog   <span class="a">#app</span><span class="r"> │ </span>  <span class="w a">## Wednesday - Dec_09</span>
+<span class="a s">▌</span><span class="s"> </span><span class="d s">09:30      </span><span class="s">  </span><span class="c s">● commit  </span><span class="s">  Fix login </span><span class="d s">app…</span><span class="s">   </span><span class="a s">#app</span><span class="r"> │ </span>
+  <span class="d">11:00      </span>  <span class="b">● blocker </span>  Waiting for VP…  <span class="a">    </span><span class="r"> │ </span>  - Review backlog
+                                                <span class="r"> │ </span><span class="a s">▌</span><span class="s"> - Fix login (app, main)</span>
+                                                <span class="r"> │ </span>  - Blocked: Waiting for VPN access
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+                                                <span class="r"> │ </span>
+
+                                                                                    <span class="d">not reported yet</span>
+↑↓ <span class="r">select</span>  pgup pgdn home end <span class="r">scroll</span>  r <span class="r">run daily</span>  p esc <span class="r">close</span>  q <span class="r">quit</span></pre></div>
+                            </div></div>
+                            <figcaption><span class="hi">p</span> · the report section beside the list, the selected entry marked.</figcaption>
+                        </figure>
+                    </div>
+                    <div class="shot" role="tabpanel" id="panel-settings" aria-labelledby="tab-settings">
+                        <figure>
+                            <div class="shot-in"><div class="fit">
+                                <div class="term" data-screen="settings" role="img" aria-label="Settings: the Schedule section, with the selected key described"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Schedule                                                   <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>SCHEDULE<span class="d"> · when the daily run happens</span>
+  General         <span class="r"> │ </span><span class="a">▌</span> days           <span class="d">[mon]</span> <span class="d">[tue]</span> <span class="d">[wed]</span> <span class="d">[thu]</span> <span class="d">[fri]</span> <span class="d">sat</span> <span class="d">sun  default</span>
+  Collect         <span class="r"> │ </span>  time           17:00
+<span class="a">▌</span> <span class="w a">Schedule</span>        <span class="r"> │ </span>  wait_deadline  <span class="d">19:00  default</span>
+  Log repo        <span class="r"> │ </span>
+  Report          <span class="r"> │ </span>
+  Pipeline        <span class="r"> │ </span>
+  Code hosts <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  Outputs         <span class="r"> │ </span>
+  Archive         <span class="r"> │ </span>
+  Diffs           <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ ╭─────────────────────────────────────────────────────────────────────────────╮</span>
+                  <span class="r"> │ │</span> <span class="a">schedule.days</span>                                                               <span class="r">│</span>
+                  <span class="r"> │ │</span> Days to run, from mon to sun.                                               <span class="r">│</span>
+                  <span class="r"> │ │</span> <span class="d">Not set: the default applies.</span>                                               <span class="r">│</span>
+                  <span class="r"> │ │</span> <span class="d">Takes effect after devtrack install, which Settings offers to run when you</span>  <span class="r">│</span>
+                  <span class="r"> │ │</span> <span class="d">save.</span>                                                                       <span class="r">│</span>
+                  <span class="r"> │ ╰─────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                             <span class="d">✓ valid</span>
+↑↓ <span class="r">key</span>  tab <span class="r">section │ </span>enter <span class="r">edit</span>  space <span class="r">toggle</span>  x <span class="r">reset to default │ </span>ctrl+s <span class="r">save</span>  esc <span class="r">back</span></pre></div>
+                            </div></div>
+                            <figcaption><span class="hi">c</span> · every key of the config, edited in place, comments kept. See <a href="guides/configuration.html" class="ul">configuration</a>.</figcaption>
+                        </figure>
+                    </div>
+                </article>
+
+                <article id="r-log" class="entry">
+                    <h2><span class="hash" aria-hidden="true">##</span>Your log, your repo</h2>
+                    <p>Once a day the events go to a <span class="hi">Git repository you own</span>, the day’s branches are matched to their merge and pull requests, and an AI merges the day into your log in your template. Every line you wrote by hand must survive, or DevTrack falls back to a plain list. The files are described in <a href="guides/formats.html" class="ul">formats</a>.</p>
+                    <div class="card log">
+                        <p class="file">logs/2026/2026_W50_Dec_07-Dec_11.md</p>
+                        <p class="log-h">## Wednesday - Dec_09</p>
+                        <ul><li>Reviewed the backlog for app</li><li>Fixed login on app (main)</li><li>Planning meeting, 10:00-11:00</li><li>Blocked: waiting for VPN access</li></ul>
+                    </div>
+                </article>
+
+                <article id="r-deliver" class="entry">
+                    <h2><span class="hash" aria-hidden="true">##</span>Delivered where you read</h2>
+                    <p>The report goes to <span class="hi">Telegram</span>, <span class="hi">Google Drive</span> as a .docx, a <span class="hi">webhook</span> or a folder. It runs on your machine, or on your own n8n in remote mode. GitLab or GitHub; Anthropic, any OpenAI-compatible API or a local Ollama model.</p>
+                    <ul class="works" aria-label="Works with"><li class="tag">GitLab</li><li class="tag">GitHub</li><li class="tag">Anthropic</li><li class="tag">OpenAI-compatible</li><li class="tag">Ollama</li><li class="tag">Telegram</li><li class="tag">Google Drive</li><li class="tag">Webhook</li><li class="tag">Folder</li></ul>
+                    <p class="more"><a href="guides/plugins.html" class="ul">Plugins →</a><a href="guides/remote-mode.html" class="ul">Remote mode →</a></p>
+                </article>
+
+                <article id="privacy" class="entry">
+                    <h2><span class="hash" aria-hidden="true">##</span>Private by design</h2>
+                    <p>DevTrack talks only to the services you configure. Redaction rules mask patterns before anything is stored. Details in the <a href="guides/privacy.html" class="ul">privacy guide</a>.</p>
+                    <div class="privacy">
+                        <div class="card"><p class="privacy-h yes">+ recorded</p><ul><li>Type and time of each operation</li><li>Repo, remote and branch</li><li>Commit SHA and subject</li><li>Your author email</li></ul></div>
+                        <div class="card"><p class="privacy-h no">− never recorded</p><ul><li>Source code, diffs, file names</li><li>Commit message bodies</li><li>Other people’s commits</li><li>Telemetry of any kind</li></ul></div>
+                    </div>
+                </article>
+
+                <article id="install" class="entry">
+                    <h2><span class="hash" aria-hidden="true">##</span>Set up</h2>
+                    <p>After the install command above, three steps. Needs Git 2.13 or later. Packages, Homebrew, Scoop and building from source are in the <a href="guides/install.html" class="ul">install guide</a>.</p>
+                    <pre class="card setup">devtrack init      <span class="t-faint"># write a starter config</span>
+devtrack install   <span class="t-faint"># hooks and the daily run</span>
+devtrack doctor    <span class="t-faint"># check the whole setup</span></pre>
+                </article>
+
+                <article id="r-faq" class="entry">
+                    <h2><span class="hash" aria-hidden="true">##</span>Questions</h2>
+                    <div class="faq">
+                        <details><summary>Does it read my code?</summary><p>No. It records commit subjects, branches and SHAs, never diffs or file contents, unless you turn on diff stats yourself.</p></details>
+                        <details><summary>Can I edit the report by hand?</summary><p>Yes. The next merge must keep every line and link you wrote, or DevTrack uses a plain list instead.</p></details>
+                        <details><summary>What if I’m offline or on a VPN?</summary><p>Events are stored locally and pushed once a day. A host behind a VPN is waited for, and Telegram asks whether to skip it.</p></details>
+                        <details><summary>Which AI does it use?</summary><p>The one you configure: Anthropic, any OpenAI-compatible API, or a local Ollama model.</p></details>
+                    </div>
+                </article>
             </div>
         </section>
     </main>
 
+    <!-- The TUI as it runs, 100 columns by 30 lines: the script places copies where they show. -->
+    <template id="screens">
+        <div class="term" data-screen="settings_host" role="img" aria-label="Settings: a code host, with its URL and token"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Code hosts<span class="r"> › </span>gitlab                                        <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>GITLAB<span class="d"> · hosts[0]</span>
+  General         <span class="r"> │ </span><span class="a">▌</span> url *         https://gitlab.example.com
+  Collect         <span class="r"> │ </span>  token *       ********
+  Schedule        <span class="r"> │ </span>  mine          <span class="d">[ ] off  default</span>
+  Log repo        <span class="r"> │ </span>  requires_vpn  <span class="d">[ ] off  default</span>
+  Report          <span class="r"> │ </span>  ssl_verify    <span class="d">[x] on  default</span>
+  Pipeline        <span class="r"> │ </span>
+<span class="a">▌</span> <span class="w a">Code hosts</span> <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  Outputs         <span class="r"> │ </span>
+  Archive         <span class="r"> │ </span>
+  Diffs           <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ ╭─────────────────────────────────────────────────────────────────────────────╮</span>
+                  <span class="r"> │ │</span> <span class="a">hosts[0].url</span>                                                                <span class="r">│</span>
+                  <span class="r"> │ │</span> Base URL, such as https://gitlab.example.com.                               <span class="r">│</span>
+                  <span class="r"> │ ╰─────────────────────────────────────────────────────────────────────────────╯</span>
+
+                                                                                             <span class="d">✓ valid</span>
+↑↓ <span class="r">key</span>  tab <span class="r">section │ </span>enter <span class="r">edit</span>  space <span class="r">toggle</span>  x <span class="r">reset to default │ </span>a <span class="r">add host</span>  D <span class="r">remove</span>
+ctrl+s <span class="r">save</span>  esc <span class="r">back</span></pre></div>
+        <div class="term" data-screen="settings_saved" role="img" aria-label="Settings: one change saved, offering to run devtrack install"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Schedule                                                   <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>SCHEDULE<span class="d"> · when the daily run happens</span>
+  General         <span class="r"> │ </span>  days           <span class="d">[mon]</span> <span class="d">[tue]</span> <span class="d">[wed]</span> <span class="d">[thu]</span> <span class="d">[fri]</span> <span class="d">sat</span> <span class="d">sun  default</span>
+  Collect         <span class="r"> │ </span><span class="a">▌</span> time           17:30
+<span class="a">▌</span> <span class="w a">Schedule</span>        <span class="r"> │ </span>  wait_deadline  <span class="d">19:00  default</span>
+  Log repo        <span class="r"> │ </span>
+  Report          <span class="r"> │ </span>
+  Pipeline        <span class="r"> │ </span>
+  Code hosts <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  <span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+  <span class="r">│</span> <span class="a">✓ Saved 1 change</span>                                                                             <span class="r">│</span>
+  <span class="r">│</span> Written to ~/.config/devtrack/config. Comments and the rest of the file are unchanged.       <span class="r">│</span>
+  <span class="r">│</span> schedule.time changed: it takes effect after devtrack install runs again.                    <span class="r">│</span>
+  <span class="r">│</span> <span class="d">y run it now · n later</span>                                                                       <span class="r">│</span>
+  <span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+
+✓ Saved 1 change                                                                             <span class="d">✓ valid</span>
+y <span class="r">run devtrack install</span>  n <span class="r">later</span></pre></div>
+        <div class="term" data-screen="settings_error" role="img" aria-label="Settings: a save refused, naming the missing webhook"><div class="term-bar"><span class="term-dots" aria-hidden="true"></span>devtrack config edit</div><pre class="scr"><svg class="logo" viewBox="0 0 64 64" fill="none" role="img" aria-label="devtrack"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="#F2B84B"/></svg><span class="r"> › </span>Settings<span class="r"> › </span>Pipeline                                                   <span class="d">~/.config/devtrack/config</span>
+
+<span class="d">Sections</span>          <span class="r"> │ </span>PIPELINE<span class="d"> · where the daily summary runs</span>
+  General         <span class="r"> │ </span><span class="a">▌</span> mode            <span class="d">local</span> <span class="a">[remote]</span> <span class="a">●</span>
+  Collect         <span class="r"> │ </span>  remote.webhook  <span class="d">not set</span>
+  Schedule        <span class="r"> │ </span>                  <span class="b">✗ missing; remote mode needs a webhook</span>
+  Log repo        <span class="r"> │ </span>  remote.secret   <span class="d">not set</span>
+  Report          <span class="r"> │ </span>  remote.trigger  <span class="d">[webhook]</span> <span class="d">push  default</span>
+<span class="a">▌</span> <span class="w a">Pipeline</span> <span class="a">●</span> <span class="b">✗ 1</span>  <span class="r"> │ </span>
+  Code hosts <span class="d">2</span>    <span class="r"> │ </span>
+  LLM <span class="d">anthropic</span>   <span class="r"> │ </span>
+  <span class="r">╭──────────────────────────────────────────────────────────────────────────────────────────────╮</span>
+  <span class="r">│</span> <span class="b">Not saved: 1 problem</span>                                                                         <span class="r">│</span>
+  <span class="r">│</span> pipeline.remote.webhook: missing; remote mode needs a webhook                                <span class="r">│</span>
+  <span class="r">│</span> <span class="d">The file on disk is unchanged. Fix it here; n goes to each problem.</span>                          <span class="r">│</span>
+  <span class="r">╰──────────────────────────────────────────────────────────────────────────────────────────────╯</span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+                  <span class="r"> │ </span>
+
+<span class="a">● 1 unsaved change</span>                                                                       <span class="b">✗ 1 problem</span>
+↑↓ <span class="r">key</span>  tab <span class="r">section │ </span>enter <span class="r">edit</span>  space <span class="r">toggle</span>  x <span class="r">reset to default</span>  n <span class="r">next problem</span>
+ctrl+s <span class="r">save</span>  esc <span class="r">back</span></pre></div>
+    </template>
+
     <footer class="footer">
         <div class="wrap footer-in">
             <span class="footer-brand"><svg width="18" height="18" viewBox="0 0 64 64" fill="none" aria-hidden="true"><circle cx="27" cy="40" r="13" stroke="currentColor" stroke-width="8"/><path d="M40 22V54" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><circle cx="40" cy="10" r="8" fill="currentColor"/></svg><span class="mono">devtrack</span> · MIT License</span>
-            <span class="footer-links"><a href="https://github.com/flockyn/devtrack">GitHub</a><a href="https://github.com/flockyn/devtrack/releases">Releases</a><a href="#guides">Guides</a></span>
+            <span class="footer-links"><a href="https://github.com/flockyn/devtrack">GitHub</a><a href="https://github.com/flockyn/devtrack/releases">Releases</a><a href="guides/install.html">Guides</a></span>
         </div>
     </footer>
 </body>

@@ -27,309 +27,175 @@
         if (!queued) { queued = true; requestAnimationFrame(measure); }
     };
 
-    // Nav: a background once the page scrolls, and the link of the section in view.
-    var nav = byId('nav');
-    var links = nav ? nav.querySelectorAll('[data-section]') : [];
-    var sections = ['how', 'why', 'privacy', 'install', 'guides'].map(byId).filter(Boolean);
-    if (nav) {
+    // The link of the section in view, in the nav and in the README's table
+    // of contents. The last entry can't scroll up to the nav: at the bottom of
+    // the page it is the one in view.
+    var follow = function (list, ids, line) {
+        var targets = ids.map(byId).filter(Boolean);
         measures.push(function () {
             var active = '';
-            sections.forEach(function (s) { if (s.getBoundingClientRect().top <= 140) active = s.id; });
-            // The last section can't scroll up to the nav: at the bottom of the page it is the one in view.
-            if (sections.length && window.innerHeight + window.scrollY >= root.scrollHeight - 2) active = sections[sections.length - 1].id;
+            targets.forEach(function (s) { if (s.getBoundingClientRect().top <= line) active = s.id; });
+            if (targets.length && active && window.innerHeight + window.scrollY >= root.scrollHeight - 2) active = targets[targets.length - 1].id;
             return function () {
-                nav.classList.toggle('scrolled', window.scrollY > 24);
-                links.forEach(function (a) { a.classList.toggle('on', a.dataset.section === active); });
+                list.forEach(function (a) { a.classList.toggle('on', a.getAttribute('href') === '#' + active); });
             };
         });
+    };
+    var nav = byId('nav');
+    if (nav) follow(nav.querySelectorAll('[data-section]'), ['see', 'readme', 'privacy', 'install'], 140);
+    var toc = document.querySelectorAll('.toc a');
+    if (toc.length) follow(toc, Array.prototype.map.call(toc, function (a) { return a.getAttribute('href').slice(1); }), 160);
+
+    // TUI pictures: each screen sits in the page or in the screens template;
+    // the tiles and the zoom show clones of it.
+    var templ = byId('screens');
+    var screen = function (name) {
+        var found = document.querySelector('.term[data-screen="' + name + '"]:not([aria-hidden])') ||
+            (templ && templ.content.querySelector('.term[data-screen="' + name + '"]'));
+        return found ? found.cloneNode(true) : null;
+    };
+    // A clone that only decorates is hidden from assistive technology.
+    var quiet = function (term) {
+        term.removeAttribute('role');
+        term.removeAttribute('aria-label');
+        term.setAttribute('aria-hidden', 'true');
+        return term;
+    };
+
+    // A picture fills the width of its box, scaled down from the terminal's
+    // size. Without the script the box scrolls.
+    var fitBox = function (box) {
+        var term = box.querySelector('.term');
+        if (!term) return;
+        var scale = Math.min(1, box.clientWidth / term.offsetWidth);
+        term.style.transform = 'scale(' + scale.toFixed(4) + ')';
+        box.style.height = (term.offsetHeight * scale).toFixed(1) + 'px';
+    };
+    var boxes = document.querySelectorAll('.fit');
+    if (window.ResizeObserver) {
+        // A picture's new size can change what fits under the nav: settle again.
+        var watch = new ResizeObserver(function (entries) {
+            entries.forEach(function (e) { fitBox(e.target); });
+            settle();
+        });
+        boxes.forEach(function (box) { box.classList.add('scaled'); watch.observe(box); });
     }
 
-    // The Today view demo: a loop of frames, each a state of the view.
-    var tui = byId('tui');
-    if (tui) demo(tui);
-
-    function demo(tui) {
-        var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
-        var span = function (c, s) { return '<span class="' + c + '">' + esc(s) + '</span>'; };
-        var dim = function (s) { return span('t-dim', s); };
-
-        // The day before quick add, and the line it types; a line without a
-        // time range is stored at now.
-        var base = [
-            { id: 'backlog', when: '08:00', kind: 'work', text: 'Review backlog', project: 'app' },
-            { id: 'commit', when: '09:30', kind: 'commit', text: 'Fix login', project: 'app', git: true },
-            { id: 'meeting', when: '10:00-11:00', kind: 'meeting', text: 'Planning', project: '' }
-        ];
-        var now = '11:40';
-        var projects = ['app', 'shop'];
-        var placeholder = '@ meeting, ! blocker, > next; HH:MM-HH:MM #project';
-        var typed = '! Waiting for VPN access 09:00-09:30 #app';
-
-        // The entry parser: an optional kind prefix, the text, then a time
-        // range and a #project in any order.
-        var prefixes = { '!': 'blocker', '@': 'meeting', '>': 'next' };
-        var clockRE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-        var rangeRE = /^[0-9]+:[0-9]+-[0-9]+:[0-9]+$/;
-        var parse = function (line) {
-            var s = line.trim();
-            var e = { kind: 'work', text: '', from: '', to: '', project: '' };
-            if (s && prefixes[s[0]]) { e.kind = prefixes[s[0]]; s = s.slice(1); }
-            var fields = s.split(/\s+/).filter(Boolean);
-            for (; fields.length; fields.pop()) {
-                var last = fields[fields.length - 1];
-                if (!e.project && last.length > 1 && last[0] === '#' && !/^#[0-9]+$/.test(last)) {
-                    e.project = last.slice(1);
-                } else if (!e.from && rangeRE.test(last)) {
-                    var t = last.split('-');
-                    var bad = !clockRE.test(t[0]) || !clockRE.test(t[1]) ? 'use HH:MM-HH:MM, such as 09:00-10:30' :
-                        t[0] >= t[1] ? 'the end must be after the start' : '';
-                    if (bad) return { error: 'invalid time range "' + last + '": ' + bad };
-                    e.from = t[0];
-                    e.to = t[1];
-                } else {
-                    e.text = fields.join(' ');
-                    return e;
-                }
-            }
-            return { error: 'entry has no text' };
-        };
-        var entry = function (e) {
-            return { id: 'new', when: e.from ? e.from + '-' + e.to : now, kind: e.kind, text: e.text, project: e.project };
-        };
-        var added = entry(parse(typed));
-        var minutes = function (when) {
-            var t = when.split('-').map(function (c) { return +c.slice(0, 2) * 60 + +c.slice(3); });
-            return t.length > 1 ? t[1] - t[0] : 0;
-        };
-        var hours = function (m) {
-            var h = Math.floor(m / 60);
-            return !h ? (m % 60) + 'm' : m % 60 ? h + 'h' + (m % 60) + 'm' : h + 'h';
-        };
-
-        // The quick-add line in segments coloured by what the parser takes them for.
-        var segments = function (line) {
-            var e = parse(line);
-            if (e.error) return [[line, '']];
-            var roles = line.split('').map(function () { return ''; });
-            if (e.kind !== 'work') roles[line.search(/\S/)] = 'k-' + e.kind + ' b';
-            var spans = [];
-            line.replace(/\S+/g, function (w, at) { spans.push([at, at + w.length]); });
-            spans.slice(spans.length - (e.project ? 1 : 0) - (e.from ? 1 : 0)).forEach(function (sp) {
-                for (var k = sp[0]; k < sp[1]; k++) roles[k] = line[sp[0]] === '#' ? 't-amber' : 'k-commit';
-            });
-            var out = [];
-            roles.forEach(function (r, k) {
-                if (k && r === roles[k - 1]) out[out.length - 1][0] += line[k];
-                else out.push([line[k], r]);
-            });
-            return out;
-        };
-        // What the add will store, beside the prefixes and the matching projects.
-        var panel = function (line) {
-            var e = parse(line);
-            var label = function (name) { return (name + '         ').slice(0, 9); };
-            var last = line.slice(line.search(/\S*$/));
-            var typedProject = last[0] === '#' ? last.slice(1) : null;
-            var matches = projects.filter(function (p) { return p.indexOf(typedProject || '') === 0; });
-            var completion = typedProject === null ? '' : matches.filter(function (p) { return p !== typedProject; })[0] || '';
-            var left = [];
-            var head = '';
-            if (e.error && !line.trim()) left = [dim('Type an entry: its parse shows here.')];
-            else if (e.error) head = '<div>' + label('error') + span('k-blocker', e.error) + '</div>';
-            else {
-                left = [
-                    label('kind') + span('k-' + e.kind, e.kind) + (e.kind !== 'work' ? dim(' from ' + line.trim()[0]) : ''),
-                    label('text') + esc(e.text),
-                    label('time') + (e.from ? span('k-commit', e.from + '-' + e.to) + dim(' ' + hours(minutes(e.from + '-' + e.to))) : dim('–')),
-                    label('project') + (e.project ? span('t-amber', e.project) + (completion ? dim('  tab: ' + completion) : '') : dim('–'))
-                ];
-            }
-            var right = [dim('prefixes'), span('k-meeting', '@') + ' meeting  ' + span('k-blocker', '!') + ' blocker  ' +
-                span('k-next', '>') + ' next step', dim('projects'), esc(matches.join('  '))];
-            return head + '<div class="parse-cols"><div class="parse-left">' + left.map(function (l) { return '<div>' + l + '</div>'; }).join('') +
-                '</div><div class="parse-right">' + right.map(function (l) { return '<div>' + l + '</div>'; }).join('') + '</div></div>';
-        };
-
-        // Each step changes the frame before it: the selection, the quick-add
-        // line (null while closed), whether the entry was added, the preview.
-        var steps = [
-            { sel: 0, line: null, added: false, preview: false, note: '', dur: 1600 },
-            { key: '↑↓', sel: 1, dur: 1600 },
-            { key: '↑↓', sel: 2, dur: 1000 },
-            { key: 'i', line: '', dur: 900 }
-        ];
-        for (var n = 1; n <= typed.length; n++) steps.push({ line: typed.slice(0, n), dur: 60 });
-        steps.push({ dur: 1600 });
-        steps.push({ key: 'enter', line: null, added: true, flash: true, note: 'Added "Waiting for VPN access"', dur: 1300 });
-        steps.push({ key: '↑↓', sel: 1, still: true, dur: 1800 });
-        steps.push({ key: 'p', preview: true, dur: 1400 });
-        steps.push({ key: '↑↓', sel: 2, dur: 1100 });
-        steps.push({ key: '↑↓', sel: 3, dur: 1500 });
-        steps.push({ key: 'esc', preview: false, note: '', dur: 1200 });
-
-        // A key that opens or closes a panel first lights up in the hints it was pressed in.
-        var frames = [];
-        var prev = {};
-        steps.forEach(function (s) {
-            var next = Object.assign({}, prev, { key: null, flash: false, still: false }, s);
-            if (s.key && s.key !== '↑↓') frames.push(Object.assign({}, prev, { key: s.key, flash: false, still: false, dur: 350 }));
-            frames.push(next);
-            prev = next;
+    // Zoom: a tile opens its picture in a dialog that closes on Close, esc
+    // or a click outside the picture.
+    var zoom = byId('zoom');
+    var zoomFit = byId('zoom-fit');
+    var fitZoom = function () {
+        var term = zoomFit.firstChild;
+        if (!term) return;
+        var width = term.offsetWidth;
+        var height = term.offsetHeight;
+        // The room inside the dialog, less its bar under the picture.
+        var css = getComputedStyle(zoom);
+        var roomX = zoom.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+        var roomY = zoom.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom) -
+            byId('zoom-bar').offsetHeight - (parseFloat(css.rowGap) || 0);
+        // Never below half size, where the text stops being readable: on a
+        // small screen the box scrolls instead.
+        var scale = Math.max(0.5, Math.min(1, roomX / width, roomY / height));
+        term.style.transform = 'scale(' + scale.toFixed(4) + ')';
+        zoomFit.style.width = (width * scale).toFixed(1) + 'px';
+        zoomFit.style.height = (height * scale).toFixed(1) + 'px';
+    };
+    var openZoom = function (tile) {
+        var term = screen(tile.dataset.zoom);
+        if (!term || !zoom.showModal) return;
+        zoomFit.replaceChildren(term);
+        byId('zoom-label').textContent = tile.getAttribute('aria-label').replace(/^Zoom: /, '');
+        zoom.showModal();
+        fitZoom();
+        zoomFit.parentNode.scrollTo(0, 0);
+    };
+    if (zoom) {
+        zoom.addEventListener('click', function (e) {
+            if (e.target === zoom) zoom.close();
         });
-        var stillFrame = frames.findIndex(function (f) { return f.still; });
-
-        var groups = {
-            today: [[['←→', 'day'], ['↑↓', 'select']], [['i', 'quick add'], ['a', 'form'], ['e', 'edit'], ['d', 'delete']],
-                [['p', 'preview'], ['r', 'run'], ['s', 'status'], ['c', 'settings']], [['?', 'help'], ['q', 'quit']]],
-            add: [[['enter', 'add'], ['tab', 'complete'], ['ctrl+f', 'form'], ['esc', 'cancel']]],
-            preview: [[['↑↓', 'select'], ['pgup pgdn home end', 'scroll'], ['r', 'run daily'], ['p esc', 'close'], ['q', 'quit']]]
-        };
-        var rows = byId('t-rows').children;
-        var report = byId('t-report').children;
-        var fresh = byId('t-new');
-        var toggle = byId('demo-toggle');
-        var el = {
-            crumb: byId('t-crumb'), count: byId('t-count'), sum: byId('t-sum'), box: byId('t-box'), add: byId('t-add'),
-            typed: byId('t-typed'), parse: byId('t-parse'), note: byId('t-note'), hints: byId('t-hints')
-        };
-        var html = function (node, markup) { if (node.innerHTML !== markup) node.innerHTML = markup; };
-        var i = 0;
-        var timer = 0;
-        var playing = false;
-        var paused = false;
-
-        var render = function (f) {
-            var adding = f.line !== null;
-            var events = f.added ? base.concat([added]).sort(function (a, b) { return a.when < b.when ? -1 : a.when > b.when ? 1 : 0; }) : base;
-            // The entry being typed shows dimmed at its place by time.
-            var list = events.slice();
-            var sel = f.sel;
-            var pending = null;
-            if (adding && !parse(f.line).error) {
-                pending = entry(parse(f.line));
-                var at = list.findIndex(function (e) { return e.when > pending.when; });
-                if (at < 0) at = list.length;
-                list.splice(at, 0, pending);
-                if (at <= sel) sel++;
-            }
-            var shown = pending || (f.added ? added : null);
-            tui.classList.toggle('preview', f.preview);
-            el.crumb.innerHTML = adding ? dim(' › ') + 'Quick add' : f.preview ? dim(' › ') + 'Preview' : '';
-            el.count.textContent = events.length;
-            var meeting = events.filter(function (e) { return e.kind === 'meeting'; }).reduce(function (m, e) { return m + minutes(e.when); }, 0);
-            var blockers = events.filter(function (e) { return e.kind === 'blocker'; }).length;
-            html(el.sum, events.length + ' entries' + dim(' · ') + span('k-commit', '●') + ' 1 commit' + dim(' · ') +
-                span('k-meeting', '●') + ' ' + hours(meeting) + ' meeting' + (blockers ? dim(' · ') + span('k-blocker', '●') + ' 1 blocker' : ''));
-            if (shown) {
-                var cells = fresh.children;
-                cells[0].textContent = shown.when;
-                cells[1].className = 'c-kind k-' + shown.kind;
-                cells[1].textContent = '● ' + shown.kind;
-                cells[2].textContent = shown.text;
-                cells[3].textContent = shown === pending ? 'new' : 'manual';
-                cells[4].textContent = shown.project ? '#' + shown.project : '';
-            }
-            for (var r = 0; r < rows.length; r++) {
-                var id = rows[r] === fresh ? 'new' : rows[r].dataset.id;
-                var k = list.findIndex(function (e) { return e.id === id; });
-                rows[r].hidden = k < 0;
-                rows[r].style.order = k;
-                rows[r].classList.toggle('sel', k === sel);
-                rows[r].classList.toggle('ghost', id === 'new' && !!pending);
-                rows[r].classList.toggle('flash', id === 'new' && f.flash);
-            }
-            var picked = events[f.sel];
-            for (var l = 0; l < report.length; l++) report[l].classList.toggle('hl', report[l].dataset.id === picked.id);
-            // The selected entry, hidden while quick add or the preview is open.
-            el.box.hidden = adding || f.preview;
-            html(el.box, '<span class="box-line">' + esc(picked.text) + dim(' · ') + span('k-' + picked.kind, picked.kind) + dim(' · ') +
-                esc(picked.when) + (picked.project ? dim(' · ') + span('t-amber', '#' + picked.project) : '') + '</span><span class="box-line">' +
-                (picked.git ? dim('Commits come from Git and are read-only.') : 'e' + dim(' edit · ') + 'd' + dim(' delete')) + '</span>');
-            el.add.hidden = !adding;
-            if (adding) {
-                html(el.typed, (f.line ? segments(f.line) : []).map(function (s) { return span(s[1], s[0]); }).join('') +
-                    '<span class="cursor"> </span>' + (f.line ? '' : dim(placeholder)));
-                html(el.parse, panel(f.line));
-            }
-            html(el.note, f.note ? '<span class="k-next">✓</span> ' + esc(f.note) : ' ');
-            var set = adding ? groups.add : f.preview ? groups.preview : groups.today;
-            html(el.hints, set.map(function (g) {
-                return g.map(function (h) {
-                    var hit = h[0].split(' ').indexOf(f.key) >= 0;
-                    return '<span><span class="key' + (hit ? ' hit' : '') + '">' + esc(h[0]) + '</span> ' + h[1] + '</span>';
-                }).join('');
-            }).join('<span class="sep">│</span>'));
-        };
-        var tick = function () {
-            render(frames[i]);
-            timer = setTimeout(function () { i = (i + 1) % frames.length; tick(); }, frames[i].dur);
-        };
-        // The loop runs unless motion is reduced, the user paused it, or it is
-        // off-screen or in a hidden tab; it resumes on the frame it stopped at.
-        var inView = true;
-        var run = function () {
-            var on = !still.matches && !paused && inView && !document.hidden;
-            if (on === playing) return;
-            clearTimeout(timer);
-            playing = on;
-            if (on) tick();
-        };
-        toggle.addEventListener('click', function () {
-            paused = !paused;
-            toggle.textContent = paused ? '▶' : '❚❚';
-            toggle.setAttribute('aria-label', paused ? 'Play the demo' : 'Pause the demo');
-            run();
-        });
-        document.addEventListener('visibilitychange', run);
-        if (window.IntersectionObserver) {
-            new IntersectionObserver(function (entries) {
-                inView = entries[entries.length - 1].isIntersecting;
-                run();
-            }).observe(tui);
-        }
-        settles.push(function () {
-            run();
-            if (still.matches) {
-                i = stillFrame;
-                render(frames[i]);
-            }
-        });
-
-        // As the demo enters the view it settles from a slight tilt to flat.
-        var box = byId('demo');
-        measures.push(function () {
-            var p = still.matches ? 1 : clamp((window.innerHeight - box.getBoundingClientRect().top) / (window.innerHeight * 0.7));
-            var tilt = p === 1 ? '' : 'perspective(1600px) rotateX(' + ((1 - p) * 16).toFixed(2) + 'deg) scale(' + (0.9 + 0.1 * p).toFixed(3) + ')';
-            if (box.style.transform !== tilt) return function () { box.style.transform = tilt; };
-        });
-
-        // The demo scales down to fit its column, its box taking the scaled
-        // height; narrower than the smallest scale, on phones, it scrolls.
-        var frame = byId('demo-fit');
-        var column = frame.parentNode;
-        var smallest = 0.55;
-        var fitDemo = function () {
-            var scale = Math.min(1, column.clientWidth / box.offsetWidth);
-            var fits = scale >= smallest;
-            column.classList.toggle('fit', fits);
-            frame.style.transform = fits ? 'scale(' + scale.toFixed(4) + ')' : '';
-            frame.style.marginBottom = fits ? (-box.offsetHeight * (1 - scale)).toFixed(2) + 'px' : '';
-        };
-        settles.push(fitDemo);
-        window.addEventListener('resize', fitDemo);
+        byId('zoom-close').addEventListener('click', function () { zoom.close(); });
+        zoom.addEventListener('close', function () { zoomFit.replaceChildren(); });
+        window.addEventListener('resize', fitZoom);
     }
 
-    // How it works: on wide screens tall enough to show all of it under the nav,
-    // it pins there and steps through the stages.
-    var how = byId('how');
+    // Hero: each tile shows its picture; each column repeats its tiles once,
+    // hidden from the keyboard, so that its scroll loops without a seam.
+    var mosaic = byId('mosaic');
+    if (mosaic) {
+        mosaic.querySelectorAll('.tile').forEach(function (tile) {
+            var term = screen(tile.dataset.zoom);
+            if (term) tile.appendChild(quiet(term));
+            tile.addEventListener('click', function () { openZoom(tile); });
+        });
+        // The columns pause while a tile has the keyboard's focus: its column
+        // moves to bring it into the middle of the part of the hero in view,
+        // and a tile past the side of the screen brings all columns along
+        // sideways, again once its column has moved, as the tilt moves it.
+        // Both go back when the focus leaves.
+        var hero = mosaic.parentNode;
+        var shiftBy = 0;
+        var shift = function (x) {
+            shiftBy = x;
+            if (x) mosaic.style.setProperty('--shift', x.toFixed(1) + 'px');
+            else mosaic.style.removeProperty('--shift');
+        };
+        var sideways = function (tile) {
+            var shown = hero.getBoundingClientRect();
+            var box = mosaic.getBoundingClientRect();
+            var left = Math.max(shown.left, box.left) + 16;
+            var right = Math.min(shown.right, box.right, root.clientWidth) - 16;
+            var at = tile.getBoundingClientRect();
+            var side = at.left < left ? left - at.left : at.right > right ? right - at.right : 0;
+            if (side) shift(shiftBy + side);
+        };
+        var bringIn = function (col, tile) {
+            hero.scrollTop = 0;
+            hero.scrollLeft = 0;
+            var shown = hero.getBoundingClientRect();
+            var box = mosaic.getBoundingClientRect();
+            var top = Math.max(shown.top, box.top, parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 0);
+            var bottom = Math.min(shown.bottom, box.bottom, window.innerHeight);
+            var at = tile.getBoundingClientRect();
+            var by = (top + bottom) / 2 - (at.top + at.bottom) / 2;
+            col.style.top = ((parseFloat(getComputedStyle(col).top) || 0) + by).toFixed(1) + 'px';
+            sideways(tile);
+        };
+        mosaic.querySelectorAll('.col').forEach(function (col) {
+            Array.prototype.slice.call(col.children).forEach(function (tile) {
+                var copy = tile.cloneNode(true);
+                copy.tabIndex = -1;
+                copy.setAttribute('aria-hidden', 'true');
+                copy.addEventListener('click', function () { openZoom(tile); });
+                col.appendChild(copy);
+            });
+            col.addEventListener('focusin', function (e) { bringIn(col, e.target); });
+            col.addEventListener('transitionend', function (e) {
+                if (e.target === col && col.contains(document.activeElement)) sideways(document.activeElement);
+            });
+            col.addEventListener('focusout', function (e) {
+                if (!col.contains(e.relatedTarget)) col.style.top = '';
+                if (!mosaic.contains(e.relatedTarget)) shift(0);
+            });
+        });
+    }
+
+    // One day: on wide screens tall enough to show it under the nav, it pins
+    // there and steps through the day as the page scrolls; a step's button
+    // scrolls to it. Elsewhere a step's button shows its picture.
+    var how = byId('see');
     if (how) {
         var inner = byId('how-in');
         var bar = byId('how-bar');
-        var steps = how.querySelectorAll('.step');
-        var wide = window.matchMedia('(min-width: 760px)');
+        var steps = Array.prototype.slice.call(how.querySelectorAll('.step'));
+        var frames = Array.prototype.slice.call(how.querySelectorAll('.frame'));
+        var wide = window.matchMedia('(min-width: 900px)');
         var pin = false;
         var top = 0;
-        var gap = 0;
+        var picked = 0;
+        root.classList.add('day-js');
+        var span = function () { return Math.max(1, how.offsetHeight - inner.offsetHeight); };
         var fit = function () {
             top = parseFloat(getComputedStyle(root).getPropertyValue('--nav')) || 64;
             pin = false;
@@ -338,70 +204,84 @@
                 pin = inner.offsetHeight <= window.innerHeight - top;
             }
             how.classList.toggle('pinned', pin);
-            gap = parseFloat(getComputedStyle(how).paddingBottom) || 0;
         };
         settles.push(fit);
         if (wide.addEventListener) wide.addEventListener('change', settle);
         window.addEventListener('resize', fit);
+        steps.forEach(function (step, k) {
+            step.addEventListener('click', function () {
+                if (pin) {
+                    var start = how.getBoundingClientRect().top + window.scrollY - top;
+                    window.scrollTo({ top: start + span() * (k + 0.5) / steps.length, behavior: still.matches ? 'auto' : 'smooth' });
+                } else {
+                    picked = k;
+                    queue();
+                }
+            });
+        });
         measures.push(function () {
-            var progress = 1;
+            var at = picked;
             if (pin) {
-                var box = how.getBoundingClientRect();
-                progress = clamp((top - box.top) / Math.max(1, box.height - inner.offsetHeight - gap));
+                var progress = clamp((top - how.getBoundingClientRect().top) / span());
+                at = Math.min(steps.length - 1, Math.floor(progress * steps.length));
             }
-            var at = pin ? Math.min(steps.length - 1, Math.floor(progress * steps.length)) : -1;
             return function () {
-                bar.style.width = (progress * 100).toFixed(1) + '%';
+                bar.style.height = ((at + 1) * 100 / steps.length) + '%';
                 steps.forEach(function (s, k) {
-                    s.classList.toggle('done', at >= 0 && k <= at);
-                    s.classList.toggle('off', at >= 0 && k !== at);
+                    s.classList.toggle('on', k === at);
+                    s.classList.toggle('off', k !== at);
+                    if (k === at) s.setAttribute('aria-current', 'step');
+                    else s.removeAttribute('aria-current');
                 });
+                frames.forEach(function (f, k) { f.classList.toggle('on', k === at); });
             };
         });
     }
 
-    // The sections below fade up once as they scroll into view, or at once when jumped past.
-    var reveals = Array.prototype.slice.call(document.querySelectorAll('.rv'));
-    if (reveals.length && !still.matches) {
-        root.classList.add('reveal');
-        measures.push(function () {
-            var shown = reveals.filter(function (el) { return el.getBoundingClientRect().top < window.innerHeight * 0.88; });
-            if (!shown.length) return null;
-            reveals = reveals.filter(function (el) { return shown.indexOf(el) < 0; });
-            return function () { shown.forEach(function (el) { el.classList.add('in'); }); };
+    // Tabs: each tab list shows the panel of its selected tab; the arrow keys,
+    // Home and End move between its tabs.
+    document.querySelectorAll('[role="tablist"]').forEach(function (list) {
+        var tabs = Array.prototype.slice.call(list.querySelectorAll('[role="tab"]'));
+        var pick = function (tab) {
+            tabs.forEach(function (t) {
+                var on = t === tab;
+                t.setAttribute('aria-selected', on);
+                t.tabIndex = on ? 0 : -1;
+                byId(t.getAttribute('aria-controls')).hidden = !on;
+            });
+        };
+        tabs.forEach(function (tab, k) {
+            tab.addEventListener('click', function () { pick(tab); });
+            tab.addEventListener('keydown', function (e) {
+                var to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
+                if (to === undefined) return;
+                e.preventDefault();
+                var next = tabs[(to + tabs.length) % tabs.length];
+                pick(next);
+                next.focus();
+            });
         });
-    }
-
-    // Install: one tab per system, each command with a copy button.
-    var tabs = document.querySelectorAll('[role="tab"]');
-    var pick = function (tab) {
-        tabs.forEach(function (t) {
-            var on = t === tab;
-            t.setAttribute('aria-selected', on);
-            t.tabIndex = on ? 0 : -1;
-            byId(t.getAttribute('aria-controls')).hidden = !on;
-        });
-    };
-    tabs.forEach(function (tab, k) {
-        tab.addEventListener('click', function () { pick(tab); });
-        tab.addEventListener('keydown', function (e) {
-            var to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: tabs.length - 1 }[e.key];
-            if (to === undefined) return;
-            e.preventDefault();
-            var next = tabs[(to + tabs.length) % tabs.length];
-            pick(next);
-            next.focus();
-        });
+        var first = tabs.filter(function (t) { return t.getAttribute('aria-selected') === 'true'; })[0] || tabs[0];
+        if (first) pick(first);
     });
-    if (tabs.length) pick(tabs[0]);
-    // The label says whether the copy worked, then goes back to Copy.
+
+    // Copy: the button shows a check and says Copied for a moment, or says
+    // that the copy failed.
     document.querySelectorAll('.copy').forEach(function (btn) {
         var label = btn.querySelector('.copy-label');
+        var name = btn.getAttribute('aria-label');
         var say = function (text) {
             label.textContent = text;
+            btn.classList.toggle('done', text === 'Copied');
+            btn.title = text;
             clearTimeout(btn.timer);
-            btn.timer = setTimeout(function () { label.textContent = 'Copy'; }, 2000);
+            btn.timer = setTimeout(function () {
+                label.textContent = '';
+                btn.classList.remove('done');
+                btn.title = name;
+            }, 2000);
         };
+        btn.title = name;
         btn.addEventListener('click', function () {
             var text = btn.parentNode.querySelector('.cmd-text').textContent;
             var copy = navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
@@ -416,6 +296,14 @@
     window.addEventListener('scroll', queue, { passive: true });
     window.addEventListener('resize', queue);
     if (still.addEventListener) still.addEventListener('change', settle);
+    // Pinning makes the page taller once the pictures and fonts are in: a
+    // link to a section below lands on it again.
+    var land = function () {
+        settle();
+        var target = location.hash && byId(location.hash.slice(1));
+        if (target) target.scrollIntoView();
+    };
+    if (document.fonts) document.fonts.ready.then(land);
     settles.forEach(function (fn) { fn(); });
     measure();
 })();

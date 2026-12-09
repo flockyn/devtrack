@@ -106,25 +106,20 @@ func TestStandardScrollbarPropertiesStayOutOfChromium(t *testing.T) {
 	}
 }
 
+// Below the nav's breakpoint the hero stacks its copy over the tiles; the
+// copy may not grow past the screen to fit the install command, which
+// scrolls inside its box instead.
+func TestHeroCopyShrinksToNarrowScreens(t *testing.T) {
+	t.Parallel()
+	narrow := element(t, fixtures.Read(t, stylesheet), "@media (max-width: 860px) {", "\n}\n")
+	assert.Contains(t, narrow, ".hero-in { order: -1; min-width: 0; width: 100%;", "the hero copy grows past narrow screens")
+	fixtures.Has(t, stylesheet, ".get { display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;", "the install box grows past its column")
+	fixtures.Has(t, stylesheet, ".cmd-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0;", "the command box grows past its column")
+}
+
 func TestGuideStripKeepsItsScrollbarHidden(t *testing.T) {
 	t.Parallel()
 	hidden := regexp.MustCompile(`\.guide-strip \{[^}]*scrollbar-width: none;`)
 	assert.True(t, hidden.MatchString(fixtures.Read(t, stylesheet)), "%s does not hide the guide strip's scrollbar: no rule matches %s", stylesheet, hidden)
 	fixtures.Has(t, stylesheet, ".guide-strip::-webkit-scrollbar { display: none; }", "does not hide the guide strip's WebKit scrollbar")
-}
-
-// The demo's terminal is a full-height column: the body between header and
-// footer takes what is left, and the footer keeps its size.
-func TestDemoTerminalKeepsTheFooterOnItsLastLines(t *testing.T) {
-	t.Parallel()
-	fixtures.Has(t, stylesheet, ".tui-body { flex: 1; min-height: 0; display: flex; flex-direction: column;", "does not lay the demo's terminal out as a full-height column")
-	fixtures.Has(t, stylesheet, ".tui-main { flex: 1; min-height: 0;", "does not let the demo's body take the room between header and footer")
-	fixtures.Has(t, stylesheet, ".tui-foot { flex: none;", "lets the demo's footer shrink or grow")
-}
-
-// The demo's list takes the room above the selected-entry box and quick add.
-func TestDemoListStacksOverTheBoxAndQuickAdd(t *testing.T) {
-	t.Parallel()
-	fixtures.Has(t, stylesheet, ".tui-left { flex: 1; min-width: 0; display: flex; flex-direction: column; }", "does not stack the demo's list over the box and quick add")
-	fixtures.Has(t, stylesheet, ".tui-rows { flex: 1; min-height: 0; overflow: hidden;", "does not let the demo's list take the room above the box and quick add")
 }
