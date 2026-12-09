@@ -3,6 +3,7 @@ package fixtures
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -58,12 +59,37 @@ func Has(t *testing.T, path, want, what string) bool {
 }
 
 // CarriesBrand checks that the page at path has the favicon, under prefix,
-// and shows the logo with its wordmark.
+// and shows the logo with its wordmark, every inline logo drawn with the
+// shapes of docs/logo.svg.
 func CarriesBrand(t *testing.T, path, prefix string) {
 	t.Helper()
 	Has(t, path, `<link rel="icon" type="image/svg+xml" href="`+prefix+`logo.svg">`, "has no favicon")
 	Has(t, path, Bowl, "does not show the logo")
 	Has(t, path, wordmark, "does not show the wordmark")
+	want := logoShapes(Read(t, "docs/logo.svg"))
+	for _, svg := range inlineLogo.FindAllString(Read(t, path), -1) {
+		assert.Equal(t, want, logoShapes(svg), "%s draws a logo whose shapes differ from docs/logo.svg", path)
+	}
+}
+
+var (
+	inlineLogo = regexp.MustCompile(`(?s)<svg[^>]*viewBox="0 0 64 64".*?</svg>`)
+	shape      = regexp.MustCompile(`<(circle|path)\b[^>]*>`)
+	geometry   = regexp.MustCompile(`\b(cx|cy|r|d|stroke-width|stroke-linecap)="([^"]*)"`)
+)
+
+// logoShapes lists the circles and paths of an SVG logo by their geometry,
+// leaving out their colours.
+func logoShapes(svg string) []string {
+	var shapes []string
+	for _, m := range shape.FindAllStringSubmatch(svg, -1) {
+		s := m[1]
+		for _, a := range geometry.FindAllStringSubmatch(m[0], -1) {
+			s += " " + a[1] + "=" + a[2]
+		}
+		shapes = append(shapes, s)
+	}
+	return shapes
 }
 
 // UsesSiteAssets checks that the page at path loads the site's own stylesheet
