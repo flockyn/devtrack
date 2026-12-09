@@ -26,6 +26,9 @@ var openTUI func(cmd *cobra.Command, version string) error
 
 func init() { openTUI, openAddForm = runTUI, runAddForm }
 
+// clock is the time a note added in the TUI takes; tests replace it.
+var clock = time.Now
+
 // runTUI runs the terminal UI on today until the user quits it. Colors
 // follow the terminal through the default renderer, and NO_COLOR turns them off.
 func runTUI(cmd *cobra.Command, version string) error {
@@ -170,10 +173,14 @@ func (w *tuiWiring) add(ctx context.Context, day time.Time, line string) error {
 	return w.save(ctx, day, e)
 }
 
-// save stores the form's entry e on day.
+// save stores the form's entry e on day, timed by the clock in the
+// configured zone.
 func (w *tuiWiring) save(ctx context.Context, day time.Time, e collector.Entry) error {
 	e.Text = w.notes.redact.Redact(e.Text)
-	note := e.Note(day.Truncate(time.Second))
+	now := clock().In(w.notes.loc).Truncate(time.Second)
+	day = day.In(w.notes.loc)
+	at := time.Date(day.Year(), day.Month(), day.Day(), now.Hour(), now.Minute(), now.Second(), 0, w.notes.loc)
+	note := e.Note(at)
 	if err := w.notes.append(ctx, note); err != nil {
 		return err
 	}

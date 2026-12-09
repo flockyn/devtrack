@@ -106,6 +106,29 @@ func TestTUISaveRedactsAndStoresTheFormsEntry(t *testing.T) {
 	assert.Equal(t, "10:00-11:00", evs[0].When(jakarta))
 }
 
+// setClock makes the TUI's clock read at.
+func setClock(t *testing.T, at time.Time) {
+	t.Helper()
+	old := clock
+	t.Cleanup(func() { clock = old })
+	clock = func() time.Time { return at }
+}
+
+func TestTUISaveTimesANoteWhenItIsSaved(t *testing.T) {
+	useNotes(t, "")
+	deps := testDeps(t)
+	ctx := context.Background()
+	opened := time.Date(2026, 12, 1, 9, 0, 0, 0, jakarta)
+	setClock(t, time.Date(2026, 12, 1, 9, 30, 15, 500, time.UTC))
+
+	require.NoError(t, deps.Save(ctx, opened, collector.Entry{Kind: "work", Text: "Review backlog"}))
+
+	evs, err := deps.Day(ctx, opened)
+	require.NoError(t, err)
+	require.Len(t, evs, 1)
+	assert.Equal(t, time.Date(2026, 12, 1, 16, 30, 15, 0, jakarta), evs[0].Time.In(jakarta))
+}
+
 func TestTUIEditShowsOnceWithTheNewTextInListAndTheReport(t *testing.T) {
 	useReportFile(t, "## Tuesday - Dec_01\n", "[collect.redaction]\nenabled = true\npatterns = ['(?i)customer-\\d+']\n")
 	paths, err := platform.DefaultPaths()
@@ -174,6 +197,7 @@ func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
 	t.Cleanup(srv.Close)
 	useReportFile(t, "## Tuesday - Dec_01\n\n- Called the bank\n",
 		"[llm]\nprovider = 'anthropic'\napi_key = 'sk-test'\nbase_url = '"+srv.URL+"'\n")
+	setClock(t, tuesday)
 	deps := testDeps(t)
 	require.NoError(t, deps.Add(context.Background(), tuesday, "Review backlog"))
 
@@ -186,6 +210,7 @@ func TestTUIPreviewMergesTheDayWithoutTheLLM(t *testing.T) {
 func TestTUIPreviewDropsTheLinesAnEarlierRunGeneratedAsReportPreviewDoes(t *testing.T) {
 	repo, _ := useReportFile(t, "## Tuesday - Dec_01\n\n- Called the bank\n\n- Old standup\n", "")
 	writeFile(t, repo, logrepo.GeneratedPath(tuesday), "- Old standup\n")
+	setClock(t, tuesday)
 	deps := testDeps(t)
 	require.NoError(t, deps.Add(context.Background(), tuesday, "Review backlog"))
 
@@ -244,6 +269,7 @@ func TestAddFormStoresAndPrintsTheEntry(t *testing.T) {
 
 	n, err := openNotes(cmd)
 	require.NoError(t, err)
+	setClock(t, tuesday)
 
 	require.NoError(t, runAddForm(cmd, n, event.Event{Time: tuesday, Kind: "meeting"}))
 
