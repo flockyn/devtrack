@@ -85,7 +85,7 @@ h1 { margin: 0 0 20px; font-weight: 700; font-size: clamp(28px, 6vw, 68px); line
 /* Demo */
 .demo-fig { margin: 0; }
 .demo-scroll { overflow-x: auto; padding-top: 8px; }
-.demo-scroll.fit { display: flow-root; overflow: clip; }
+.demo-scroll.fit { display: flow-root; overflow: clip; overflow-clip-margin: 4px; }
 .demo-fit { transform-origin: 0 0; }
 .demo { width: 1040px; margin: 0 auto; transform-origin: 50% 0; will-change: transform; }
 .demo-fig figcaption { margin: 14px 0 0; text-align: center; font: 12px var(--mono); color: var(--dim); }
