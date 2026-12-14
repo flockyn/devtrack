@@ -119,10 +119,11 @@ format's extension, and is created in `DEVTRACK_DRIVE_FOLDER_ID` or updated ther
 
 Google Drive's own upload does not convert, so **Upload as Google Doc** is an HTTP Request node that calls the Drive
 API's multipart upload with the Drive credential. A Drive failure still sends the Telegram card, with "Drive copy
-failed" and the error in place of the link. A format this workflow does not know, from a newer devtrack, is such a
-failure too, and its error says to update the n8n workflows.
-The temporary Google Doc is removed after the copy is uploaded; when it can be neither deleted nor trashed, the card
-says it was left in the folder, to delete by hand.
+failed at" the step that failed and its error in place of the link. The first failed step ends the Drive copy: the
+steps after it do not run, so the card names the cause, such as a Drive credential to reconnect. A format this
+workflow does not know, from a newer devtrack, is such a failure too, and its error says to update the n8n workflows.
+The temporary Google Doc is removed after the copy is uploaded, or after a later step failed; when it can be neither
+deleted nor trashed, the card says it was left in the folder, to delete by hand.
 
 Changing the format in the middle of a week leaves the week's copy in the old format in the folder, next to the new
 one, and `/week` links the copy in the new format only once the next daily run has made it. Only folders in My Drive
