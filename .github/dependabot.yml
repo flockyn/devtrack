@@ -3,15 +3,15 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
-    target-branch: 0.x
+    target-branch: 1.x
     schedule:
       interval: weekly
     commit-message:
-      prefix: "[0.x]"
+      prefix: "[1.x]"
   - package-ecosystem: gomod
     directory: /
-    target-branch: 0.x
+    target-branch: 1.x
     schedule:
       interval: weekly
     commit-message:
-      prefix: "[0.x]"
+      prefix: "[1.x]"
