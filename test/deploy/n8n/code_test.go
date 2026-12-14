@@ -51,8 +51,9 @@ const allowed = new Set(input.builtins);
 const req = (m) => { if (!allowed.has(m)) throw new Error('module not allowed: ' + m); return require(m); };
 const self = { helpers: { getBinaryDataBuffer: async (i, prop) => Buffer.from(input.binary[i][prop], 'base64') } };
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-const fn = new AsyncFunction('$input', '$', '$runIndex', '$getWorkflowStaticData', 'require', input.code);
-fn.call(self, wrap(input.items, input.strict), $, input.runIndex || 0, () => staticData, req)
+const $prevNode = { name: input.prevNode };
+const fn = new AsyncFunction('$input', '$', '$prevNode', '$runIndex', '$getWorkflowStaticData', 'require', input.code);
+fn.call(self, wrap(input.items, input.strict), $, $prevNode, input.runIndex || 0, () => staticData, req)
   .then((out) => process.stdout.write(JSON.stringify({ out: (out || []).map((o) => o.json), binary: (out || []).map((o) => o.binary || null), staticData })))
   .catch((e) => process.stdout.write(JSON.stringify({ error: String(e && e.stack || e) })));
 `
@@ -64,8 +65,9 @@ type codeRun struct {
 	Binary     []map[string][]byte         `json:"binary,omitempty"` // per item, by property
 	RunIndex   int                         `json:"runIndex"`
 	StaticData map[string]any              `json:"staticData,omitempty"`
-	Now        string                      `json:"now,omitempty"`    // RFC 3339; empty: the real clock
-	Strict     bool                        `json:"strict,omitempty"` // reading a field the items lack throws
+	Now        string                      `json:"now,omitempty"`      // RFC 3339; empty: the real clock
+	Strict     bool                        `json:"strict,omitempty"`   // reading a field the items lack throws
+	PrevNode   string                      `json:"prevNode,omitempty"` // the node the items came from
 }
 
 // withConfig returns the Config node's output for a log repo at dir, as the

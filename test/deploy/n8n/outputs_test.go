@@ -308,6 +308,15 @@ func TestDailyStopsTheDriveCopyAtTheFirstFailedStep(t *testing.T) {
 	}
 }
 
+func TestDailyDriveFailedNamesTheStep(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	for _, step := range driveSteps {
+		res := runCode(t, w, "Drive failed", codeRun{Items: []map[string]any{{"error": "reconnect"}}, PrevNode: step})
+		assert.Equal(t, []map[string]any{{"error": "reconnect", "step": step}}, res.Out, step)
+	}
+}
+
 func TestDailyRemovesTheTemporaryGoogleDocOrTrashesIt(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)

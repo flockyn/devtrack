@@ -938,7 +938,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Hands Report card the error of the Drive step that failed first.\nreturn [{ json: { error: $input.first().json.error } }];\n"
+        "jsCode": "// Hands Report card the error of the Drive step that failed first, and the step.\nreturn [{ json: { error: $input.first().json.error, step: $prevNode.name } }];\n"
       },
       "id": "ac0b9ff1-ab2c-40b4-8c5e-d7249e6256c0",
       "name": "Drive failed",
