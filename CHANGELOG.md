@@ -1,6 +1,15 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.2.0...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.3.0-rc.1...1.x)
+
+## [v1.3.0-rc.1](https://github.com/flockyn/devtrack/compare/v1.2.0...v1.3.0-rc.1) - 2026-12-14
+
+* [1.x] chore: point Dependabot at the 1.x release branch by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/187
+* [1.x] fix: the Drive copy warning names the first failed step, not the last by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/188
+* [1.x]: Bump github.com/charmbracelet/lipgloss from 1.1.0 to 1.1.1 by @dependabot[bot] in https://github.com/flockyn/devtrack/pull/182
+* [1.x]: Bump go.yaml.in/yaml/v3 from 3.0.5 to 3.0.6 by @dependabot[bot] in https://github.com/flockyn/devtrack/pull/183
+* [1.x]: Bump github.com/charmbracelet/bubbletea from 1.3.10 to 1.3.11 by @dependabot[bot] in https://github.com/flockyn/devtrack/pull/184
+* [1.x]: Bump golang.org/x/sys from 0.50.0 to 0.51.0 by @dependabot[bot] in https://github.com/flockyn/devtrack/pull/185
 
 ## [v1.2.0](https://github.com/flockyn/devtrack/compare/v1.1.0...v1.2.0) - 2026-12-10
 
