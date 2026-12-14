@@ -360,8 +360,9 @@ func TestDailyStopsTheDriveCopyAtTheFirstFailedStep(t *testing.T) {
 }
 
 // TestDailyReadsDriveStepsByTheirOutputAfterAFailure checks that the nodes after
-// Drive failed read a Drive step's regular output: n8n's .first() otherwise
-// takes the output closest to the reading node, here the error output.
+// Drive failed read a Drive step's regular output: n8n's .first(), .last(),
+// .all() and .item otherwise take the output closest to the reading node, here
+// the error output.
 func TestDailyReadsDriveStepsByTheirOutputAfterAFailure(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
@@ -369,7 +370,8 @@ func TestDailyReadsDriveStepsByTheirOutputAfterAFailure(t *testing.T) {
 		b, err := json.Marshal(w.node(t, name).Parameters)
 		require.NoError(t, err)
 		for _, step := range driveSteps {
-			assert.NotContains(t, string(b), "$('"+step+"').first()", "%s reads %s", name, step)
+			noBranch := regexp.MustCompile(`\$\('` + regexp.QuoteMeta(step) + `'\)\.(?:(?:first|last|all)\(\)|item\b)`)
+			assert.NotRegexp(t, noBranch, string(b), "%s reads %s", name, step)
 		}
 	}
 }
