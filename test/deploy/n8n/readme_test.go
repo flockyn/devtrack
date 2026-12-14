@@ -74,3 +74,23 @@ func TestReadmeDescribesTheLogRepoLock(t *testing.T) {
 	assert.Contains(t, readme, "waits for each day's run to end before it starts the next")
 	assert.Contains(t, readme, "pick the **DevTrack daily summary** workflow")
 }
+
+func TestReadmeSaysWhereToPickTheDriveCredentialInHTTPRequests(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile(filepath.Join(deployDir(t), "README.md"))
+	require.NoError(t, err)
+	var row string
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "| `googleDriveOAuth2Api` |") {
+			row = line
+		}
+	}
+	require.NotEmpty(t, row)
+	for _, name := range workflowFiles {
+		for _, n := range load(t, name).ofType("n8n-nodes-base.httpRequest") {
+			if _, ok := n.Credentials["googleDriveOAuth2Api"]; ok {
+				assert.Contains(t, row, "**"+n.Name+"**", "%s: pick the credential under Predefined Credential Type", name)
+			}
+		}
+	}
+}
