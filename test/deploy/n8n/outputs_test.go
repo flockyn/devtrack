@@ -110,7 +110,7 @@ func TestDailyMakesTheDriveCopyInTheFormatOfTheReportSettings(t *testing.T) {
 	require.Len(t, driveCopies, len(dtconfig.DriveFormats))
 	assert.Equal(t, []string{"Drive file"}, w.next("Commit report", 0))
 	assert.Equal(t, []string{"Find in Drive"}, w.next("Drive file", 0))
-	assert.Equal(t, []string{"Report card"}, w.next("Drive file", 1), "a Drive copy it cannot make still sends the card")
+	assert.Equal(t, []string{"Drive failed"}, w.next("Drive file", 1), "a Drive copy it cannot make still sends the card")
 	assert.Equal(t, []string{"Markdown as is?"}, w.next("Find in Drive", 0))
 	assert.Equal(t, []string{"Markdown file"}, w.next("Markdown as is?", 0))
 	assert.Equal(t, []string{"To HTML"}, w.next("Markdown as is?", 1))
@@ -246,7 +246,6 @@ func TestDailyDriveNodesUseGoogleDrive(t *testing.T) {
 	assert.Equal(t, "predefinedCredentialType", up.Parameters["authentication"])
 	assert.Equal(t, "googleDriveOAuth2Api", up.Parameters["nodeCredentialType"])
 	assert.Contains(t, up.Credentials, "googleDriveOAuth2Api")
-	assert.Equal(t, "continueRegularOutput", up.OnError)
 
 	assert.Equal(t, "download", w.node(t, "Export").Parameters["operation"])
 	remove := w.node(t, "Remove Google Doc")
@@ -264,6 +263,49 @@ func TestDailyDriveNodesUseGoogleDrive(t *testing.T) {
 	assert.Equal(t, map[string]any{"simplifyOutput": false}, w.node(t, "Upload to Drive").Parameters["options"])
 	assert.Equal(t, []string{"Temp Doc?"}, w.next("Update in Drive", 0))
 	assert.Equal(t, []string{"Temp Doc?"}, w.next("Upload to Drive", 0))
+}
+
+// driveSteps are the steps of the Drive copy, in the order they run.
+var driveSteps = []string{
+	"Drive file", "Find in Drive", "Markdown file", "To HTML", "Google Doc request",
+	"Upload as Google Doc", "Export", "Update in Drive", "Upload to Drive",
+}
+
+// reachable returns the nodes any output of from leads to, from included.
+func (w workflow) reachable(from string) map[string]bool {
+	seen := map[string]bool{from: true}
+	for queue := []string{from}; len(queue) > 0; queue = queue[1:] {
+		for _, out := range w.Connections[queue[0]]["main"] {
+			for _, c := range out {
+				if !seen[c.Node] {
+					seen[c.Node] = true
+					queue = append(queue, c.Node)
+				}
+			}
+		}
+	}
+	return seen
+}
+
+func TestDailyStopsTheDriveCopyAtTheFirstFailedStep(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	after := w.reachable("Drive failed")
+	assert.True(t, after["Send report"], "a failed Drive copy still sends the card")
+	for _, step := range driveSteps {
+		assert.Equal(t, "continueErrorOutput", w.node(t, step).OnError, step)
+		assert.Equal(t, []string{"Drive failed"}, w.next(step, 1), step)
+		assert.False(t, after[step], "%s runs after a failed Drive step", step)
+	}
+
+	failed := w.node(t, "Drive failed")
+	assert.Equal(t, "n8n-nodes-base.code", failed.Type)
+	assert.Empty(t, failed.OnError)
+	for name, err := range map[string]any{"Code node": "no <file>", "Drive node": map[string]any{"message": "reconnect"}} {
+		res := runCode(t, w, "Drive failed", codeRun{Items: []map[string]any{{"error": err}}})
+		require.Len(t, res.Out, 1, name)
+		assert.Equal(t, err, res.Out[0]["error"], name)
+	}
 }
 
 func TestDailyRemovesTheTemporaryGoogleDocOrTrashesIt(t *testing.T) {

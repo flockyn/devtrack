@@ -444,7 +444,7 @@
           "name": "Google Drive (DevTrack)"
         }
       },
-      "onError": "continueRegularOutput",
+      "onError": "continueErrorOutput",
       "alwaysOutputData": true
     },
     {
@@ -494,7 +494,7 @@
         4080,
         0
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -516,7 +516,7 @@
         4080,
         360
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -531,7 +531,7 @@
         4320,
         360
       ],
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -559,7 +559,7 @@
           "name": "Google Drive (DevTrack)"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -627,7 +627,7 @@
           "name": "Google Drive (DevTrack)"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -749,7 +749,7 @@
           "name": "Google Drive (DevTrack)"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -785,7 +785,7 @@
           "name": "Google Drive (DevTrack)"
         }
       },
-      "onError": "continueRegularOutput"
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -933,6 +933,20 @@
       "position": [
         2640,
         360
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Hands Report card the error of the Drive step that failed first.\nreturn [{ json: { error: $input.first().json.error } }];\n"
+      },
+      "id": "ac0b9ff1-ab2c-40b4-8c5e-d7249e6256c0",
+      "name": "Drive failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6480,
+        720
       ]
     }
   ],
@@ -1141,6 +1155,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Drive failed",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1170,6 +1191,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Drive failed",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1178,6 +1206,13 @@
         [
           {
             "node": "Temp Doc?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Drive failed",
             "type": "main",
             "index": 0
           }
@@ -1257,7 +1292,7 @@
         ],
         [
           {
-            "node": "Report card",
+            "node": "Drive failed",
             "type": "main",
             "index": 0
           }
@@ -1290,6 +1325,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Drive failed",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1298,6 +1340,13 @@
         [
           {
             "node": "Google Doc request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Drive failed",
             "type": "main",
             "index": 0
           }
@@ -1312,6 +1361,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Drive failed",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1320,6 +1376,13 @@
         [
           {
             "node": "Keep Google Doc?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Drive failed",
             "type": "main",
             "index": 0
           }
@@ -1349,6 +1412,13 @@
         [
           {
             "node": "In Drive?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Drive failed",
             "type": "main",
             "index": 0
           }
@@ -1403,6 +1473,17 @@
       ]
     },
     "Drive result": {
+      "main": [
+        [
+          {
+            "node": "Report card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drive failed": {
       "main": [
         [
           {
