@@ -799,7 +799,7 @@
           "conditions": [
             {
               "id": "26b56703-951d-4421-905e-074616c819b9",
-              "leftValue": "={{ $('Drive file').first().json.format !== 'md' && !!$('Upload as Google Doc').first().json.id }}",
+              "leftValue": "={{ ($json.step === undefined || ['Export', 'Update in Drive', 'Upload to Drive'].includes($json.step)) && $('Drive file').first().json.format !== 'md' }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -823,7 +823,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Hands Report card the Drive copy, after the temporary Google Doc was removed\n// or trashed; tempDoc names the Doc when neither worked.\nconst found = $('Find in Drive').first().json;\nconst drive = found.id ? $('Update in Drive').first().json : $('Upload to Drive').first().json;\nif ($input.first().json.error === undefined) return [{ json: drive }];\nreturn [{ json: { ...drive, tempDoc: $('Upload as Google Doc').first().json.name } }];\n"
+        "jsCode": "// Hands Report card the Drive copy, or the failed step's error, after the\n// temporary Google Doc was removed or trashed; tempDoc names the Doc when\n// neither worked.\nconst drive = $('Temp Doc?').first().json;\nif ($input.first().json.error === undefined) return [{ json: drive }];\nreturn [{ json: { ...drive, tempDoc: $('Upload as Google Doc').first().json.name } }];\n"
       },
       "id": "8bc006c5-301b-4510-b09d-9f8260f64345",
       "name": "Drive result",
@@ -1487,7 +1487,7 @@
       "main": [
         [
           {
-            "node": "Report card",
+            "node": "Temp Doc?",
             "type": "main",
             "index": 0
           }

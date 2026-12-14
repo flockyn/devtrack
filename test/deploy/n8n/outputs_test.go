@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -329,8 +330,7 @@ func TestDailyRemovesTheTemporaryGoogleDocOrTrashesIt(t *testing.T) {
 		}
 		assert.Equal(t, want, ifTrue(t, w, "Temp Doc?", map[string]any{}, nodes), format)
 	}
-	failed := map[string][]map[string]any{"Drive file": {{"format": "docx"}}, "Upload as Google Doc": {{"error": map[string]any{"message": "quota"}}}}
-	assert.False(t, ifTrue(t, w, "Temp Doc?", map[string]any{}, failed), "no Google Doc was made")
+	assert.Equal(t, []string{"Temp Doc?"}, w.next("Drive failed", 0))
 	assert.Equal(t, []string{"Remove Google Doc"}, w.next("Temp Doc?", 0))
 	assert.Equal(t, []string{"Report card"}, w.next("Temp Doc?", 1))
 
@@ -348,40 +348,87 @@ func TestDailyRemovesTheTemporaryGoogleDocOrTrashesIt(t *testing.T) {
 	assert.Equal(t, []string{"Report card"}, w.next("Drive result", 0))
 }
 
+func TestDailyRemovesTheTemporaryGoogleDocAfterALaterStepFailed(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	// ran lists the nodes that ran before each step, in md and in the other formats.
+	ran := map[string][2][]string{
+		"Drive file":           {nil, nil},
+		"Find in Drive":        {{"Drive file"}, {"Drive file"}},
+		"Markdown file":        {{"Drive file", "Find in Drive"}, nil},
+		"To HTML":              {nil, {"Drive file", "Find in Drive"}},
+		"Google Doc request":   {nil, {"Drive file", "Find in Drive", "To HTML"}},
+		"Upload as Google Doc": {nil, {"Drive file", "Find in Drive", "To HTML", "Google Doc request"}},
+		"Export":               {nil, {"Drive file", "Find in Drive", "To HTML", "Google Doc request", "Upload as Google Doc"}},
+		"Update in Drive":      {{"Drive file", "Find in Drive", "Markdown file"}, {"Drive file", "Find in Drive", "To HTML", "Google Doc request", "Upload as Google Doc", "Export"}},
+		"Upload to Drive":      {{"Drive file", "Find in Drive", "Markdown file"}, {"Drive file", "Find in Drive", "To HTML", "Google Doc request", "Upload as Google Doc", "Export"}},
+	}
+	outputs := map[string]map[string]any{
+		"Find in Drive":        {},
+		"Markdown file":        {},
+		"To HTML":              {"html": "<p>x</p>"},
+		"Google Doc request":   {"method": "POST"},
+		"Upload as Google Doc": {"id": "doc-1", "name": weekName + ".docx (converting)"},
+		"Export":               {},
+	}
+	require.Len(t, ran, len(driveSteps))
+	for _, format := range []string{"md", "docx", "pdf", "gdoc"} {
+		for _, step := range driveSteps {
+			before := ran[step][1]
+			if format == "md" {
+				before = ran[step][0]
+			}
+			if step != "Drive file" && before == nil || format == "gdoc" && slices.Contains(before, "Upload as Google Doc") {
+				continue // the step does not run in this format
+			}
+			nodes := map[string][]map[string]any{}
+			for _, name := range before {
+				nodes[name] = []map[string]any{outputs[name]}
+			}
+			if slices.Contains(before, "Drive file") {
+				nodes["Drive file"] = []map[string]any{{"format": format}}
+			}
+			failed := map[string]any{"error": "reconnect", "step": step}
+			want := format != "md" && slices.Contains(before, "Upload as Google Doc")
+			assert.Equal(t, want, ifTrue(t, w, "Temp Doc?", failed, nodes), "%s, %s failed", format, step)
+		}
+	}
+}
+
 func TestDailyDriveResultTellsATemporaryDocLeftBehind(t *testing.T) {
 	t.Parallel()
 	w := load(t, dailyFile)
 	updated := map[string]any{"id": "f1", "name": weekName + ".docx", "webViewLink": "https://drive.example.com/f1"}
-	uploaded := map[string]any{"id": "f2", "name": weekName + ".docx", "webViewLink": "https://drive.example.com/f2"}
+	failed := map[string]any{"error": map[string]any{"message": "Invalid identifier"}, "step": "Export"}
+	tempDoc := weekName + ".docx (converting)"
+	removed := map[string]any{"success": true}
+	notRemoved := map[string]any{"error": map[string]any{"message": "forbidden"}}
 	tests := map[string]struct {
-		in    map[string]any
-		found map[string]any
-		want  map[string]any
+		in, copied, want map[string]any
 	}{
-		"removed, updated":  {map[string]any{"success": true}, map[string]any{"id": "f1"}, updated},
-		"removed, uploaded": {map[string]any{"success": true}, map[string]any{}, uploaded},
-		"left behind": {map[string]any{"error": map[string]any{"message": "forbidden"}}, map[string]any{"id": "f1"},
-			map[string]any{"id": "f1", "name": weekName + ".docx", "webViewLink": "https://drive.example.com/f1",
-				"tempDoc": weekName + ".docx (converting)"}},
+		"removed, copied":     {removed, updated, updated},
+		"left behind, copied": {notRemoved, updated, merged(updated, map[string]any{"tempDoc": tempDoc})},
+		"removed, failed":     {removed, failed, failed},
+		"left behind, failed": {notRemoved, failed, merged(failed, map[string]any{"tempDoc": tempDoc})},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			nodes := map[string][]map[string]any{
-				"Find in Drive":        {tt.found},
-				"Update in Drive":      {updated},
-				"Upload to Drive":      {uploaded},
-				"Upload as Google Doc": {{"id": "doc-1", "name": weekName + ".docx (converting)"}},
-			}
-			if tt.found["id"] == nil {
-				delete(nodes, "Update in Drive")
-			} else {
-				delete(nodes, "Upload to Drive")
+				"Temp Doc?":            {tt.copied},
+				"Upload as Google Doc": {{"id": "doc-1", "name": tempDoc}},
 			}
 			res := runCode(t, w, "Drive result", codeRun{Items: []map[string]any{tt.in}, Nodes: nodes})
 			assert.Equal(t, []map[string]any{tt.want}, res.Out)
 		})
 	}
+}
+
+// merged returns a copy of a with the keys of b set.
+func merged(a, b map[string]any) map[string]any {
+	out := maps.Clone(a)
+	maps.Copy(out, b)
+	return out
 }
 
 func TestDailySendsTheSectionAndFailuresToTelegram(t *testing.T) {
