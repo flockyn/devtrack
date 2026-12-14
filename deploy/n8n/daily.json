@@ -415,25 +415,42 @@
     },
     {
       "parameters": {
-        "resource": "fileFolder",
-        "searchMethod": "query",
-        "queryString": "={{ $('Drive file').first().json.query }}",
-        "returnAll": false,
-        "limit": 1,
-        "filter": {
-          "folderId": {
-            "__rl": true,
-            "value": "={{ $('Config').first().json.config.driveFolderId }}",
-            "mode": "id"
-          },
-          "whatToSearch": "files"
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "specifyQuery": "keypair",
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $('Drive file').first().json.query }} and '{{ $('Config').first().json.config.driveFolderId }}' in parents and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name,webViewLink)"
+            },
+            {
+              "name": "pageSize",
+              "value": "1"
+            },
+            {
+              "name": "supportsAllDrives",
+              "value": "true"
+            },
+            {
+              "name": "includeItemsFromAllDrives",
+              "value": "true"
+            }
+          ]
         },
         "options": {}
       },
       "id": "d07ea85c-39a8-4f6d-aad6-52d58e5959f9",
       "name": "Find in Drive",
-      "type": "n8n-nodes-base.googleDrive",
-      "typeVersion": 3,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
         3600,
         180
@@ -444,8 +461,7 @@
           "name": "Google Drive (DevTrack)"
         }
       },
-      "onError": "continueErrorOutput",
-      "alwaysOutputData": true
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -521,7 +537,7 @@
     {
       "parameters": {
         "mode": "runOnceForAllItems",
-        "jsCode": "// Builds the Drive upload that converts the HTML into a Google Doc: in gdoc\n// into the week's Doc when it exists, else a new one in the folder, which\n// other formats export and then remove.\nconst file = $('Drive file').first().json;\nconst found = $('Find in Drive').first().json;\nconst { driveFolderId } = $('Config').first().json.config;\nconst html = String($input.first().json.html);\nconst GOOGLE_DOC = 'application/vnd.google-apps.document';\n\nconst update = file.format === 'gdoc' && found && found.id;\nconst meta = update ? {} : {\n  name: file.format === 'gdoc' ? file.name : `${file.name} (converting)`,\n  mimeType: GOOGLE_DOC,\n  parents: [driveFolderId],\n};\nconst boundary = `devtrack-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;\nconst body = [\n  `--${boundary}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify(meta),\n  `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', '', html,\n  `--${boundary}--`,\n].join('\\r\\n');\nconst url = 'https://www.googleapis.com/upload/drive/v3/files' + (update ? `/${encodeURIComponent(found.id)}` : '') +\n  '?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink';\nreturn [{ json: { method: update ? 'PATCH' : 'POST', url, contentType: `multipart/related; boundary=${boundary}`, body } }];\n"
+        "jsCode": "// Builds the Drive upload that converts the HTML into a Google Doc: in gdoc\n// into the week's Doc when it exists, else a new one in the folder, which\n// other formats export and then remove.\nconst file = $('Drive file').first().json;\nconst found = ($('Find in Drive').first(0).json.files || [])[0];\nconst { driveFolderId } = $('Config').first().json.config;\nconst html = String($input.first().json.html);\nconst GOOGLE_DOC = 'application/vnd.google-apps.document';\n\nconst update = file.format === 'gdoc' && found && found.id;\nconst meta = update ? {} : {\n  name: file.format === 'gdoc' ? file.name : `${file.name} (converting)`,\n  mimeType: GOOGLE_DOC,\n  parents: [driveFolderId],\n};\nconst boundary = `devtrack-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;\nconst body = [\n  `--${boundary}`, 'Content-Type: application/json; charset=UTF-8', '', JSON.stringify(meta),\n  `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', '', html,\n  `--${boundary}--`,\n].join('\\r\\n');\nconst url = 'https://www.googleapis.com/upload/drive/v3/files' + (update ? `/${encodeURIComponent(found.id)}` : '') +\n  '?uploadType=multipart&supportsAllDrives=true&fields=id,name,webViewLink';\nreturn [{ json: { method: update ? 'PATCH' : 'POST', url, contentType: `multipart/related; boundary=${boundary}`, body } }];\n"
       },
       "id": "16988a19-878f-4d2e-b967-e8645da96f55",
       "name": "Google Doc request",
@@ -695,7 +711,7 @@
           "conditions": [
             {
               "id": "0ef4fd3f-bee4-46b0-a1f3-e552e7c4cc6a",
-              "leftValue": "={{ !!$('Find in Drive').first().json.id }}",
+              "leftValue": "={{ !!($('Find in Drive').first(0).json.files || [])[0]?.id }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -722,7 +738,7 @@
         "operation": "update",
         "fileId": {
           "__rl": true,
-          "value": "={{ $('Find in Drive').first().json.id }}",
+          "value": "={{ ($('Find in Drive').first(0).json.files || [])[0]?.id }}",
           "mode": "id"
         },
         "changeFileContent": true,
