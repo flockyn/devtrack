@@ -217,6 +217,10 @@ func TestReportCardTellsWhyTheDriveCopyFailed(t *testing.T) {
 		"Drive error": {map[string]any{"error": map[string]any{"message": "File not found: <id>"}},
 			"⚠️ Drive copy failed: File not found: &lt;id&gt;"},
 		"no file, no error": {map[string]any{}, "⚠️ Drive upload failed"},
+		"first failed step": {map[string]any{"error": map[string]any{"message": `The credential "Drive" needs to be reconnected.`}, "step": "Upload as Google Doc"},
+			"⚠️ Drive copy failed at Upload as Google Doc: The credential &quot;Drive&quot; needs to be reconnected."},
+		"failed Code step": {map[string]any{"error": unknown, "step": "Drive file"},
+			"⚠️ Drive copy failed at Drive file: the Drive format &quot;word&quot; is not one this workflow knows; update the n8n workflows"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
