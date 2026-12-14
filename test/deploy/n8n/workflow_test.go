@@ -161,3 +161,17 @@ func TestWorkflowsAreImportable(t *testing.T) {
 		})
 	}
 }
+
+// TestNodesWithAnErrorOutputDoNotAlwaysOutputData checks that a failed node
+// fires only its error output: n8n also fires an empty regular output when
+// the node always outputs data.
+func TestNodesWithAnErrorOutputDoNotAlwaysOutputData(t *testing.T) {
+	t.Parallel()
+	for _, name := range workflowFiles {
+		for _, n := range load(t, name).Nodes {
+			if n.OnError == "continueErrorOutput" {
+				assert.False(t, n.AlwaysOutputData, "%s: %s", name, n.Name)
+			}
+		}
+	}
+}

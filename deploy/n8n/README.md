@@ -60,7 +60,7 @@ Create these in n8n, then pick them in the nodes that use them after the import:
 |---|---|---|
 | `telegramApi` | daily, decision, telegram | The bot's token. Telegram gives updates to one reader only: do not run `devtrack bot` with the same token. |
 | `httpHeaderAuth` | daily (Ask LLM, Ask again) | Header `Authorization`, value `Bearer <api key>`; any value for a local model that needs none. |
-| `googleDriveOAuth2Api` | daily (Find in Drive, Upload as Google Doc, Export, Update in Drive, Upload to Drive, Remove Google Doc, Trash Google Doc), telegram (Find week in Drive) | A Google OAuth client with Drive access; the same credential in all. In **Upload as Google Doc**, an HTTP Request node, pick it under **Predefined Credential Type**. |
+| `googleDriveOAuth2Api` | daily (Find in Drive, Upload as Google Doc, Export, Update in Drive, Upload to Drive, Remove Google Doc, Trash Google Doc), telegram (Find week in Drive) | A Google OAuth client with Drive access; the same credential in all. In **Find in Drive** and **Upload as Google Doc**, HTTP Request nodes, pick it under **Predefined Credential Type**. |
 
 ## Import
 
@@ -118,11 +118,13 @@ format's extension, and is created in `DEVTRACK_DRIVE_FOLDER_ID` or updated ther
 | `md` | `<name>.md` | The report file is uploaded as it is. |
 
 Google Drive's own upload does not convert, so **Upload as Google Doc** is an HTTP Request node that calls the Drive
-API's multipart upload with the Drive credential. A Drive failure still sends the Telegram card, with "Drive copy
-failed" and the error in place of the link. A format this workflow does not know, from a newer devtrack, is such a
-failure too, and its error says to update the n8n workflows.
-The temporary Google Doc is removed after the copy is uploaded; when it can be neither deleted nor trashed, the card
-says it was left in the folder, to delete by hand.
+API's multipart upload with the Drive credential. **Find in Drive** is one too: it lists the week's copy in the folder,
+and an empty list means the copy is uploaded new. A Drive failure still sends the Telegram card, with "Drive copy
+failed at" the step that failed and its error in place of the link. The first failed step ends the Drive copy: the
+steps after it do not run, so the card names the cause, such as a Drive credential to reconnect. A format this
+workflow does not know, from a newer devtrack, is such a failure too, and its error says to update the n8n workflows.
+The temporary Google Doc is removed after the copy is uploaded, or after a later step failed; when it can be neither
+deleted nor trashed, the card says it was left in the folder, to delete by hand.
 
 Changing the format in the middle of a week leaves the week's copy in the old format in the folder, next to the new
 one, and `/week` links the copy in the new format only once the next daily run has made it. Only folders in My Drive
