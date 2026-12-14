@@ -252,7 +252,7 @@ func TestDailyDriveNodesUseGoogleDrive(t *testing.T) {
 	remove := w.node(t, "Remove Google Doc")
 	assert.Equal(t, "deleteFile", remove.Parameters["operation"])
 	assert.Equal(t, map[string]any{"deletePermanently": true}, remove.Parameters["options"])
-	assert.Equal(t, "={{ $('Upload as Google Doc').first().json.id }}", remove.Parameters["fileId"].(map[string]any)["value"])
+	assert.Equal(t, "={{ $('Upload as Google Doc').first(0).json.id }}", remove.Parameters["fileId"].(map[string]any)["value"])
 
 	assert.Equal(t, []string{"Update in Drive"}, w.next("In Drive?", 0))
 	assert.Equal(t, []string{"Upload to Drive"}, w.next("In Drive?", 1))
@@ -306,6 +306,21 @@ func TestDailyStopsTheDriveCopyAtTheFirstFailedStep(t *testing.T) {
 		res := runCode(t, w, "Drive failed", codeRun{Items: []map[string]any{{"error": err}}})
 		require.Len(t, res.Out, 1, name)
 		assert.Equal(t, err, res.Out[0]["error"], name)
+	}
+}
+
+// TestDailyReadsDriveStepsByTheirOutputAfterAFailure checks that the nodes after
+// Drive failed read a Drive step's regular output: n8n's .first() otherwise
+// takes the output closest to the reading node, here the error output.
+func TestDailyReadsDriveStepsByTheirOutputAfterAFailure(t *testing.T) {
+	t.Parallel()
+	w := load(t, dailyFile)
+	for name := range w.reachable("Drive failed") {
+		b, err := json.Marshal(w.node(t, name).Parameters)
+		require.NoError(t, err)
+		for _, step := range driveSteps {
+			assert.NotContains(t, string(b), "$('"+step+"').first()", "%s reads %s", name, step)
+		}
 	}
 }
 

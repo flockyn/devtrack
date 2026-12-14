@@ -634,7 +634,7 @@
         "operation": "deleteFile",
         "fileId": {
           "__rl": true,
-          "value": "={{ $('Upload as Google Doc').first().json.id }}",
+          "value": "={{ $('Upload as Google Doc').first(0).json.id }}",
           "mode": "id"
         },
         "options": {
@@ -662,7 +662,7 @@
         "operation": "deleteFile",
         "fileId": {
           "__rl": true,
-          "value": "={{ $('Upload as Google Doc').first().json.id }}",
+          "value": "={{ $('Upload as Google Doc').first(0).json.id }}",
           "mode": "id"
         },
         "options": {}
@@ -799,7 +799,7 @@
           "conditions": [
             {
               "id": "26b56703-951d-4421-905e-074616c819b9",
-              "leftValue": "={{ ($json.step === undefined || ['Export', 'Update in Drive', 'Upload to Drive'].includes($json.step)) && $('Drive file').first().json.format !== 'md' }}",
+              "leftValue": "={{ ($json.step === undefined || ['Export', 'Update in Drive', 'Upload to Drive'].includes($json.step)) && $('Drive file').first(0).json.format !== 'md' }}",
               "rightValue": "",
               "operator": {
                 "type": "boolean",
@@ -823,7 +823,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Hands Report card the Drive copy, or the failed step's error, after the\n// temporary Google Doc was removed or trashed; tempDoc names the Doc when\n// neither worked.\nconst drive = $('Temp Doc?').first().json;\nif ($input.first().json.error === undefined) return [{ json: drive }];\nreturn [{ json: { ...drive, tempDoc: $('Upload as Google Doc').first().json.name } }];\n"
+        "jsCode": "// Hands Report card the Drive copy, or the failed step's error, after the\n// temporary Google Doc was removed or trashed; tempDoc names the Doc when\n// neither worked.\nconst drive = $('Temp Doc?').first().json;\nif ($input.first().json.error === undefined) return [{ json: drive }];\nreturn [{ json: { ...drive, tempDoc: $('Upload as Google Doc').first(0).json.name } }];\n"
       },
       "id": "8bc006c5-301b-4510-b09d-9f8260f64345",
       "name": "Drive result",
