@@ -25,7 +25,10 @@
 // settings alone, then the webhook stage calls the remote webhook with the
 // day (see package remote), and no output runs. With pipeline.remote.trigger
 // "push" the webhook stage is skipped and logged as such: the log repo's push
-// webhook starts the report in n8n instead. [Daily.UseOutputs] adds the [[outputs]] sections that have
+// webhook starts the report in n8n instead, so every push commits "chore:
+// events through <day>", an empty commit when nothing changed, and every run
+// starts its day's report. Without the push trigger nothing changed makes no
+// commit. [Daily.UseOutputs] adds the [[outputs]] sections that have
 // a plugin, logging the others as not supported yet, and makes the first one
 // that is an output.Asker the lookup's. [Daily.UseRemote] then, in remote
 // mode only, sets the webhook call, or the push trigger, and makes the lookup ask through the
