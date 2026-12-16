@@ -291,11 +291,24 @@ func (r *Repo) push(ctx context.Context) error {
 		if err == nil || i == pushAttempts {
 			return err
 		}
-		if _, err := r.git(ctx, "pull", "-q", "--rebase", "origin", branch); err != nil {
-			_, abortErr := r.git(ctx, "rebase", "--abort")
-			return errors.Join(err, abortErr)
+		if err := r.rebase(ctx, branch); err != nil {
+			return err
 		}
 	}
+}
+
+// rebase rebases the current branch on the remote's branch, keeping empty
+// commits whatever the Git version or rebase backend. A failed rebase is
+// aborted.
+func (r *Repo) rebase(ctx context.Context, branch string) error {
+	if _, err := r.git(ctx, "fetch", "-q", "origin", branch); err != nil {
+		return err
+	}
+	if _, err := r.git(ctx, "rebase", "-q", "--keep-empty", "FETCH_HEAD"); err != nil {
+		_, abortErr := r.git(ctx, "rebase", "--abort")
+		return errors.Join(err, abortErr)
+	}
+	return nil
 }
 
 // open clones the remote into the repo path unless a clone is there, and

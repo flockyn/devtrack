@@ -432,3 +432,32 @@ func TestSyncWithAlwaysCommitPushesACommitWhenThereAreNoEvents(t *testing.T) {
 
 	assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
 }
+
+// syncEmptyAfterARejectedPush syncs other with AlwaysCommit and nothing new
+// after m pushed, so its empty commit is rebased, and returns the remote's
+// commit subjects. A backend other than "" is set as other's rebase.backend.
+func syncEmptyAfterARejectedPush(t *testing.T, backend string) string {
+	t.Helper()
+	remote := newRemote(t)
+	other, m := newMachine(t, remote), newMachine(t, remote)
+	require.NoError(t, other.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, other.repo.Sync(t.Context(), at(1, 18)))
+	require.NoError(t, m.store.Append(t.Context(), note("b", at(2, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(2, 18)))
+	if backend != "" {
+		fixtures.Git(t, other.cfg.Path, "config", "rebase.backend", backend)
+	}
+	other.repo.AlwaysCommit = true
+
+	require.NoError(t, other.repo.Sync(t.Context(), at(1, 19)))
+
+	return fixtures.Git(t, remote, "log", "--format=%s")
+}
+
+func TestSyncWithAlwaysCommitKeepsTheEmptyCommitWhenThePushIsRejected(t *testing.T) {
+	assert.Equal(t, "chore: events through 2026-12-01\nchore: events through 2026-12-02\nchore: events through 2026-12-01", syncEmptyAfterARejectedPush(t, ""))
+}
+
+func TestSyncWithAlwaysCommitKeepsTheEmptyCommitWithTheApplyRebaseBackend(t *testing.T) {
+	assert.Equal(t, "chore: events through 2026-12-01\nchore: events through 2026-12-02\nchore: events through 2026-12-01", syncEmptyAfterARejectedPush(t, "apply"))
+}

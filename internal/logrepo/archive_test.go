@@ -72,3 +72,19 @@ func TestPullOfAnEmptyRemoteOnlyClones(t *testing.T) {
 
 	assert.DirExists(t, filepath.Join(m.cfg.Path, ".git"))
 }
+
+func TestPullKeepsAnUnpushedEmptyCommitWithTheApplyRebaseBackend(t *testing.T) {
+	remote := newRemote(t)
+	other, m := newMachine(t, remote), newMachine(t, remote)
+	require.NoError(t, other.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, other.repo.Sync(t.Context(), at(1, 18)))
+	require.NoError(t, m.repo.Pull(t.Context()))
+	fixtures.Git(t, m.cfg.Path, "config", "rebase.backend", "apply")
+	fixtures.Git(t, m.cfg.Path, "commit", "-q", "--allow-empty", "-m", "chore: events through 2026-12-01")
+	require.NoError(t, other.store.Append(t.Context(), note("b", at(2, 9))))
+	require.NoError(t, other.repo.Sync(t.Context(), at(2, 18)))
+
+	require.NoError(t, m.repo.Pull(t.Context()))
+
+	assert.Equal(t, "chore: events through 2026-12-01\nchore: events through 2026-12-02\nchore: events through 2026-12-01", fixtures.Git(t, m.cfg.Path, "log", "--format=%s"))
+}

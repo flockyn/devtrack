@@ -19,8 +19,7 @@ func (r *Repo) Pull(ctx context.Context) error {
 	if err != nil || heads == "" {
 		return err
 	}
-	_, err = r.git(ctx, "pull", "-q", "--rebase", "origin", branch)
-	return err
+	return r.rebase(ctx, branch)
 }
 
 // Publish commits the changes under the slash-separated paths, removals
