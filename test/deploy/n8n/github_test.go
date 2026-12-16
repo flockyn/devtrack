@@ -119,6 +119,12 @@ func TestGitHubPushRunsTheDayAnEmptyEventsCommitNames(t *testing.T) {
 	assert.Equal(t, []string{"2026-12-03"}, daysPushed(t, "push", body))
 }
 
+func TestGitHubPushRunsTheDayAnEventsCommitWithABodyNames(t *testing.T) {
+	t.Parallel()
+	body := push(t, "refs/heads/main", commit("chore: events through 2026-12-03\n\nCo-Authored-By: A <a@example.com>\n", nil, nil))
+	assert.Equal(t, []string{"2026-12-03"}, daysPushed(t, "push", body))
+}
+
 func TestGitHubPushRunsTheNamedDayAndTheChangedDaysOnceEachOldestFirst(t *testing.T) {
 	t.Parallel()
 	body := push(t, "refs/heads/main",
