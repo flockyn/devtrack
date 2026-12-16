@@ -24,6 +24,9 @@ type Repo struct {
 	Settings map[string][]byte   // published under .devtrack/ by path on each sync
 	Changes  *Changes            // written with the next Write; nil writes none
 	Archived func(year int) bool // whether year is archived, so its days are left out; nil archives none
+	// AlwaysCommit makes Write and Commit commit and push even when nothing
+	// changed, with an empty commit when needed.
+	AlwaysCommit bool
 
 	cfg   config.LogRepo
 	store *store.Store
@@ -79,7 +82,7 @@ func (r *Repo) Write(ctx context.Context, through time.Time) error {
 		return err
 	}
 	days, err := r.days(ctx, cp, through)
-	if err != nil || len(days) == 0 {
+	if err != nil || len(days) == 0 && !r.AlwaysCommit {
 		return err
 	}
 	if err := r.open(ctx); err != nil {
@@ -248,10 +251,18 @@ func writeFile(root, name string, b []byte) error {
 	return nil
 }
 
-// commit commits the changed files under paths with message, if any changed.
+// commit commits the changed files under paths with message, if any changed,
+// or with AlwaysCommit an empty commit when none did.
 func (r *Repo) commit(ctx context.Context, message string, paths ...string) error {
 	status, err := r.git(ctx, append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, paths...)...)
-	if err != nil || status == "" {
+	if err != nil {
+		return err
+	}
+	if status == "" {
+		if !r.AlwaysCommit {
+			return nil
+		}
+		_, err = r.git(ctx, "commit", "-q", "--allow-empty", "-m", message)
 		return err
 	}
 	var changed []string

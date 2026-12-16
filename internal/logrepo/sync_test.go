@@ -403,3 +403,32 @@ func TestCommitAfterWritingADayBeforeTheCheckpointCommitsTheFiles(t *testing.T) 
 	assert.Equal(t, "docs: 2026-12-01", fixtures.Git(t, remote, "log", "-1", "--format=%s"))
 	assert.Equal(t, "# Log", remoteFile(t, remote, "logs/2026/12-01.md"))
 }
+
+func TestSyncWithAlwaysCommitPushesAnEmptyCommitWhenNothingChanged(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	tree := fixtures.Git(t, remote, "rev-parse", "HEAD^{tree}")
+	before, err := LastPush(m.state)
+	require.NoError(t, err)
+	m.repo.AlwaysCommit = true
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 19)))
+
+	assert.Equal(t, "chore: events through 2026-12-01\nchore: events through 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
+	assert.Equal(t, tree, fixtures.Git(t, remote, "rev-parse", "HEAD^{tree}"), "the commit is empty")
+	after, err := LastPush(m.state)
+	require.NoError(t, err)
+	assert.True(t, after.After(before), "the checkpoint is updated")
+}
+
+func TestSyncWithAlwaysCommitPushesACommitWhenThereAreNoEvents(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	m.repo.AlwaysCommit = true
+
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+
+	assert.Equal(t, "chore: events through 2026-12-01", fixtures.Git(t, remote, "log", "--format=%s"))
+}
