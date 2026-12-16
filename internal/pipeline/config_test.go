@@ -12,11 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/flockyn/devtrack/internal/config"
+	"github.com/flockyn/devtrack/internal/event"
+	"github.com/flockyn/devtrack/internal/logrepo"
 	"github.com/flockyn/devtrack/internal/pipeline"
+	"github.com/flockyn/devtrack/internal/platform"
 	"github.com/flockyn/devtrack/internal/plugin/host/github"
 	"github.com/flockyn/devtrack/internal/plugin/host/gitlab"
+	"github.com/flockyn/devtrack/internal/plugin/output"
 	"github.com/flockyn/devtrack/internal/plugin/output/telegram"
 	"github.com/flockyn/devtrack/internal/report"
+	"github.com/flockyn/devtrack/internal/store"
+	"github.com/flockyn/devtrack/test/fixtures"
 )
 
 func TestNewLookupBuildsTheConfiguredHosts(t *testing.T) {
@@ -174,4 +180,43 @@ func TestUseOutputsRejectsAnUnbuildableOutput(t *testing.T) {
 	err := (&pipeline.Daily{}).UseOutputs(&cfg)
 
 	assert.ErrorContains(t, err, "telegram token")
+}
+
+// pushTwice builds a run from a config of mode with the push trigger, as
+// the daily command does, pushes its day twice with nothing new between, as
+// the run's outputs too, and returns the log repo remote's commit subjects.
+func pushTwice(t *testing.T, mode string) string {
+	t.Helper()
+	fixtures.IsolateGit(t)
+	dir := t.TempDir()
+	remote := filepath.Join(dir, "log.git")
+	fixtures.Git(t, dir, "init", "-q", "--bare", remote)
+	day := time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC)
+	paths := platform.Paths{Data: filepath.Join(dir, "data"), State: filepath.Join(dir, "state")}
+	s := store.New(paths, time.UTC)
+	require.NoError(t, s.Append(t.Context(), event.Event{Type: event.Note, Time: day.Add(-time.Hour), Kind: "work", Text: "a"}.Sealed()))
+	format, err := report.LoadFormat(report.FormatWeeklyDays, nil)
+	require.NoError(t, err)
+	cfg := config.Default()
+	cfg.Pipeline = config.Pipeline{Mode: mode, Remote: config.Remote{Trigger: config.TriggerPush, Secret: "s3cret"}}
+	d := &pipeline.Daily{Day: day, Mode: cfg.Pipeline.Mode, Store: s, Reporter: pipeline.Reporter{Merger: report.Merger{Format: format}}}
+	require.NoError(t, d.UseRemote(&cfg))
+	require.NoError(t, d.UseLogRepo(logrepo.New(config.LogRepo{Path: filepath.Join(dir, "log"), Remote: remote}, s, paths.State)))
+
+	for range 2 {
+		require.NoError(t, d.Push(t.Context(), day))
+		for _, o := range d.Outputs {
+			require.NoError(t, o.Publish(t.Context(), output.Report{Day: day}))
+		}
+	}
+
+	return fixtures.Git(t, remote, "log", "--format=%s")
+}
+
+func TestUseLogRepoWithThePushTriggerCommitsEveryPush(t *testing.T) {
+	assert.Equal(t, "chore: events through 2026-12-01\nchore: events through 2026-12-01", pushTwice(t, config.ModeRemote))
+}
+
+func TestUseLogRepoInLocalModeCommitsOnlyChanges(t *testing.T) {
+	assert.Equal(t, "chore: events through 2026-12-01", pushTwice(t, config.ModeLocal))
 }

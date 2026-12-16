@@ -113,6 +113,43 @@ func TestGitHubPushRunsTheDaysItsEventCommitsChanged(t *testing.T) {
 	assert.Equal(t, []string{"2026-12-01", "2026-12-02"}, daysPushed(t, "push", body), "both days, oldest first")
 }
 
+func TestGitHubPushRunsTheDayAnEmptyEventsCommitNames(t *testing.T) {
+	t.Parallel()
+	body := push(t, "refs/heads/main", commit("chore: events through 2026-12-03", nil, nil))
+	assert.Equal(t, []string{"2026-12-03"}, daysPushed(t, "push", body))
+}
+
+func TestGitHubPushRunsTheDayAnEventsCommitWithABodyNames(t *testing.T) {
+	t.Parallel()
+	body := push(t, "refs/heads/main", commit("chore: events through 2026-12-03\n\nCo-Authored-By: A <a@example.com>\n", nil, nil))
+	assert.Equal(t, []string{"2026-12-03"}, daysPushed(t, "push", body))
+}
+
+func TestGitHubPushRunsTheNamedDayAndTheChangedDaysOnceEachOldestFirst(t *testing.T) {
+	t.Parallel()
+	body := push(t, "refs/heads/main",
+		commit("chore: events through 2026-12-02", []string{"events/2026/12/02.jsonl"}, nil),
+		commit("chore: events through 2026-12-01", nil, nil),
+		commit("chore: events through 2026-12-02", nil, nil),
+	)
+	assert.Equal(t, []string{"2026-12-01", "2026-12-02"}, daysPushed(t, "push", body))
+}
+
+func TestGitHubPushRunsOnlyTheNamedDayOfAnEventsCommitWithoutDayFiles(t *testing.T) {
+	t.Parallel()
+	cases := map[string]map[string]any{
+		"other paths":      commit("chore: events through 2026-12-01", []string{"events/2026/12/03.remote.jsonl", "events/2026/12/03.changes.json", "notes/2026/12/03.jsonl"}, nil),
+		"removed only":     {"message": "chore: events through 2026-12-01", "added": []string{}, "modified": []string{}, "removed": []string{"events/2026/12/03.jsonl"}},
+		"impossible dates": commit("chore: events through 2026-12-01", []string{"events/2026/13/45.jsonl"}, []string{"events/2026/02/30.jsonl"}),
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, []string{"2026-12-01"}, daysPushed(t, "push", push(t, "refs/heads/main", c)))
+		})
+	}
+}
+
 func TestGitHubRunsTheDaysOfGitHubsPushPayload(t *testing.T) {
 	t.Parallel()
 	body := string(fixtures.GitHub(t, "push.json"))
@@ -128,15 +165,14 @@ func TestGitHubRunsNothingWithoutAnEventsCommitOfTheDefaultBranch(t *testing.T) 
 			commit("docs: 2026-12-01", nil, []string{"events/2026/12/01.jsonl"}))},
 		"remote notes": {"push", push(t, "refs/heads/main",
 			commit("chore: remote note for 2026-12-01", []string{"events/2026/12/01.remote.jsonl"}, nil))},
-		"other paths": {"push", push(t, "refs/heads/main",
-			commit("chore: events through 2026-12-01", []string{"events/2026/12/01.remote.jsonl", "events/2026/12/01.changes.json", "notes/2026/12/01.jsonl"}, nil))},
-		"removed only": {"push", push(t, "refs/heads/main",
-			map[string]any{"message": "chore: events through 2026-12-01", "added": []string{}, "modified": []string{}, "removed": []string{"events/2026/12/01.jsonl"}})},
 		"other branch": {"push", push(t, "refs/heads/backup", events)},
 		"a tag":        {"push", push(t, "refs/tags/main", events)},
 		"no commits":   {"push", push(t, "refs/heads/main")},
 		"impossible dates": {"push", push(t, "refs/heads/main",
-			commit("chore: events through 2026-12-01", []string{"events/2026/13/45.jsonl"}, []string{"events/2026/02/30.jsonl"}))},
+			commit("chore: events through 2026-02-30", []string{"events/2026/13/45.jsonl"}, []string{"events/2026/02/30.jsonl"}))},
+		"a message with more than the day": {"push", push(t, "refs/heads/main",
+			commit("chore: events through 2026-12-01 and more", nil, nil),
+			commit("chore: events through 2026-12-1", nil, nil))},
 		"ping": {"ping", `{"zen":"Keep it logically awesome.","hook_id":1}`},
 	}
 	for name, c := range cases {

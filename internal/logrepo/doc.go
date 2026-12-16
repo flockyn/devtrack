@@ -24,6 +24,12 @@
 // files, commits them with what Write wrote under the given message, and
 // pushes. Commit does nothing when Write found no days to write.
 //
+// A Repo with AlwaysCommit set commits and pushes on every sync, even when
+// there is no day to write or nothing changed, with an empty commit when
+// needed, and records the checkpoint as for any push. It is how a push
+// trigger starts a report on every run. Without it nothing changed means no
+// commit.
+//
 // After a successful push the given day and the time the sync started are
 // recorded as the checkpoint in the state dir. The checkpoint day is read
 // again on the next sync, so events recorded after a push still go out. An

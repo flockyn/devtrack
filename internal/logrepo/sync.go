@@ -24,6 +24,9 @@ type Repo struct {
 	Settings map[string][]byte   // published under .devtrack/ by path on each sync
 	Changes  *Changes            // written with the next Write; nil writes none
 	Archived func(year int) bool // whether year is archived, so its days are left out; nil archives none
+	// AlwaysCommit makes a sync commit and push even when nothing changed,
+	// with an empty commit when needed.
+	AlwaysCommit bool
 
 	cfg   config.LogRepo
 	store *store.Store
@@ -79,7 +82,7 @@ func (r *Repo) Write(ctx context.Context, through time.Time) error {
 		return err
 	}
 	days, err := r.days(ctx, cp, through)
-	if err != nil || len(days) == 0 {
+	if err != nil || len(days) == 0 && !r.AlwaysCommit {
 		return err
 	}
 	if err := r.open(ctx); err != nil {
@@ -113,8 +116,14 @@ func (r *Repo) Commit(ctx context.Context, message string, files ...File) error 
 		}
 		paths = append(paths, f.Path)
 	}
-	if err := r.commit(ctx, message, paths...); err != nil {
+	committed, err := r.commit(ctx, message, paths...)
+	if err != nil {
 		return err
+	}
+	if !committed && r.AlwaysCommit {
+		if _, err := r.git(ctx, "commit", "-q", "--allow-empty", "-m", message); err != nil {
+			return err
+		}
 	}
 	if err := r.push(ctx); err != nil {
 		return err
@@ -248,21 +257,22 @@ func writeFile(root, name string, b []byte) error {
 	return nil
 }
 
-// commit commits the changed files under paths with message, if any changed.
-func (r *Repo) commit(ctx context.Context, message string, paths ...string) error {
+// commit commits the changed files under paths with message, if any changed,
+// and reports whether it did.
+func (r *Repo) commit(ctx context.Context, message string, paths ...string) (bool, error) {
 	status, err := r.git(ctx, append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, paths...)...)
 	if err != nil || status == "" {
-		return err
+		return false, err
 	}
 	var changed []string
 	for _, entry := range strings.Split(strings.TrimSuffix(status, "\x00"), "\x00") {
 		changed = append(changed, entry[3:]) // "XY path"
 	}
 	if _, err := r.git(ctx, append([]string{"add", "-A", "--"}, changed...)...); err != nil {
-		return err
+		return false, err
 	}
 	_, err = r.git(ctx, "commit", "-q", "-m", message)
-	return err
+	return err == nil, err
 }
 
 // pushAttempts is how many times push tries before giving up.
@@ -280,11 +290,24 @@ func (r *Repo) push(ctx context.Context) error {
 		if err == nil || i == pushAttempts {
 			return err
 		}
-		if _, err := r.git(ctx, "pull", "-q", "--rebase", "origin", branch); err != nil {
-			_, abortErr := r.git(ctx, "rebase", "--abort")
-			return errors.Join(err, abortErr)
+		if err := r.rebase(ctx, branch); err != nil {
+			return err
 		}
 	}
+}
+
+// rebase rebases the current branch on the remote's branch, keeping empty
+// commits whatever the Git version or rebase backend. A failed rebase is
+// aborted.
+func (r *Repo) rebase(ctx context.Context, branch string) error {
+	if _, err := r.git(ctx, "fetch", "-q", "origin", branch); err != nil {
+		return err
+	}
+	if _, err := r.git(ctx, "rebase", "-q", "--keep-empty", "FETCH_HEAD"); err != nil {
+		_, abortErr := r.git(ctx, "rebase", "--abort")
+		return errors.Join(err, abortErr)
+	}
+	return nil
 }
 
 // open clones the remote into the repo path unless a clone is there, and
