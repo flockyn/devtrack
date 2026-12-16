@@ -115,8 +115,8 @@ func NewReporter(cfg *config.Config) (Reporter, error) {
 }
 
 // UseLogRepo makes the run sync repo and publish the report settings with
-// each push. In local mode the push only writes, and the gitrepo output
-// commits the events and the report together.
+// each push, committing even when nothing changed with the push trigger. In
+// local mode the push only writes, and the gitrepo output commits both.
 func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
 	settings, err := d.Reporter.Settings()
 	if err != nil {
@@ -129,6 +129,7 @@ func (d *Daily) UseLogRepo(repo *logrepo.Repo) error {
 	}
 	d.Push = func(ctx context.Context, through time.Time) error {
 		repo.Changes = d.changeRecords()
+		repo.AlwaysCommit = d.PushStarts
 		return push(ctx, through)
 	}
 	if d.Mode == config.ModeRemote {
