@@ -132,8 +132,8 @@ func TestGitHubPushRunsTheNamedDayAndTheChangedDaysOnceEachOldestFirst(t *testin
 func TestGitHubPushRunsOnlyTheNamedDayOfAnEventsCommitWithoutDayFiles(t *testing.T) {
 	t.Parallel()
 	cases := map[string]map[string]any{
-		"other paths": commit("chore: events through 2026-12-01", []string{"events/2026/12/03.remote.jsonl", "events/2026/12/03.changes.json", "notes/2026/12/03.jsonl"}, nil),
-		"removed only": {"message": "chore: events through 2026-12-01", "added": []string{}, "modified": []string{}, "removed": []string{"events/2026/12/03.jsonl"}},
+		"other paths":      commit("chore: events through 2026-12-01", []string{"events/2026/12/03.remote.jsonl", "events/2026/12/03.changes.json", "notes/2026/12/03.jsonl"}, nil),
+		"removed only":     {"message": "chore: events through 2026-12-01", "added": []string{}, "modified": []string{}, "removed": []string{"events/2026/12/03.jsonl"}},
 		"impossible dates": commit("chore: events through 2026-12-01", []string{"events/2026/13/45.jsonl"}, []string{"events/2026/02/30.jsonl"}),
 	}
 	for name, c := range cases {
