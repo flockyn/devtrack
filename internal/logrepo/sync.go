@@ -116,8 +116,14 @@ func (r *Repo) Commit(ctx context.Context, message string, files ...File) error 
 		}
 		paths = append(paths, f.Path)
 	}
-	if err := r.commit(ctx, r.AlwaysCommit, message, paths...); err != nil {
+	committed, err := r.commit(ctx, message, paths...)
+	if err != nil {
 		return err
+	}
+	if !committed && r.AlwaysCommit {
+		if _, err := r.git(ctx, "commit", "-q", "--allow-empty", "-m", message); err != nil {
+			return err
+		}
 	}
 	if err := r.push(ctx); err != nil {
 		return err
@@ -252,28 +258,21 @@ func writeFile(root, name string, b []byte) error {
 }
 
 // commit commits the changed files under paths with message, if any changed,
-// or, with allowEmpty, an empty commit when none did.
-func (r *Repo) commit(ctx context.Context, allowEmpty bool, message string, paths ...string) error {
+// and reports whether it did.
+func (r *Repo) commit(ctx context.Context, message string, paths ...string) (bool, error) {
 	status, err := r.git(ctx, append([]string{"status", "--porcelain", "-z", "--untracked-files=all", "--"}, paths...)...)
-	if err != nil {
-		return err
-	}
-	if status == "" {
-		if !allowEmpty {
-			return nil
-		}
-		_, err = r.git(ctx, "commit", "-q", "--allow-empty", "-m", message)
-		return err
+	if err != nil || status == "" {
+		return false, err
 	}
 	var changed []string
 	for _, entry := range strings.Split(strings.TrimSuffix(status, "\x00"), "\x00") {
 		changed = append(changed, entry[3:]) // "XY path"
 	}
 	if _, err := r.git(ctx, append([]string{"add", "-A", "--"}, changed...)...); err != nil {
-		return err
+		return false, err
 	}
 	_, err = r.git(ctx, "commit", "-q", "-m", message)
-	return err
+	return err == nil, err
 }
 
 // pushAttempts is how many times push tries before giving up.
