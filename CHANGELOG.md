@@ -1,6 +1,11 @@
 # Release Notes for 1.x
 
-## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.3.0...1.x)
+## [Unreleased](https://github.com/flockyn/devtrack/compare/v1.3.1-rc.1...1.x)
+
+## [v1.3.1-rc.1](https://github.com/flockyn/devtrack/compare/v1.3.0...v1.3.1-rc.1) - 2026-12-16
+
+* [1.x] fix: start the report on every daily run with the push trigger by @cndrsdrmn in https://github.com/flockyn/devtrack/pull/191
+* [1.x]: Bump golang.org/x/mod from 0.43.0 to 0.44.0 by @dependabot[bot] in https://github.com/flockyn/devtrack/pull/189
 
 ## [v1.3.0](https://github.com/flockyn/devtrack/compare/v1.2.0...v1.3.0) - 2026-12-14
 
