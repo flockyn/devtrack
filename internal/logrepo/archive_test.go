@@ -88,3 +88,17 @@ func TestPullKeepsAnUnpushedEmptyCommitWithTheApplyRebaseBackend(t *testing.T) {
 
 	assert.Equal(t, "chore: events through 2026-12-01\nchore: events through 2026-12-02\nchore: events through 2026-12-01", fixtures.Git(t, m.cfg.Path, "log", "--format=%s"))
 }
+
+func TestPublishWithAlwaysCommitCommitsNothingWhenNothingChanged(t *testing.T) {
+	remote := newRemote(t)
+	m := newMachine(t, remote)
+	require.NoError(t, m.store.Append(t.Context(), note("a", at(1, 9))))
+	require.NoError(t, m.repo.Sync(t.Context(), at(1, 18)))
+	head := fixtures.Git(t, remote, "rev-parse", "HEAD")
+	m.repo.AlwaysCommit = true
+	require.NoError(t, m.repo.Pull(t.Context()))
+
+	require.NoError(t, m.repo.Publish(t.Context(), "chore: archive 2026", "archive", "events"))
+
+	assert.Equal(t, head, fixtures.Git(t, remote, "rev-parse", "HEAD"))
+}
