@@ -64,7 +64,7 @@ jobs:
         with:
           go-version-file: go.mod
       # Built from source with the Go above, so the linter always understands the Go version in go.mod.
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.15.0
           install-mode: goinstall
